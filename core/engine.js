@@ -1030,6 +1030,7 @@ const { fetchPfp: fetchPfpCached } = require('./utils/pfpCache'); // 💡 PERF P
 const tictactoe = require('./games/tictactoe');
 const tttTourney = require('./games/tictactoeTournament');
 const chess = require('./games/chess');
+const gameModTools = require('./games/gameModTools');
 const gameNight = require('./games/gameNight');
 const debate = require('./games/debate');
 const ludo = require('./games/ludo');
@@ -33284,6 +33285,27 @@ _(or reply to their message)_
                   }
 
                   const prefix = botConfig.getPrefix().toLowerCase();
+                  if (
+                    lowerTxt === `${prefix}gamemod` ||
+                    lowerTxt === `${prefix}gamemods` ||
+                    lowerTxt.startsWith(`${prefix}gamemod `)
+                  ) {
+                    if (!hasModPermission(senderJid, 'game')) {
+                      await sock.sendMessage(chatId, { text: BOT_MARKER + `🔒 Game Mod only.\nAsk a General Mod: \`${botConfig.getPrefix()} addgamemod @user\`` });
+                      return;
+                    }
+                    const gRaw = lowerTxt.startsWith(`${prefix}gamemod `)
+                      ? lowerTxt.substring(`${prefix}gamemod `.length).trim()
+                      : "";
+                    return await gameModTools.handleGameMod(
+                      sock,
+                      chatId,
+                      senderJid,
+                      gRaw.split(/\s+/).filter(Boolean),
+                      m,
+                      BOT_MARKER,
+                    );
+                  }
                   if (
                     lowerTxt.startsWith(`${prefix} chess`) ||
                     lowerTxt.startsWith(`${prefix} c `)

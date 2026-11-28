@@ -440,7 +440,7 @@ function scheduleAI(sock, chatId, state, botMarker) {
 // ============================================
 // CONSTANTS FOR TEXT
 // ============================================
-const RESERVED = ['move', 'm', 'resign', 'board', 'show', 'moves', 'stats', 'top', 'lb', 'leaderboard', 'help', 'guide', 'stop', 'end', 'reset', 'force-reset', 'fen', 'undo', 'draw', 'ai', 'bot', 'accept', 'decline', 'cancel', 'hint', 'theme', 'themes', 'board-theme', 'pieces', 'style', 'challenge'];
+const RESERVED = ['move', 'm', 'resign', 'board', 'show', 'moves', 'stats', 'top', 'lb', 'leaderboard', 'help', 'guide', 'stop', 'end', 'reset', 'force-reset', 'fen', 'undo', 'draw', 'ai', 'bot', 'accept', 'decline', 'cancel', 'hint', 'theme', 'themes', 'board-theme', 'pieces', 'style', 'challenge', 'difficulty', 'diff'];
 
 function levelLine() { return AI_LEVELS.map((l) => `\`${l}\``).join(' · '); }
 
@@ -466,6 +466,49 @@ async function handleChess(sock, chatId, senderJid, args, m, botMarker) {
     if (live && live.ai && isAiTurn(live) && !live.aiThinking && cmd !== 'stop' && cmd !== 'end') scheduleAI(sock, chatId, live, botMarker);
 
     // ── 0. THEMES / PIECES (work any time, no game needed) ────────────────────
+    // ── 0a. AI DIFFICULTY (Game Mods only, 2026-11-28) ─────────────────────────
+    if (cmd === 'difficulty' || cmd === 'diff') {
+        const engine = require('../engine'); // lazy: engine requires this module
+        if (!engine.hasModPermission(senderJid, 'game')) {
+            return send(`🔒 Chess difficulty is *Game Mod* territory.\nAsk a General Mod: \`${prefix} addgamemod @user\``);
+        }
+        const ovAll = chessAI.getAIOverrides();
+        const spec = (lvl) => {
+            const b = { ...(chessAI.LEVELS[lvl] || {}), ...(chessAI.effectiveSF(lvl) || {}) };
+            const o = ovAll[lvl] || {};
+            const parts = [];
+            if ('depth' in b) parts.push(`depth ${o.depth ?? b.depth}`);
+            if ('ms' in b) parts.push(`${(o.ms ?? b.ms) / 1000}s budget`);
+            if ('margin' in b) parts.push(`margin ${o.margin ?? b.margin}`);
+            if ('qd' in b) parts.push(`qdepth ${o.qd ?? b.qd}`);
+            if ('skill' in b) parts.push(`sf-skill ${o.skill ?? b.skill}`);
+            return `  ${lvl.padEnd(7)} ${parts.join(' · ')}${Object.keys(o).length ? ' ✏️' : ''}`;
+        };
+        const argLine = args.slice(1).map((a) => a.toLowerCase()).filter(Boolean);
+        if (!argLine.length) {
+            return send(`⚙️ *CHESS AI DIFFICULTY*\n\n${['easy', 'medium', 'hard', 'insane'].map(spec).join('\n')}\n\n✏️ = mod-tuned override active. Applies from the next AI move.\n\`${prefix} chess difficulty <level> <param> <value>\`\nparams: depth · ms · margin · qd · skill (hard/insane only)\n\`${prefix} chess difficulty <level> reset\` · \`${prefix} chess difficulty reset\``);
+        }
+        if (argLine[0] === 'reset' || argLine[0] === 'clear') {
+            if (argLine[1] && chessAI.LEVELS[argLine[1]]) { delete ovAll[argLine[1]]; system.set('chess_ai_overrides', ovAll); return send(`♻️ ${argLine[1]} restored to stock strength.`); }
+            system.set('chess_ai_overrides', {});
+            return send('♻️ All AI levels restored to stock strength.');
+        }
+        const lvl = argLine[0];
+        if (!chessAI.LEVELS[lvl]) return send(`❌ Unknown level _${lvl}_. Levels: ${levelLine()}`);
+        if (!argLine[1]) return send(`Usage: \`${prefix} chess difficulty ${lvl} <depth|ms|margin|qd${lvl === 'hard' || lvl === 'insane' ? '|skill' : ''}> <value>\` — or \`${prefix} chess difficulty ${lvl} reset\``);
+        if (argLine[1] === 'reset') { const o = chessAI.getAIOverrides(); delete o[lvl]; system.set('chess_ai_overrides', o); return send(`♻️ ${lvl} restored to stock strength.`); }
+        const param = argLine[1];
+        const val = parseInt(argLine[2], 10);
+        const LIMITS = { depth: [1, 8], ms: [200, 20000], margin: [0, 500], qd: [0, 10], skill: [0, 20] };
+        if (!(param in LIMITS)) return send(`❌ Unknown param _${param}_. Params: depth · ms · margin · qd · skill (hard/insane only)`);
+        if (param === 'skill' && lvl !== 'hard' && lvl !== 'insane') return send('❌ skill applies to the stockfish levels only (hard / insane).');
+        if (!Number.isInteger(val) || val < LIMITS[param][0] || val > LIMITS[param][1]) return send(`❌ ${param} must be a whole number between ${LIMITS[param][0]} and ${LIMITS[param][1]}.`);
+        const o = chessAI.getAIOverrides();
+        o[lvl] = { ...(o[lvl] || {}), [param]: val };
+        system.set('chess_ai_overrides', o);
+        return send(`✅ ${lvl} → ${param} ${val}. Applies from the next AI move.`);
+    }
+
     if (cmd === 'theme' || cmd === 'themes' || cmd === 'board-theme' || cmd === 'pieces' || cmd === 'style') {
         const isPieces = cmd === 'pieces';
         const prefs = getPrefs(chatId);
@@ -482,6 +525,11 @@ async function handleChess(sock, chatId, senderJid, args, m, botMarker) {
             } catch (e) {
                 return send(`🎨 *${isPieces ? 'PIECE SETS' : 'BOARD THEMES'}*\n\n${(isPieces ? PIECES : BOARDS).map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\n👉 \`${prefix} chess ${isPieces ? 'pieces' : 'theme'} <name or #>\``);
             }
+        }
+        // 2026-11-28: changing the shared look is Game-Mod territory now (viewing stays open)
+        const engine = require('../engine');
+        if (!engine.hasModPermission(senderJid, 'game')) {
+            return send(`🔒 Changing the board theme / piece set is limited to *Game Mods* (viewing the list stays open to everyone).\nAsk a General Mod: \`${prefix} addgamemod @user\``);
         }
         const choice = isPieces ? resolveChoice(arg, PIECES, PIECE_ALIAS) : resolveChoice(arg, BOARDS, BOARD_ALIAS);
         if (!choice) return send(`❌ Unknown ${isPieces ? 'piece set' : 'theme'} _${arg}_. Send \`${prefix} chess ${isPieces ? 'pieces' : 'theme'}\` to see the list.`);

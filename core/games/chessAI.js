@@ -11,6 +11,7 @@ const { Worker, isMainThread, parentPort, workerData } = require('worker_threads
 const { spawn } = require('child_process');
 const fs = require('fs');
 const { Chess } = require('chess.js');
+const system = require('../utils/system'); // KV (chess_ai_overrides) — mod-editable difficulty
 
 // ── Stockfish (real UCI engine) for hard/insane ──────────────────────────────────────────
 const SF = {
@@ -25,7 +26,7 @@ function sfBin() {
 }
 
 function stockfishMove(fen, level) {
-    const cfg = SF[level];
+    const cfg = effectiveSF(level) || SF[level];
     return new Promise((resolve, reject) => {
         let p;
         try { p = spawn(sfBin(), [], { stdio: ['pipe', 'pipe', 'ignore'] }); }
@@ -77,6 +78,30 @@ const LEVELS = {
   hard:   { depth: 3, ms: 3500, margin: 0,   qd: 4 },
   insane: { depth: 5, ms: 6000, margin: 0,   qd: 6 },
 };
+
+// ── mod-editable difficulty (2026-11-28: `.chess difficulty`, Game Mods) ────
+// KV 'chess_ai_overrides' -> { <level>: { depth?, ms?, margin?, qd?, skill? } }.
+// Only keys present on the base config are honoured, so a typo can never
+// poison the search. Values are validated by the .chess difficulty writer.
+function getAIOverrides() {
+  try { const o = system.get('chess_ai_overrides', {}); return (o && typeof o === 'object') ? o : {}; }
+  catch (e) { return {}; }
+}
+function effectiveLevel(level) {
+  const base = LEVELS[level] || LEVELS.medium;
+  const ov = getAIOverrides()[level] || {};
+  const out = { ...base };
+  for (const k of Object.keys(ov)) if (k in base) out[k] = ov[k];
+  return out;
+}
+function effectiveSF(level) {
+  const base = SF[level];
+  if (!base) return null;
+  const ov = getAIOverrides()[level] || {};
+  const out = { ...base };
+  for (const k of Object.keys(ov)) if (k in base) out[k] = ov[k];
+  return out;
+}
 const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
 
 // Piece-square tables, row 0 = rank 8 (white's view from the top). Black uses them mirrored.
@@ -159,7 +184,7 @@ function makeSearcher(deadline) {
 }
 
 function findBestMove(fen, level = 'medium') {
-  const cfg = LEVELS[level] || LEVELS.medium;
+  const cfg = effectiveLevel(level);
   const game = new Chess(fen);
   const root = orderMoves(game.moves({ verbose: true }));
   if (!root.length) return null;
@@ -199,7 +224,7 @@ if (!isMainThread && workerData && workerData.__chessAI) {
 
 function classicBestMoveAsync(fen, level = 'medium') {
   return new Promise((resolve, reject) => {
-    const cfg = LEVELS[level] || LEVELS.medium;
+    const cfg = effectiveLevel(level);
     let done = false;
     const w = new Worker(__filename, { workerData: { __chessAI: true, fen, level } });
     const kill = setTimeout(() => { if (!done) { done = true; w.terminate(); reject(new Error('ai timeout')); } }, cfg.ms + 6000);
@@ -210,12 +235,12 @@ function classicBestMoveAsync(fen, level = 'medium') {
 
 async function bestMoveAsync(fen, level = 'medium') {
     // hard/insane: real Stockfish when present, built-in engine as fallback (missing binary, crash, timeout)
-    if (SF[level]) {
+    if (effectiveSF(level)) {
         try {
             const uci = await stockfishMove(fen, level);
             const g = new Chess(fen);
             const mv = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
-            return { san: mv.san, from: mv.from, to: mv.to, promotion: mv.promotion, score: 0, depth: SF[level].skill, engine: 'stockfish' };
+            return { san: mv.san, from: mv.from, to: mv.to, promotion: mv.promotion, score: 0, depth: (effectiveSF(level) || SF[level]).skill, engine: 'stockfish' };
         } catch (e) {
             console.error(`[Chess][AI] stockfish path failed (${e.message}); falling back to built-in engine`);
         }
@@ -223,4 +248,4 @@ async function bestMoveAsync(fen, level = 'medium') {
     return classicBestMoveAsync(fen, level);
 }
 
-module.exports = { findBestMove, bestMoveAsync, classicBestMoveAsync, stockfishPing, evaluate, LEVELS };
+module.exports = { findBestMove, bestMoveAsync, classicBestMoveAsync, stockfishPing, evaluate, LEVELS, getAIOverrides, effectiveLevel, effectiveSF };

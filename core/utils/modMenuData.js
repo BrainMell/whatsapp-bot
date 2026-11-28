@@ -199,6 +199,10 @@ const MOD_MENU = {
       { cmd: "quiz end", usage: "quiz end", desc: "End/cancel the running quiz (starter / admins / Game Mods)." },
       { cmd: "quizboard", usage: "quizboard", desc: "Per-chat quiz leaderboard." },
       { cmd: "quizset", usage: "quizset <setting> <value>", desc: "Tune quiz config per group (timer, sections, VA cap...)." },
+      { cmd: "gamemod", usage: "gamemod leaderboard clear <game|all> [confirm]", desc: "Clear a game leaderboard (chess/wordle/ttt/mahjong/scrabble/debate/quiz/all). 'all' needs confirm.", eg: "gamemod leaderboard clear ttt" },
+      { cmd: "gamemod points", usage: "gamemod points <show|set|remove|reset> <game> @user [n|all]", desc: "Inspect / set / take away a player's points on a game board.", eg: "gamemod points remove wordle @user all" },
+      { cmd: "chess difficulty", usage: "chess difficulty [<level> <param> <value>]", desc: "View or tune chess AI strength per level (depth/ms/margin/qd, skill for hard+insane). Game Mods only.", eg: "chess difficulty hard depth 5" },
+      { cmd: "chess pieces", usage: "chess pieces <set> | chess theme <name>", desc: "Change the chat's chess piece set / board background (Game Mods only; viewing stays open).", eg: "chess pieces fantasy" },
     ],
   },
 
