@@ -1,6 +1,6 @@
 // QA: QUIZ MODS + START GATE + SIMPLIFIED ANSWER FORMAT (2026-09-27)
 // Covers owner-brief sections 5 & 6:
-//   - only Quiz Mods / Global Mods / owner can START quizzes (engine hook)
+//   - only Game Mods / Global Mods / owner can START quizzes (engine hook)
 //   - quiz mods can manage (end/config) without global powers
 //   - answer format: ".j b" (letter) AND ".j <option text>" both work,
 //     unmatched text reacts 🤔 and never scores
@@ -65,7 +65,7 @@ function ok(cond, label) { if (cond) { pass += 1; console.log("  ok -", label); 
   {
     const sock = mockSock();
     const denied = await quiz.startQuiz(sock, "gate1@g.us", "rando@x", MARK, { key: { id: "G1" } }, '"fmab" 3 easy', "R", makeValidAI(5), { FAST: "t" });
-    ok(denied.handled && /Quiz Mods.*Global Mods|addquizmod/.test(denied.message || ""), "unauthorized starter bounced with guidance");
+    ok(denied.handled && /Game Mods.*Global Mods|addgamemod/.test(denied.message || ""), "unauthorized starter bounced with guidance");
     ok(!quiz.hasActive("gate1@g.us"), "no session created for unauthorized starter");
   }
   {
@@ -79,7 +79,7 @@ function ok(cond, label) { if (cond) { pass += 1; console.log("  ok -", label); 
     // parked only for media quizzes; this one auto-started -> running message
     ok(!!foreign.message, "confirmStart on live quiz gives status bounce");
     const denyEnd = await quiz.endQuiz(mockSock(), "gate2@g.us", "rando@x", MARK, false);
-    ok(denyEnd.handled && /starter, admins or Quiz Mods/.test(denyEnd.message || ""), "non-mod cannot end quiz-mod's quiz");
+    ok(denyEnd.handled && /starter, admins or Game Mods/.test(denyEnd.message || ""), "non-mod cannot end quiz-mod's quiz");
     const modEnd = await quiz.endQuiz(mockSock(), "gate2@g.us", "mod1@x", MARK, false);
     ok(modEnd.handled, "quiz mod (non-starter) CAN end the quiz");
   }
@@ -93,7 +93,7 @@ function ok(cond, label) { if (cond) { pass += 1; console.log("  ok -", label); 
     await quiz.startQuiz(sock, "gate3@g.us", "u1@x", MARK, { key: { id: "G3" } }, '"fmab" 3 easy', "A", makeValidAI(5), { FAST: "t" });
     await waitSession("gate3@g.us", 30000, sock);
     const noEnd = await quiz.endQuiz(sock, "gate3@g.us", "u2@x", MARK, false);
-    ok(noEnd.handled && /starter, admins or Quiz Mods/.test(noEnd.message || ""), "hook absent -> non-starter still bounced");
+    ok(noEnd.handled && /starter, admins or Game Mods/.test(noEnd.message || ""), "hook absent -> non-starter still bounced");
     await quiz.endQuiz(sock, "gate3@g.us", "u1@x", MARK, false);
   }
 

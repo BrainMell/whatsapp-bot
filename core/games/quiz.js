@@ -4,7 +4,7 @@
 // Fandom/MediaWiki lore RAG pipeline (2026-09-25) retained; this pass adds
 // the audit fixes:
 //   P1  one attempt per player per question (.j a/b/c/d kept, scoped parser)
-//   P2  timer = config value (quizmod), default 15s
+//   P2  timer = config value (quizset), default 15s
 //   P3  atomic per-group lifecycle lock - two quizzes can never interleave,
 //       lock releases on every exit path (success/failure/timeout/restart)
 //   P4  quiz answers exempt from the engine's global cooldown (engine side)
@@ -38,7 +38,7 @@ const botConfig = require("../../botConfig");
 const economy = require("../rpg/systems/economy/economy");
 const system = require("../utils/system");
 const quizLore = require("./quizLore");
-const quizConfigMod = require("./quizConfig"); // P16 central config + quizmod
+const quizConfigMod = require("./quizConfig"); // P16 central config + quizset
 const quizBank = require("./quizBank");        // P15 stable-identity bank
 const quizMediaMod = require("./quizMedia");   // 2026-09-27 logos + spot-the-song modes
 const quizEventPacks = require("./quizEventPacks");
@@ -72,7 +72,7 @@ const GENERATING_LOCK_TTL_MS = 8 * 60 * 1000; // crashed generation can't lock f
 
 // ── constants ──
 // (between-questions pacing moved to quizConfig.questionGapSeconds - the
-// owner spec is a randomized 10-30s pause, quizmod-tunable per group)
+// owner spec is a randomized 10-30s pause, quizset-tunable per group)
 const PICK_TTL_MS = 5 * 60 * 1000;
 // Game Night hook: chatId -> { onFinish(entries, session) }. While set, no Zeni is paid out.
 const eventHooks = new Map();
@@ -141,7 +141,7 @@ const RANDOM_TITLES = {
 // injected shared infra (P11): engine calls quizGame.setDeps once at boot
 const deps = { goService: null, ffmpegPath: process.env.FFMPEG_PATH || "ffmpeg", canStartQuiz: null, canManageQuiz: null };
 
-// 💡 START PERMISSION GATE (2026-09-27 owner spec): only Quiz Mods, Global
+// 💡 START PERMISSION GATE (2026-09-27 owner spec): only Game Mods, Global
 // Mods and the bot owner may START quizzes. The engine injects the check via
 // setDeps (module-level fns there - no circular require). When the hook is
 // absent (sandbox tests, direct requires) the gate stays OPEN so the QA
@@ -2545,7 +2545,7 @@ async function revealAndAdvance(sock, chatId, session, winner, timedOut) {
       return;
     }
     // 💡 PACING (owner spec): randomized 10-30s pause between questions
-    // (quizmod-tunable via gapmin/gapmax) instead of the old flat 4.5s that
+    // (quizset-tunable via gapmin/gapmax) instead of the old flat 4.5s that
     // made active groups unable to keep up. The timer re-checks the session
     // identity + token; postQuestion's own state guard backstops it.
     const gapS = quizConfigMod.questionGapSeconds(session.cfg);
@@ -3105,15 +3105,15 @@ Special rounds (unchanged):
 \`${prefix} quiz -preplanned\` - 🏆 MEGA PACK: 30 logos + 20 anime/games trivia + 10 theme songs (30s/45s timers)
 
 During the quiz, answer by typing the answer in chat (or \`${prefix} <letter>\` when options are shown). One answer per player per question!
-Leaderboard: \`${prefix} quizboard\` • Cancel: \`${prefix} quiz end\` • Mods: \`${prefix} quizmod\``,
+Leaderboard: \`${prefix} quizboard\` • Cancel: \`${prefix} quiz end\` • Mods: \`${prefix} quizset\``,
     };
   }
 
-  // 💡 START GATE (2026-09-27): only Quiz Mods / Global Mods / bot owner.
+  // 💡 START GATE (2026-09-27): only Game Mods / Global Mods / bot owner.
   if (!(await _canStartQuizFresh(senderJid))) {
     return {
       handled: true,
-      message: botMarker + `🔒 Starting quizzes is limited to *Quiz Mods*, *Global Mods* and the bot owner.\nAsk a General Mod to grant it: \`${botConfig.getPrefix()} addquizmod @user\``,
+      message: botMarker + `🔒 Starting quizzes is limited to *Game Mods*, *Global Mods* and the bot owner.\nAsk a General Mod to grant it: \`${botConfig.getPrefix()} addgamemod @user\``,
     };
   }
 
@@ -3290,7 +3290,7 @@ async function confirmStart(sock, chatId, senderJid, botMarker, canUseAdminComma
   session.awaitingGo = false;
   if (session.askedBy !== senderJid && !(await _canStartQuizFresh(senderJid))) {
     session.awaitingGo = true; // not allowed - give the gate back
-    return { handled: true, message: botMarker + `🛑 Only ${mentionOf(session.askedBy)} - or a Quiz Mod / Global Mod - can start this quiz.`, mentions: [session.askedBy] };
+    return { handled: true, message: botMarker + `🛑 Only ${mentionOf(session.askedBy)} - or a Game Mod / Global Mod - can start this quiz.`, mentions: [session.askedBy] };
   }
   if (session.readyTimerId) { clearTimeout(session.readyTimerId); session.readyTimerId = null; }
   // 💡 OWNER SPEC §4: hard session cap - a running quiz must never block the
@@ -4049,7 +4049,7 @@ async function pickCandidate(sock, chatId, senderJid, botMarker, m, numStr, send
   // 💡 START GATE (2026-09-27): the pick resolves into a quiz START - the
   // initiator or an authorized quiz starter must fire it.
   if (pending.askedBy && pending.askedBy !== senderJid && !(await _canStartQuizFresh(senderJid))) {
-    return { handled: true, message: botMarker + `🛑 Only ${mentionOf(pending.askedBy)} - or a Quiz Mod / Global Mod - can pick and start this quiz.`, mentions: [pending.askedBy] };
+    return { handled: true, message: botMarker + `🛑 Only ${mentionOf(pending.askedBy)} - or a Game Mod / Global Mod - can pick and start this quiz.`, mentions: [pending.askedBy] };
   }
   const chosen = pending.choices[n - 1];
   pendingPicks.delete(chatId);
@@ -4079,7 +4079,7 @@ async function endQuiz(sock, chatId, senderJid, botMarker, canUseAdminCommands) 
     const prep = pendingPrep.get(chatId);
     if (prep && !prep.cancelled) {
       if (prep.askedBy !== senderJid && !canUseAdminCommands && !_canManageQuiz(senderJid)) {
-        return { handled: true, message: botMarker + `🛑 Only the quiz starter, admins or Quiz Mods can cancel the preparation.` };
+        return { handled: true, message: botMarker + `🛑 Only the quiz starter, admins or Game Mods can cancel the preparation.` };
       }
       prep.cancelled = true;
       if (prep.session) prep.session.cancelled = true;
@@ -4098,7 +4098,7 @@ async function endQuiz(sock, chatId, senderJid, botMarker, canUseAdminCommands) 
     return { handled: true, message: botMarker + `❌ No quiz running here.` };
   }
   if (session.askedBy !== senderJid && !canUseAdminCommands && !_canManageQuiz(senderJid)) {
-    return { handled: true, message: botMarker + `🛑 Only the quiz starter, admins or Quiz Mods can end it early.` };
+    return { handled: true, message: botMarker + `🛑 Only the quiz starter, admins or Game Mods can end it early.` };
   }
   // 2026-09-27: a parked (ready-gate) quiz ends quietly - no finish card, no
   // scores, it never actually started.
@@ -4144,8 +4144,8 @@ async function showLeaderboard(sock, chatId, senderJid, botMarker, m) {
   return { handled: true, message: out };
 }
 
-// P17: quizmod passthrough. Permission (2026-09-27): admins (legacy) OR
-// Quiz Mods / Global Mods / owner via the engine-injected manage hook.
+// P17: quizset passthrough. Permission (2026-09-27): admins (legacy) OR
+// Game Mods / Global Mods / owner via the engine-injected manage hook.
 async function handleQuizMod(sock, chatId, senderJid, botMarker, args, canUseAdminCommands) {
   const allowed = canUseAdminCommands || _canManageQuiz(senderJid);
   return quizConfigMod.handleQuizMod(chatId, args, allowed, botConfig.getPrefix());

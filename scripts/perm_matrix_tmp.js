@@ -11,7 +11,7 @@ const sock = { sent: [], async sendMessage(j, c2) { this.sent.push({ j, c2 }); r
 const CHAT = "120369777777@g.us";
 const OWNER = "233201487480@s.whatsapp.net";          // bot owner (BOT_OWNER_PHONES[0])
 const RANDOM = "999555000@s.whatsapp.net";            // unauthorized member
-const QUIZMOD = "777888999@s.whatsapp.net";           // will be added as quiz mod, then removed
+const GAMEMOD = "777888999@s.whatsapp.net";           // will be added as game mod, then removed
 
 (async () => {
   await wait(3000); // allow boot-time loaders to settle
@@ -19,11 +19,11 @@ const QUIZMOD = "777888999@s.whatsapp.net";           // will be added as quiz m
   ok(isOwnerFn(OWNER), "isBotOwner recognizes the owner jid");
   ok(!isOwnerFn(RANDOM), "isBotOwner rejects a random member");
 
-  // add QUIZMOD through the real engine API (writes shared KV)
-  try { await engine.addQuizMod(QUIZMOD); } catch (e) { console.log("  (addQuizMod signature differs:", e.message, ")"); }
+  // add GAMEMOD through the real engine API (writes shared KV)
+  try { await engine.addGameMod(GAMEMOD); } catch (e) { console.log("  (addGameMod signature differs:", e.message, ")"); }
   await wait(1500);
-  const modNow = engine.isQuizMod(QUIZMOD);
-  console.log("  (isQuizMod(QUIZMOD) =", modNow, ")");
+  const modNow = engine.isGameMod(GAMEMOD);
+  console.log("  (isGameMod(GAMEMOD) =", modNow, ")");
 
   // ── start gate: startQuiz as RANDOM must DENY ──
   const deny = await quiz.startQuiz(sock, CHAT, RANDOM, MARK, { key: { id: "p1" } }, '"naruto" 2 easy', "Random", null);
@@ -53,8 +53,8 @@ const QUIZMOD = "777888999@s.whatsapp.net";           // will be added as quiz m
   ok(endOk.handled, "owner CAN end the quiz");
   ok(!quiz.hasActive(CHAT), "chat freed after owner end");
 
-  // cleanup quiz mod if we added one
-  try { await engine.delQuizMod(QUIZMOD); } catch { }
+  // cleanup game mod if we added one
+  try { await engine.delGameMod(GAMEMOD); } catch { }
   console.log(`\nPERM MATRIX: ${pass} pass, ${fail} fail`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error("PERM HARNESS CRASH:", e); process.exit(2); });

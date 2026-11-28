@@ -103,7 +103,7 @@ const INTENTS = [
 
 // ── permission tiers: 'mod' (owner/global mods/staff) > 'admin' (group admin) > 'user'.
 const MOD_NAME_RE = /(ban|mute|nuke|reload|mods?$|^addgtester|tester|issue|setrank|removerank|testmode|setmarket|questcap|addstat|resetstats|gcowner|baseadmin|pardon|listmods|setclass|modclass|^setpack|^setauthor|tokenreset|^src$|t2e|^mentor|^instances?$|opscheck|^commit$|^debug$|^diag$|quizmod)/i;
-const MOD_DESC_RE = /\b(mods?\+|moderators?|owner|gmod|staff|testers?|card mods?|quiz mods?|rpg mods?|owner\/mod)\b/i;
+const MOD_DESC_RE = /\b(mods?\+|moderators?|owner|gmod|staff|testers?|card mods?|game mods?|rpg mods?|owner\/mod)\b/i;
 function tierOf(cat, cmd, desc) {
   if (cat === 'MODERATOR') return 'mod';
   const name = String(cmd || '').toLowerCase().split(' ')[0];

@@ -13,7 +13,7 @@
 // Layers:
 //   1. GLOBAL DEFAULTS           - code constants below.
 //   2. PER-GROUP overrides       - persisted via system KV "quiz_cfg:<chatId>"
-//                                  (MongoDB), set with .j quizmod by mods.
+//                                  (MongoDB), set with .j quizset by mods.
 //   3. PER-QUIZ overrides        - parsed from the command line (-images,
 //                                  -audio, count, difficulty, section) and
 //                                  clamped against the group limits.
@@ -41,7 +41,7 @@ const DEFAULTS = {
   streamingGeneration: true,    // background-generate the next section while one plays (P19)
   // 2026-09-28 owner pacing spec: "a randomized 10-30 second gap between
   // questions". questionGapMin/Max bound the randomized pause the bot takes
-  // between a reveal and the next question card. quizmod-tunable per group.
+  // between a reveal and the next question card. quizset-tunable per group.
   questionGapMin: 10,           // seconds - lower bound of the between-questions pause
   questionGapMax: 30,           // seconds - upper bound of the between-questions pause
 };
@@ -62,7 +62,7 @@ const SETTING_DEFS = {
   gapmax:                  { key: "questionGapMax",          label: "max gap between questions", type: "int", min: 3, max: 120, scope: "group", unit: "seconds" },
 };
 
-// aliases so ".j quizmod timer 10" and ".j quizmod time 10" both work
+// aliases so ".j quizset timer 10" and ".j quizset time 10" both work
 const SETTING_ALIASES = {
   time: "timer", questiontimer: "timer", seconds: "timer",
   break: "sectionbreak", section_break: "sectionbreak",
@@ -185,21 +185,21 @@ async function buildQuizConfig(chatId, perQuiz = {}) {
   return cfg;
 }
 
-// ── .j quizmod handler (P17) ──
+// ── .j quizset handler (P17) ──
 // Shows or mutates settings. Returns {message} like every other quiz export.
 // Permission is enforced by the CALLER (engine passes canUseAdminCommands) -
 // this function double-checks and refuses without it.
 async function handleQuizMod(chatId, args, canUseAdminCommands, prefix) {
   const p = prefix || ".";
   if (!canUseAdminCommands) {
-    return { message: `🛑 quizmod is for moderators and above only.` };
+    return { message: `🛑 quizset is for moderators and above only.` };
   }
   const tokens = String(args || "").trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) {
     // show current config: defaults vs this group's overrides
     const overrides = loadGroupOverrides(chatId);
     let out = `⚙️ *QUIZ CONFIG*\n\n`;
-    out += `Setting commands: \`${p} quizmod <setting> <value>\`\n\n`;
+    out += `Setting commands: \`${p} quizset <setting> <value>\`\n\n`;
     for (const [name, def] of Object.entries(SETTING_DEFS)) {
       const cur = overrides[def.key] !== undefined ? overrides[def.key] : DEFAULTS[def.key];
       const modified = overrides[def.key] !== undefined ? " ✏️" : "";
@@ -207,8 +207,8 @@ async function handleQuizMod(chatId, args, canUseAdminCommands, prefix) {
       out += `• *${name}*${range}: \`${cur}\`${modified}\n`;
     }
     out += `\n✏️ = changed for THIS group (others: global default)\n`;
-    out += `Reset: \`${p} quizmod reset\`\n`;
-    out += `Example: \`${p} quizmod timer 10\``;
+    out += `Reset: \`${p} quizset reset\`\n`;
+    out += `Example: \`${p} quizset timer 10\``;
     return { message: out };
   }
   const sub = tokens[0].toLowerCase();
@@ -219,13 +219,13 @@ async function handleQuizMod(chatId, args, canUseAdminCommands, prefix) {
   const name = (SETTING_ALIASES[sub] || sub).toLowerCase();
   const def = SETTING_DEFS[name];
   if (!def) {
-    return { message: `❌ Unknown setting "${tokens[0]}".\nValid: ${Object.keys(SETTING_DEFS).join(", ")}.\nExample: \`${p} quizmod timer 10\`` };
+    return { message: `❌ Unknown setting "${tokens[0]}".\nValid: ${Object.keys(SETTING_DEFS).join(", ")}.\nExample: \`${p} quizset timer 10\`` };
   }
   if (!tokens[1]) {
     const overrides = loadGroupOverrides(chatId);
     const cur = overrides[def.key] !== undefined ? overrides[def.key] : DEFAULTS[def.key];
     const range = def.type === "int" ? `Valid range: ${def.min}-${def.max}${def.unit ? ` ${def.unit}` : ""}.` : "Valid values: on / off.";
-    return { message: `⚙️ *${def.label}* is currently \`${cur}\`.\n${range}\nSet it: \`${p} quizmod ${name} <value>\`` };
+    return { message: `⚙️ *${def.label}* is currently \`${cur}\`.\n${range}\nSet it: \`${p} quizset ${name} <value>\`` };
   }
   if (def.scope === "group" && !chatId) {
     return { message: `❌ "${def.label}" is per-group; use this inside a group chat.` };

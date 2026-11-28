@@ -129,8 +129,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         'Only the owner or a General Mod can remove RPG moderators.',
         'Only the owner or a General Mod can add Cards moderators.',
         'Only the owner or a General Mod can remove Cards moderators.',
-        'Only the owner or a General Mod can add Quiz moderators.',
-        'Only the owner or a General Mod can remove Quiz moderators.',
+        'Only the owner or a General Mod can add Game moderators.',
+        'Only the owner or a General Mod can remove Game moderators.',
         'Only the bot owner or global mods can nuke a group.',
     ];
     for (const t of oldDenies) check(`old deny gone: "${t.slice(0, 46)}..."`, !src.includes(t));
@@ -140,8 +140,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         '"❌ Only the bot owner can remove RPG moderators."',
         '"❌ Only the bot owner can add Cards moderators."',
         '"❌ Only the bot owner can remove Cards moderators."',
-        '"❌ Only the bot owner can add Quiz moderators."',
-        '"❌ Only the bot owner can remove Quiz moderators."',
+        '"❌ Only the bot owner can add Game moderators."',
+        '"❌ Only the bot owner can remove Game moderators."',
         '"❌ Only the bot owner can use nuke."',
     ]) check(`deny text present: ${t.slice(4, 60)}...`, src.includes(t));
     check('nuke confirm branch exists', src.includes('nuke confirm`') && src.includes('takeArmedNuke(chatId)'));

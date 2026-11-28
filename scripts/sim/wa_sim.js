@@ -8,6 +8,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 process.chdir(ROOT);
 process.env.GO_IMAGE_SERVICE_URL = process.env.GO_IMAGE_SERVICE_URL || 'http://127.0.0.1:1';
 delete process.env.MONGO_URI;
+process.env.GROQ_API_KEYS = process.env.GROQ_API_KEYS || 'gsk_sim_dummy_key'; // engine boot needs >=1 key (LLM calls just fail)
 
 const state = { log: [], seq: 0, outDir: null, groups: new Map(), sock: null };
 
@@ -104,7 +105,7 @@ async function boot(opts = {}) {
   if (!state.sock) throw new Error('sim: socket never created');
   await new Promise((r) => setTimeout(r, opts.settleMs || 3000));
   const sim = {
-    state, engine, economy, prefix, outDir: state.outDir, seedPlayer: (jid, o) => seedPlayer(economy, jid, o),
+    state, engine, economy, prefix, cfg, asBot: (fn) => require(path.join(ROOT, 'botConfig')).storage.run(cfg, fn), outDir: state.outDir, seedPlayer: (jid, o) => seedPlayer(economy, jid, o),
     group(jid, subject, members, admins = []) {
       state.groups.set(jid, { id: jid, subject, owner: admins[0], size: members.length, creation: 1700000000, desc: 'sim', announce: false, restrict: false,
         participants: members.map((j) => ({ id: j, admin: admins.includes(j) ? 'admin' : null })) });

@@ -142,9 +142,9 @@ const busyUsersByBot = new Map();
 // Each Set is instance-bound (per botId) just like globalMods.
 const rpgModsByBot = new Map();
 const cardsModsByBot = new Map();
-// 💡 QUIZ MODS (2026-09-27): dedicated quiz-system moderator class. Quiz Mods
+// 💡 GAME MODS (2026-11-28, ex Quiz Mods): dedicated games moderator class. Game Mods
 // can start/manage/configure quizzes without unrelated global mod powers.
-const quizModsByBot = new Map();
+const gameModsByBot = new Map();
 
 function createInstanceBoundSet(map) {
   return {
@@ -204,8 +204,8 @@ const busyUsers = createInstanceBoundSet(busyUsersByBot);
 // 💡 POLISH 2026-07-17: 3-tier mod role sets
 const rpgMods = createInstanceBoundSet(rpgModsByBot);
 const cardsMods = createInstanceBoundSet(cardsModsByBot);
-// 💡 QUIZ MODS (2026-09-27): 4th role set (quiz start/manage/config only)
-const quizMods = createInstanceBoundSet(quizModsByBot);
+// 💡 GAME MODS (2026-11-28, ex Quiz Mods): 4th role set (games: quiz start/manage/config)
+const gameMods = createInstanceBoundSet(gameModsByBot);
 // 💡 PHASE 7 2026-08-29: Game Tester role
 const gameTestersByBot = new Map();
 const gameTesters = createInstanceBoundSet(gameTestersByBot);
@@ -652,7 +652,7 @@ async function refreshSharedModSets(botId) {
         system.getFresh('_shared_rpg_mods'),
         system.getFresh('_shared_cards_mods'),
         system.getFresh('_shared_game_testers'),
-        system.getFresh('_shared_quiz_mods'),
+        system.getFresh('_shared_game_mods'),
       ]);
       const changed = [];
       if (g !== null) {
@@ -683,11 +683,14 @@ async function refreshSharedModSets(botId) {
           changed.push(`testers=${next.size}`);
         }
       }
-      if (q !== null) {
-        const next = toSet(q);
-        if (JSON.stringify([...next].sort()) !== JSON.stringify([...(quizModsByBot.get(botId) || [])].sort())) {
-          quizModsByBot.set(botId, next);
-          changed.push(`quiz=${next.size}`);
+      // 2026-11-28: Quiz Mods became Game Mods. Until the first save under the new key, read the old one.
+      let q2 = q;
+      if (q2 === null) { try { q2 = await system.getFresh('_shared_quiz_mods'); } catch (e) { q2 = null; } }
+      if (q2 !== null) {
+        const next = toSet(q2);
+        if (JSON.stringify([...next].sort()) !== JSON.stringify([...(gameModsByBot.get(botId) || [])].sort())) {
+          gameModsByBot.set(botId, next);
+          changed.push(`game=${next.size}`);
         }
       }
       if (changed.length) {
@@ -786,55 +789,57 @@ function isCardsMod(userId) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// 💡 QUIZ MODS (2026-09-27) - mirrors the RPG/Cards mod pattern exactly.
-// Storage: _shared_quiz_mods KV (instance-bound Set per botId).
-// Powers: start quizzes (.j quiz .../.j quiz go), manage (end/pick/config).
-// NOT included: global moderation, RPG, cards, economy or admin tools.
+// 💡 GAME MODS (2026-11-28; was "Quiz Mods" 2026-09-27) - mirrors the RPG/Cards mod pattern exactly.
+// Storage: _shared_game_mods KV (instance-bound Set per botId). Existing Quiz Mods are migrated
+// from _shared_quiz_mods on first load, then the old key is ignored.
+// Powers: start quizzes (.j quiz .../.j quiz go), manage them (end/pick) and tune them (.j quizset).
+// Quizzes live under Games now. NOT included: global moderation, RPG, cards, economy or admin tools.
 // Owner + General Mods keep full access (hasModPermission shortcut below).
 // ═══════════════════════════════════════════════════════════════════════════
-async function loadQuizMods() {
+async function loadGameMods() {
   const system = require('./utils/system');
   try {
-    const data = system.get("_shared_quiz_mods", null);
+    const data = system.get("_shared_game_mods", null);
     if (data) {
-      data.forEach((userId) => quizMods.add(userId));
+      data.forEach((userId) => gameMods.add(userId));
     } else {
-      const oldData = system.get(botConfig.getBotId() + "_quiz_mods", []);
-      oldData.forEach((userId) => quizMods.add(userId));
-      if (oldData.length > 0) system.set("_shared_quiz_mods", oldData);
+      // one-time migration: Quiz Mods -> Game Mods
+      const legacy = system.get("_shared_quiz_mods", null) || system.get(botConfig.getBotId() + "_quiz_mods", []) || [];
+      legacy.forEach((userId) => gameMods.add(userId));
+      if (legacy.length > 0) { system.set("_shared_game_mods", legacy); console.log(`🎮 [${botConfig.getBotId()}] migrated ${legacy.length} Quiz Mod(s) -> Game Mods`); }
     }
-    console.log(`🎯 [${botConfig.getBotId()}] Loaded ${quizMods.size} Quiz moderators`);
+    console.log(`🎮 [${botConfig.getBotId()}] Loaded ${gameMods.size} Game moderators`);
   } catch (err) {
-    console.error("Error loading Quiz mods:", err.message);
+    console.error("Error loading Game mods:", err.message);
   }
 }
 
-async function saveQuizMods() {
+async function saveGameMods() {
   const system = require('./utils/system');
-  await system.set("_shared_quiz_mods", Array.from(quizMods));
+  await system.set("_shared_game_mods", Array.from(gameMods));
 }
 
-async function addQuizMod(userId) {
+async function addGameMod(userId) {
   const { jidNormalizedUser } = require("@whiskeysockets/baileys");
   const normalized = jidNormalizedUser(userId);
-  quizMods.add(normalized);
-  await saveQuizMods();
+  gameMods.add(normalized);
+  await saveGameMods();
 }
 
-async function delQuizMod(userId) {
+async function delGameMod(userId) {
   const { jidNormalizedUser } = require("@whiskeysockets/baileys");
   const normalized = jidNormalizedUser(userId);
-  quizMods.delete(normalized);
-  await saveQuizMods();
+  gameMods.delete(normalized);
+  await saveGameMods();
 }
 
-function isQuizMod(userId) {
+function isGameMod(userId) {
   if (!userId || typeof userId !== "string") return false;
   const { jidNormalizedUser } = require("@whiskeysockets/baileys");
   try {
     const realJid = userId.startsWith('sandbox_') ? userId.substring(8) : userId;
     const normalized = jidNormalizedUser(realJid);
-    if (quizMods.has(normalized)) return true;
+    if (gameMods.has(normalized)) return true;
     // LID ↔ phone resolution (same dual-representation problem cardsMods has)
     try {
       const lidResolver = require('./utils/lidResolver');
@@ -843,13 +848,13 @@ function isQuizMod(userId) {
       const cleanNumber = colonIdx > 0 ? numberPart.substring(0, colonIdx) : numberPart;
       if (normalized.endsWith('@lid')) {
         const phone = lidResolver.lidCache.get(cleanNumber);
-        if (phone && quizMods.has(`${phone}@s.whatsapp.net`)) return true;
+        if (phone && gameMods.has(`${phone}@s.whatsapp.net`)) return true;
       } else if (normalized.endsWith('@s.whatsapp.net')) {
         const lid = lidResolver.phoneCache.get(cleanNumber);
-        if (lid && quizMods.has(`${lid}@lid`)) return true;
+        if (lid && gameMods.has(`${lid}@lid`)) return true;
       }
       const resolved = lidResolver.resolveJid(normalized);
-      if (resolved && resolved !== normalized && quizMods.has(resolved)) return true;
+      if (resolved && resolved !== normalized && gameMods.has(resolved)) return true;
     } catch (e) {}
     return false;
   } catch (err) {
@@ -861,7 +866,7 @@ function isQuizMod(userId) {
 // of mod permission. General Mods and the owner always pass.
 //
 // @param userId - the JID to check
-// @param category - 'rpg' | 'cards' | 'quiz' | 'general' (any other value
+// @param category - 'rpg' | 'cards' | 'game' | 'general' (any other value
 //                   defaults to 'general' which means only General Mods / owner
 //                   can use it)
 //
@@ -875,7 +880,7 @@ function hasModPermission(userId, category) {
   if (isGlobalMod(userId)) return true;  // General Mod = unrestricted
   if (category === 'rpg') return isRpgMod(userId);
   if (category === 'cards') return isCardsMod(userId);
-  if (category === 'quiz') return isQuizMod(userId);
+  if (category === 'game' || category === 'quiz') return isGameMod(userId);
   // 'general' or unknown category - General Mods only (already checked above)
   return false;
 }
@@ -960,7 +965,7 @@ function isAbyssImmune(jid) {
 // .lb level/xp/pvp boards, abyss weekly board, wordle board) exclude staff
 // so mod/admin accounts never appear on rankings. Same candidate-bridging
 // as isAbyssImmune (LID <-> phone) so a JID-form mismatch can't leak a mod
-// onto a board. Includes cardsMods + quizMods on top of isAbyssImmune's
+// onto a board. Includes cardsMods + gameMods on top of isAbyssImmune's
 // owner/global/rpg tiers.
 function isStaff(jid) {
   if (!jid || typeof jid !== 'string') return false;
@@ -985,7 +990,7 @@ function isStaff(jid) {
     if (isRpgMod(c)) return true;
     try {
       const { jidNormalizedUser: norm } = require('@whiskeysockets/baileys');
-      if (cardsMods.has(norm(c)) || quizMods.has(norm(c))) return true;
+      if (cardsMods.has(norm(c)) || gameMods.has(norm(c))) return true;
     } catch (e) {}
   }
   return false;
@@ -1039,16 +1044,16 @@ try {
   quizGame.setDeps({
     goService: require('./utils/goImageService'),
     ffmpegPath: process.env.FFMPEG_PATH || 'ffmpeg',
-    // 💡 QUIZ MODS + start gate (2026-09-27): only Quiz Mods / Global Mods /
+    // 💡 GAME MODS + start gate (2026-09-27/11-28): only Game Mods / Global Mods /
     // the bot owner may START quizzes. Group admins no longer start quizzes
     // (they can still END one). Quiz.js falls back to permissive when this
     // hook is absent (tests/sandbox).
-    canStartQuiz: (jid) => isBotOwner(jid) || isGlobalMod(jid) || isQuizMod(jid),
-    canManageQuiz: (jid) => isBotOwner(jid) || isGlobalMod(jid) || isQuizMod(jid),
+    canStartQuiz: (jid) => isBotOwner(jid) || isGlobalMod(jid) || isGameMod(jid),
+    canManageQuiz: (jid) => isBotOwner(jid) || isGlobalMod(jid) || isGameMod(jid),
     // 2026-09-28: one-shot fresh re-check before the gate denies - a mod
     // added on a sibling instance lands in MongoDB instantly but this
     // instance's Set refreshes on the 45s timer; without this the user gets
-    // a bogus "you are not a Quiz Mod" for up to 45s (seen live 22:08).
+    // a bogus "you are not a Game Mod" for up to 45s (seen live 22:08).
     refreshModSets: () => refreshSharedModSets(botConfig.getBotId()),
   });
 } catch (e) { console.log('[Quiz] deps injection failed:', e.message); }
@@ -7355,8 +7360,8 @@ ${targetCategory}`;
           isGlobalMod(senderJid) ||
           isCardsMod(senderJid) ||
           (cardSystem && cardSystem.getInst && cardSystem.getInst().modJids && cardSystem.getInst().modJids.has(senderJid)),
-        // 💡 QUIZ MODS (2026-09-27): Quiz Mods see the Quiz Tools category
-        quiz: senderIsOwner || isGlobalMod(senderJid) || isQuizMod(senderJid),
+        // 💡 GAME MODS (2026-11-28): Game Mods see the Game Tools category (quizzes live under Games)
+        game: senderIsOwner || isGlobalMod(senderJid) || isGameMod(senderJid),
       };
       tier.any = tier.owner || tier.gmod || tier.rpg || tier.card;
 
@@ -7811,7 +7816,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
             loadRpgMods().catch((e) => console.error('RPG mod load failed:', e.message)),
             loadGameTesters().catch((e) => console.error('Game Tester load failed:', e.message)),
             loadCardsMods().catch((e) => console.error('Cards mod load failed:', e.message)),
-            loadQuizMods().catch((e) => console.error('Quiz Mods load failed:', e.message)),
+            loadGameMods().catch((e) => console.error('Game Mods load failed:', e.message)),
             loadGcOwners().catch((e) => console.error('GC owner load failed:', e.message)),
             loadBlockedUsers().catch((e) => console.error('Blocked users load failed:', e.message)),
             loadBannedUsers().catch((e) => console.error('Banned users load failed:', e.message)),
@@ -8391,7 +8396,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                   loadGlobalMods().catch((e) => console.error('Global mod load failed:', e.message)),
                   loadRpgMods().catch((e) => console.error('RPG mod load failed:', e.message)),
                   loadCardsMods().catch((e) => console.error('Cards mod load failed:', e.message)),
-                  loadQuizMods().catch((e) => console.error('Quiz Mods load failed:', e.message)),
+                  loadGameMods().catch((e) => console.error('Game Mods load failed:', e.message)),
                   loadGcOwners().catch((e) => console.error('GC owner load failed:', e.message)),
                   loadBlockedUsers().catch((e) => console.error('Blocked users load failed:', e.message)),
                   loadBannedUsers().catch((e) => console.error('Banned users load failed:', e.message)),
@@ -9374,7 +9379,8 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                 clip: 150000,    // ffmpeg trim of a replied audio (FFMPEG_TIMEOUT_MS = 120s)
                 trends: 150000,  // got-scraping + browser fallback + chart render
                 quiz: 90000,     // generation is async, but section prep + media validation can stall a tick
-                quizmod: 20000,  // DB persistence roundtrip
+                quizset: 20000,  // DB persistence roundtrip (was quizmod)
+                quizmod: 20000,  // legacy alias
                 stock: 90000,    // Yahoo quote + chart render (cold cache)
                 gstatus: 150000, // media upload to status (internal 120s guard)
                 img: 90000,      // pinterest search + up to 5 image downloads
@@ -11586,7 +11592,7 @@ _💡 Reply with another number from your search list!_`.trim();
                       }
                       // 💡 AUDIT FIX 2026-09-26 (quiz P18): pass args so
                       // `.j opscheck -info` can render command documentation
-                      // (incl. the group's live quizmod values).
+                      // (incl. the group's live quizset values).
                       await opsCheckCommands.handleOpsCheck(sock, chatId, cmdArgs.slice(1).join(" "));
                       return;
                     }
@@ -11871,7 +11877,7 @@ _💡 Reply with another number from your search list!_`.trim();
                     // explain mode, rotating tips. Real runs (e.g. "mod setlevel
                     // @user 50") still fall through to the GM admin console.
                     // ═══════════════════════════════════════════════════════════
-                    const isModUser = isOwner || isGlobalMod(senderJid) || isRpgMod(senderJid) || isCardsMod(senderJid) || overrideUsers.has(senderJid) ||
+                    const isModUser = isOwner || isGlobalMod(senderJid) || isRpgMod(senderJid) || isCardsMod(senderJid) || isGameMod(senderJid) || overrideUsers.has(senderJid) ||
                       (cardSystem && cardSystem.getInst && cardSystem.getInst().modJids && cardSystem.getInst().modJids.has(senderJid));
 
                     if (primaryCmd === "mod" || primaryCmd === "admin") {
@@ -17225,8 +17231,8 @@ Usage: ${newUsage}/5${warningText}`;
                   // behaviour: addmod is OWNER-ONLY (the privilege-escalation
                   // fix stands - mods still cannot add mods), and per the
                   // 2026-10-22 ruling EVERY mod-management command (delmod/
-                  // addrpgmod/delrpgmod/addcardsmod/delcardsmod/addquizmod/
-                  // delquizmod/cardmod) is OWNER-ONLY too. All writes go through the
+                  // addrpgmod/delrpgmod/addcardsmod/delcardsmod/addgamemod/
+                  // delgamemod/cardmod) is OWNER-ONLY too. All writes go through the
                   // same DB-backed helpers + .j reloadmods reads them.
                   if (
                     lowerTxt.startsWith(
@@ -17506,19 +17512,18 @@ Usage: ${newUsage}/5${warningText}`;
                     return;
                   }
 
-                  // .j addquizmod @user - promote to QUIZ Moderator (2026-09-27)
-                  // OWNER-ONLY (2026-10-22 ruling). Quiz Mods can start/manage/
+                  // .j addgamemod @user - promote to GAME Moderator (2026-11-28, was addquizmod)
+                  // OWNER-ONLY (2026-10-22 ruling). Game Mods can start/manage/
                   // configure quizzes - nothing else.
                   if (
-                    lowerTxt.startsWith(
-                      `${botConfig.getPrefix().toLowerCase()} addquizmod`,
-                    )
+                    lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} addgamemod`) ||
+                    lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} addquizmod`) /* legacy alias */
                   ) {
                     if (!isOwner) {
                       return await sock.sendMessage(chatId, {
                         text:
                           BOT_MARKER +
-                          "❌ Only the bot owner can add Quiz moderators.",
+                          "❌ Only the bot owner can add Game moderators.",
                       });
                     }
                     const target =
@@ -17529,31 +17534,30 @@ Usage: ${newUsage}/5${warningText}`;
                     if (!target)
                       return await sock.sendMessage(chatId, {
                         text:
-                          BOT_MARKER + "❌ Tag someone to add as a Quiz Moderator.",
+                          BOT_MARKER + "❌ Tag someone to add as a Game Moderator.",
                       });
 
-                    await addQuizMod(target);
+                    await addGameMod(target);
                     await sock.sendMessage(chatId, {
                       text:
                         BOT_MARKER +
-                        `✅ @${economy.getDisplayName(target)} is now a Quiz Moderator.\n\nThey can start and manage quizzes (start, go, end, pick, quizmod config) - without unrelated global mod powers.`,
+                        `✅ @${economy.getDisplayName(target)} is now a Game Moderator.\n\nThey can start and manage quizzes (start, go, end, pick, quizset config) - without unrelated global mod powers.`,
                       mentions: buildMentions(m, [], target),
                     });
                     return;
                   }
 
-                  // .j delquizmod @user - demote QUIZ Moderator (OWNER-ONLY)
+                  // .j delgamemod @user - demote GAME Moderator (OWNER-ONLY)
                   if (
-                    lowerTxt.startsWith(
-                      `${botConfig.getPrefix().toLowerCase()} delquizmod`,
-                    )
+                    lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} delgamemod`) ||
+                    lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} delquizmod`) /* legacy alias */
                   ) {
                     // 💡 OWNER RULING 2026-10-22: only the owner manages mod rosters.
                     if (!isOwner) {
                       return await sock.sendMessage(chatId, {
                         text:
                           BOT_MARKER +
-                          "❌ Only the bot owner can remove Quiz moderators.",
+                          "❌ Only the bot owner can remove Game moderators.",
                       });
                     }
                     const target =
@@ -17564,14 +17568,14 @@ Usage: ${newUsage}/5${warningText}`;
                     if (!target)
                       return await sock.sendMessage(chatId, {
                         text:
-                          BOT_MARKER + "❌ Tag someone to remove from Quiz Moderators.",
+                          BOT_MARKER + "❌ Tag someone to remove from Game Moderators.",
                       });
 
-                    await delQuizMod(target);
+                    await delGameMod(target);
                     await sock.sendMessage(chatId, {
                       text:
                         BOT_MARKER +
-                        `✅ @${economy.getDisplayName(target)} has been removed from Quiz Moderators.`,
+                        `✅ @${economy.getDisplayName(target)} has been removed from Game Moderators.`,
                       mentions: buildMentions(m, [], target),
                     });
                     return;
@@ -17590,7 +17594,7 @@ Usage: ${newUsage}/5${warningText}`;
                       ...rpgMods,
                       ...cardsMods,
                       ...gameTesters,
-                      ...quizMods,
+                      ...gameMods,
                     ]);
 
                     let listMsg = `🛡️ *MODERATOR ROSTER*\n\n`;
@@ -17618,13 +17622,13 @@ Usage: ${newUsage}/5${warningText}`;
                       listMsg += `  • @${economy.getDisplayName(jid)}\n`;
                     }
 
-                    listMsg += `\n*Quiz Mods* (${quizMods.size}):\n`;
-                    if (quizMods.size === 0) listMsg += `  _none_\n`;
-                    for (const jid of quizMods) {
+                    listMsg += `\n*Game Mods* (${gameMods.size}):\n`;
+                    if (gameMods.size === 0) listMsg += `  _none_\n`;
+                    for (const jid of gameMods) {
                       listMsg += `  • @${economy.getDisplayName(jid)}\n`;
                     }
 
-                    listMsg += `\n_Commands:_ \`${botConfig.getPrefix()} addmod/delmod\` (General), \`${botConfig.getPrefix()} addrpgmod/delrpgmod\` (RPG), \`${botConfig.getPrefix()} addcardsmod/delcardsmod\` (Cards), \`${botConfig.getPrefix()} addquizmod/delquizmod\` (Quiz), \`${botConfig.getPrefix()} addgtester/delgtester\` (Game Testers)\n\n\`${botConfig.getPrefix()} reloadmods\` - refresh mod lists from DB (after external DB changes)\n\`${botConfig.getPrefix()} reloadservers\` - manually reload bot caches + BOTH Go image servers`;
+                    listMsg += `\n_Commands:_ \`${botConfig.getPrefix()} addmod/delmod\` (General), \`${botConfig.getPrefix()} addrpgmod/delrpgmod\` (RPG), \`${botConfig.getPrefix()} addcardsmod/delcardsmod\` (Cards), \`${botConfig.getPrefix()} addgamemod/delgamemod\` (Games), \`${botConfig.getPrefix()} addgtester/delgtester\` (Game Testers)\n\n\`${botConfig.getPrefix()} reloadmods\` - refresh mod lists from DB (after external DB changes)\n\`${botConfig.getPrefix()} reloadservers\` - manually reload bot caches + BOTH Go image servers`;
                     await sock.sendMessage(chatId, {
                       text: BOT_MARKER + listMsg,
                       mentions: Array.from(allModJids).filter(j => j && j.includes('@')),
@@ -33615,20 +33619,21 @@ _(or reply to their message)_
                   }
 
                   // 💡 AUDIT FIX 2026-09-26 (quiz P17): mod-only quiz config.
-                  // ".j quizmod" alone shows settings; "<setting> <value>" tunes.
+                  // ".j quizset" (legacy: quizmod) alone shows settings; "<setting> <value>" tunes.
                   if (
-                    lowerTxt === `${botConfig.getPrefix().toLowerCase()} quizmod` ||
-                    lowerTxt.startsWith(
-                      `${botConfig.getPrefix().toLowerCase()} quizmod `,
-                    )
+                    lowerTxt === `${botConfig.getPrefix().toLowerCase()} quizset` ||
+                    lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} quizset `) ||
+                    lowerTxt === `${botConfig.getPrefix().toLowerCase()} quizmod` /* legacy alias */ ||
+                    lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} quizmod `)
                   ) {
+                    const _qsLen = (lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} quizset`) ? "quizset" : "quizmod").length;
                     const resultM = await quizGame.handleQuizMod(
                       sock,
                       chatId,
                       senderJid,
                       BOT_MARKER,
                       cleanTxt
-                        .substring(`${botConfig.getPrefix().toLowerCase()} quizmod`.length)
+                        .substring(botConfig.getPrefix().length + 1 + _qsLen)
                         .trim(),
                       canUseAdminCommands,
                     );
@@ -34207,6 +34212,8 @@ _(or reply to their message)_
                       "delrpgmod",
                       "addcardsmod",
                       "delcardsmod",
+                      "addgamemod",
+                      "delgamemod",
                       "addquizmod",
                       "delquizmod",
                       "gcowner",
@@ -35367,11 +35374,11 @@ isGameTester, loadGameTesters,
   delCardsMod,
   isCardsMod,
   loadCardsMods,
-  // 💡 Quiz Mods (2026-09-27)
-  addQuizMod,
-  delQuizMod,
-  isQuizMod,
-  loadQuizMods,
+  // 💡 Game Mods (2026-11-28, ex Quiz Mods)
+  addGameMod,
+  delGameMod,
+  isGameMod,
+  loadGameMods,
   // 💡 Sandbox mode exports
   getSandboxJid,
   enableSandbox,
