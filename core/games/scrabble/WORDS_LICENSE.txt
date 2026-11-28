@@ -1,0 +1,2 @@
+words.txt.gz is the "word-list" package v4.1.0 by Sindre Sorhus (MIT licence), vendored as a gzip.
+https://github.com/sindresorhus/word-list

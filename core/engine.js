@@ -21814,6 +21814,15 @@ ${memberList}`;
                     console.error("[mahjong]", _mje && _mje.message);
                   }
 
+                  // 🔤 2026-11-28 Scrabble: `.j sb ...` commands, plus plain "word h8 a" plays on the sender's turn
+                  try {
+                    const _sb = require("./games/scrabble");
+                    const _sbCtx = { sock, chatId, m, txt, lowerTxt, prefix: botConfig.getPrefix(), senderJid, mark: BOT_MARKER };
+                    if (isBotCommand ? await _sb.handle(_sbCtx) : (!m.key.fromMe && _sb.wantsPlain(chatId, senderJid, txt) && (await _sb.handlePlain(_sbCtx)))) return;
+                  } catch (_sbe) {
+                    console.error("[scrabble]", _sbe && _sbe.message);
+                  }
+
                   // 🛠️ 2026-11-25 group tools: gname gdesc link revoke requests approve reject ephemeral addmode approval editinfo ginfo + vo (view-once text)
                   if (isBotCommand) {
                     try {
