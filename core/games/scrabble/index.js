@@ -60,7 +60,8 @@ async function postBoard(g, caption, mv, before) {
     catch (e) { console.error('[scrabble] clip failed:', e && e.message); }
   }
   const last = mv ? new Set(mv.placed.map((p) => p.r + ',' + p.c)) : undefined;
-  await g.sock.sendMessage(g.chatId, { image: RN.still(g.board, info(g), { last }), caption: cap, mentions });
+  try { await g.sock.sendMessage(g.chatId, { image: RN.still(g.board, info(g), { last }), caption: cap, mentions }); }
+  catch (e) { console.error('[scrabble] board image failed:', e && e.message); await say(g, cap + '\n\n(Board image unavailable right now - send `' + g.prefix + ' sb board` in a moment.)', { mentions }); }
 }
 
 // ---- lifecycle -------------------------------------------------------------------------------------------------

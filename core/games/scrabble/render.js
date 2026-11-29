@@ -85,18 +85,7 @@ function rackImage(rack, name, bag) {
   return cv.toBuffer('image/jpeg', { quality: 0.93 });
 }
 
-function encodeMP4(frames) {
-  return new Promise((resolve, reject) => {
-    const out = path.join(os.tmpdir(), `sb_${process.pid}_${Date.now()}_${Math.floor(Math.random() * 1e6)}.mp4`);
-    const args = ['-y', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-video_size', `${W}x${H}`, '-framerate', String(FPS), '-i', 'pipe:0',
-      '-c:v', 'libx264', '-profile:v', 'baseline', '-level', '3.1', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '22', '-movflags', '+faststart', '-an', out];
-    const p = spawn(process.env.FFMPEG_PATH || 'ffmpeg', args, { stdio: ['pipe', 'ignore', 'pipe'] });
-    let err = ''; p.stderr.on('data', (d) => { err = (err + d).slice(-1500); });
-    p.on('error', reject);
-    p.on('exit', (code) => { try { if (code !== 0) return reject(new Error('ffmpeg ' + code + ' ' + err.slice(-200))); const b = fs.readFileSync(out); fs.unlinkSync(out); resolve(b); } catch (e) { reject(e); } });
-    (async () => { for (const f of frames()) { if (!p.stdin.write(f)) await new Promise((r) => p.stdin.once('drain', r)); } p.stdin.end(); })().catch((e) => { try { p.kill('SIGKILL'); } catch (e2) {} reject(e); });
-  });
-}
+function encodeMP4(frames) { return require('../clipEncode').encode(frames, { W, H, FPS, crf: 22, prefix: 'sb' }); }
 const ease = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 const bounce = (t) => { t = Math.max(0, Math.min(1, t)); return 1 + 0.3 * Math.sin(t * Math.PI) * (1 - t); };
 const raw = (cv) => cv.toBuffer('raw');

@@ -156,7 +156,11 @@ async function playPairs(c, g, nums) {
 
 async function sendBoard(c, g, caption) {
   const { sock, chatId, m } = c;
-  await sock.sendMessage(chatId, { image: R.still(g.tiles, info(g)), caption: (c.mark || '') + caption }, { quoted: m });
+  try { await sock.sendMessage(chatId, { image: R.still(g.tiles, info(g)), caption: (c.mark || '') + caption }, { quoted: m }); }
+  catch (e) { // renderer refused (low memory brake) or send failed: never stay silent
+    console.error('[mahjong] board image failed:', e && e.message);
+    await sock.sendMessage(chatId, { text: (c.mark || '') + caption + '\n\n(Board image unavailable right now - try `' + (c.prefix || '.j') + ' mj` again in a moment.)' }, { quoted: m }).catch(() => {});
+  }
 }
 
 async function start(c, name) {
