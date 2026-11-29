@@ -143,7 +143,10 @@ async function finish(g, reason) {
   const bestPlay = g.history.reduce((b, h) => (h.score > (b ? b.score : 0) ? h : b), null);
   if (bestPlay && bestPlay.p !== 'bot') { const hp = humans.find((p) => p.id === bestPlay.p); if (hp) stat(hp, (r) => { if (bestPlay.score > r.bestWordScore) { r.bestWord = bestPlay.word; r.bestWordScore = bestPlay.score; } }); }
   const cap = `🏁 *GAME OVER* - ${reason}\n${lines.join('\n')}\n${winners.length > 1 ? '🤝 Tie!' : `🏆 ${mentionOf(winners[0])} wins!`}${bestPlay ? `\n⭐ Best play: ${bestPlay.word.toUpperCase()} (${bestPlay.score})` : ''}${zeniNote}\n\`${g.prefix} sb\` to play again · \`${g.prefix} sb top\``;
-  try { await g.sock.sendMessage(g.chatId, { image: RN.still(g.board, info(g)), caption: (g.mark || '') + cap, mentions: mentionsFor(ranked) }); } catch (e) { await say(g, cap); }
+  const _wc = require('../winClips');
+  const _wName = winners.length > 1 ? winners.map((p) => p.name).join(' & ') : winners[0].name;
+  const _sent = await _wc.sendWin(g.sock, g.chatId, () => _wc.scrabble({ name: winners.length > 1 ? 'TIE' : _wName, score: winners[0].score, lines: [bestPlay ? `Best play: ${bestPlay.word.toUpperCase()} (${bestPlay.score})` : '', winners.length > 1 ? _wName : `${g.players.length} players`].filter(Boolean) }), (g.mark || '') + cap, { mentions: mentionsFor(ranked) });
+  if (!_sent) { try { await g.sock.sendMessage(g.chatId, { image: RN.still(g.board, info(g)), caption: (g.mark || '') + cap, mentions: mentionsFor(ranked) }); } catch (e) { await say(g, cap); } }
   retire(g);
 }
 

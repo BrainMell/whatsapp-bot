@@ -397,7 +397,7 @@ module.exports = {
     console.log(`🎮 Rendering move result for ${result.game.gridSize}x${result.game.gridSize} board...`);
     const imageBuffer = await renderBoard(result.game.board, result.game.gridSize, result.game.lastMoveIndex, result.winPattern);
     
-    let caption, mentionedJid;
+    let caption, mentionedJid, winnerNameForClip = 'Winner';
     const gridSize = result.game.gridSize;
     const points = gridSize === 3 ? 1 : gridSize === 8 ? 2 : 3;
 
@@ -407,6 +407,7 @@ module.exports = {
       const loserJid = result.game.winner === result.game.playerA ? result.game.playerB : result.game.playerA;
       
       // Update scores
+      winnerNameForClip = winnerName;
       updateScoreboard(result.game.winner, winnerName, points);
       // UPDATE: Don't overwrite loser's name with "Player". 'Player' is passed but ignored by updateScoreboard if name exists.
       updateScoreboard(loserJid, 'Player', -1);
@@ -441,7 +442,13 @@ module.exports = {
       mentionedJid = [result.game.currentTurn];
     }
 
-    if (imageBuffer) {
+    let _winSent = false;
+    if (result.game.status === 'win') {
+      const _wc = require('./winClips');
+      _winSent = await _wc.sendWin(sock, chatId, () => _wc.ttt({ board: result.game.board, gridSize: result.game.gridSize, pattern: result.winPattern, name: winnerNameForClip, mark: getPlayerMarker(result.game, result.game.winner) }), caption, { contextInfo: { mentionedJid } });
+    }
+    if (_winSent) { /* win clip sent instead of the still board */ }
+    else if (imageBuffer) {
       console.log('✅ Sending image result');
       await sock.sendMessage(chatId, { image: imageBuffer, caption, contextInfo: { mentionedJid } });
     } else {

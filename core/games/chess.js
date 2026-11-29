@@ -311,6 +311,19 @@ async function renderBoard(req) {
     catch (e) { console.error('Chess render failed:', e.message); return null; }
 }
 
+
+// Win animation (GIF-style clip) for decisive games; returns true when it was sent.
+async function sendWinClip(sock, chatId, state, winColor, reason, caption, mentions = []) {
+    try {
+        const winJid = winColor === 'w' ? state.playerW : state.playerB;
+        const ai = state.ai && sameJid(winJid, aiJid(state));
+        let nm = ai ? 'The AI' : cleanJid(winJid);
+        try { if (!ai) nm = economy.getDisplayName(winJid) || nm; } catch (e) { /* fallback to number */ }
+        const lines = [`${state.moves.length} moves`];
+        return await require('./winClips').sendWin(sock, chatId, () => require('./winClips').chess({ name: nm, color: winColor === 'w' ? 'white' : 'black', reason, lines }), caption, mentions.length ? { mentions } : {});
+    } catch (e) { return false; }
+}
+
 async function sendBoard(sock, chatId, state, caption, mentions = [], extra = {}) {
     const img = await renderBoard(boardRequest(state, extra));
     const contextInfo = mentions.length ? { mentionedJid: mentions } : undefined;
@@ -404,7 +417,10 @@ async function applyMove(sock, chatId, state, move, botMarker) {
     }
 
     const mentions = gameEnded ? [state.playerW, state.playerB].filter((j) => !state.ai || !sameJid(j, aiJid(state))) : (isAiTurn(state) ? [] : [state.chess.turn() === 'w' ? state.playerW : state.playerB]);
-    await sendBoard(sock, chatId, state, botMarker + header + '\n\n' + body, mentions);
+    const _cap = botMarker + header + '\n\n' + body;
+    if (!(gameEnded && state.chess.isCheckmate() && await sendWinClip(sock, chatId, state, mover, 'Checkmate', _cap, mentions))) {
+        await sendBoard(sock, chatId, state, _cap, mentions);
+    }
 
     if (!gameEnded && isAiTurn(state)) scheduleAI(sock, chatId, state, botMarker);
 }
@@ -730,7 +746,9 @@ async function handleChess(sock, chatId, senderJid, args, m, botMarker) {
             const winnerColor = myColor === 'w' ? 'b' : 'w';
             const winner = winnerColor === 'w' ? st.playerW : st.playerB;
             const txt = settleGame(st, winnerColor, `@${cleanJid(senderJid)} RESIGNED.`).replace(/^🏁 \*(.*?)\*\s+/, '🏳️ *$1* ');
-            return send(txt, [st.playerW, st.playerB].filter((j) => !st.ai || !sameJid(j, aiJid(st))));
+            const _m = [st.playerW, st.playerB].filter((j) => !st.ai || !sameJid(j, aiJid(st)));
+            if (await sendWinClip(sock, chatId, st, winnerColor, 'Resigned', botMarker + txt, _m)) return;
+            return send(txt, _m);
         });
     }
 

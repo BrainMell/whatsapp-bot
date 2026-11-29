@@ -510,6 +510,14 @@ async function renderBoard(game, sock = null) {
 // ============================================
 // WIN REWARD (shared by natural win + forfeit win) - FIX 2026-09-16
 // ============================================
+
+// Win animation for a finished Ludo game; true when sent (caller falls back to the board image otherwise).
+async function sendLudoWin(sock, chatId, player, caption, mentions, m) {
+  const _wc = require('./winClips');
+  let nm = 'Player'; try { nm = economy.getDisplayName(player.fullJid) || nm; } catch (e) { /* keep default */ }
+  return _wc.sendWin(sock, chatId, () => _wc.ludo({ name: nm, color: player.color }), caption, { mentions }, { quoted: m });
+}
+
 function awardWin(winnerJid, game) {
   try {
     economy.addMoney(winnerJid, 500);
@@ -709,6 +717,7 @@ Type \`${botConfig.getPrefix()} ludo roll\` to start!
 
     const imageBuffer = await renderBoard(game, sock);
     const mentions = [player.fullJid, game.getCurrentPlayer().fullJid].filter((v, i, a) => a.indexOf(v) === i);
+    if (moveResult.won && await sendLudoWin(sock, chatId, player, message, mentions, m)) return;
     if (imageBuffer) {
       await sock.sendMessage(chatId, { image: imageBuffer, caption: message, mentions: mentions }, { quoted: m });
     } else {
@@ -763,6 +772,7 @@ Type \`${botConfig.getPrefix()} ludo roll\` to start!
 
     const imageBuffer = await renderBoard(game, sock);
     const mentions = [player.fullJid, game.getCurrentPlayer()?.fullJid].filter(Boolean);
+    if (moveResult.won && await sendLudoWin(sock, chatId, player, message, mentions, m)) return;
     if (imageBuffer) {
       await sock.sendMessage(chatId, { image: imageBuffer, caption: message, mentions: mentions }, { quoted: m });
     } else {

@@ -626,6 +626,10 @@ module.exports = {
       deleteGame(senderJid, chatId);
     }
 
+    if (result.gameOver && result.won) {
+      const _wc = require('./winClips');
+      if (await _wc.sendWin(sock, chatId, () => _wc.wordle({ word: game.targetWord, guesses: game.guesses.length, name: game.playerName }), message, { contextInfo: { mentionedJid: [senderJid] } }, { quoted: m })) return { success: true };
+    }
     await sock.sendMessage(chatId, {
       text: message,
       contextInfo: { mentionedJid: [senderJid] }
