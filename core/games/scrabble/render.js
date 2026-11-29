@@ -85,7 +85,7 @@ function rackImage(rack, name, bag) {
   return cv.toBuffer('image/jpeg', { quality: 0.93 });
 }
 
-function encodeMP4(frames) { return require('../clipEncode').encode(frames, { W, H, FPS, crf: 22, prefix: 'sb' }); }
+function encodeMP4(frames) { return require('../clipEncode').encode(frames, { W, H, FPS, crf: 22, prefix: 'sb', crop: { x: 55, y: 112, w: 850, h: 850 } } /* square board crop: the full 960x1180 portrait frame shows as a tiny narrow bubble in WhatsApp */); }
 const ease = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 const bounce = (t) => { t = Math.max(0, Math.min(1, t)); return 1 + 0.3 * Math.sin(t * Math.PI) * (1 - t); };
 const raw = (cv) => cv.toBuffer('raw');
