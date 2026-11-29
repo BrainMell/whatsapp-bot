@@ -6,6 +6,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), Module = r
 const { EventEmitter } = require('events');
 const ROOT = path.resolve(__dirname, '..', '..');
 process.chdir(ROOT);
+process.env.WA_SIM_NO_COOLDOWN = '1'; // sim only: skip the 5s per-user command cooldown
 process.env.GO_IMAGE_SERVICE_URL = process.env.GO_IMAGE_SERVICE_URL || 'http://127.0.0.1:1';
 delete process.env.MONGO_URI;
 process.env.GROQ_API_KEYS = process.env.GROQ_API_KEYS || 'gsk_sim_dummy_key'; // engine boot needs >=1 key (LLM calls just fail)
@@ -107,6 +108,8 @@ async function boot(opts = {}) {
   const sim = {
     state, engine, economy, prefix, cfg, asBot: (fn) => require(path.join(ROOT, 'botConfig')).storage.run(cfg, fn), outDir: state.outDir, seedPlayer: (jid, o) => seedPlayer(economy, jid, o),
     group(jid, subject, members, admins = []) {
+      try { const sys = require(path.join(ROOT, 'core/utils/system')); const cur = state.enabledGcs || (state.enabledGcs = []); if (!cur.includes(jid)) cur.push(jid); sys.set('_shared_enabled_gcs', cur.slice()); } catch (e) { /* persisted so the 30s gate refresh keeps it */ }
+      try { if (global.sharedEnabledGcs) global.sharedEnabledGcs.add(jid); } catch (e) { /* master GC gate: sim group must be enabled or the bot ignores it */ }
       state.groups.set(jid, { id: jid, subject, owner: admins[0], size: members.length, creation: 1700000000, desc: 'sim', announce: false, restrict: false,
         participants: members.map((j) => ({ id: j, admin: admins.includes(j) ? 'admin' : null })) });
     },

@@ -9,7 +9,8 @@ const System = require('../../../models/System');
 const connectDB = require('../../../../db');
 const economy = require('../economy/economy');
 
-const BOT_MARKER = `*${botConfig.getBotName()}*\n\n`;
+// lazy: a module-level string froze whichever bot's name was current at first require (wrong/"Bot" header for sibling bots)
+const BOT_MARKER = { toString() { return `*${botConfig.getBotName()}*\n\n`; }, valueOf() { return this.toString(); } };
 
 // memory caches for fast access
 let globalGuildData = {

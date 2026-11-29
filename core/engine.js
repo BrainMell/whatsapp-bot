@@ -12673,6 +12673,11 @@ _💡 Reply with another number from your search list!_`.trim();
                       await guildAdventure.showCombatStatus(sock, chatId);
                       return;
                     }
+                    if (primaryCmd === "status" && cmdArgs.length === 1) {
+                      // nothing else claims a bare `status`: never leave the player with silence
+                      await sock.sendMessage(chatId, { text: BOT_MARKER + `ℹ️ No fight is running in this chat. \`${botConfig.getPrefix()} status\` shows the live combat status; use \`${botConfig.getPrefix()} stats\` for your character.` }, { quoted: m });
+                      return;
+                    }
 
                     // 🧳 BAG UPGRADE (2026-10-17, owner: "bag upgrade bug — check
                     // the logs you'll see them complaining"): live evidence —
@@ -12855,7 +12860,7 @@ _💡 Reply with another number from your search list!_`.trim();
                       try {
                         const user = economy.getUser(senderJid);
                         if (!user) {
-                          return sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Use `${botConfig.getPrefix()} register` first.' });
+                          return sock.sendMessage(chatId, { text: BOT_MARKER + `❌ Use \`${botConfig.getPrefix()} register\` first.` });
                         }
                         const userClass = user.class;
                         if (!userClass) {
@@ -14346,7 +14351,7 @@ _💡 Reply with another number from your search list!_`.trim();
                   const _isStickerCmd =
                     lowerTxt === _stickerPfx ||
                     lowerTxt.startsWith(`${_stickerPfx} `);
-                  if (isBotCommand && !_isQuizAnswerMsg && !_quizQuestionOpen && !_isStickerCmd && !isOwner && !isGlobalMod(senderJid)) {
+                  if (isBotCommand && !_isQuizAnswerMsg && !_quizQuestionOpen && !_isStickerCmd && !process.env.WA_SIM_NO_COOLDOWN && !isOwner && !isGlobalMod(senderJid)) {
                     const now = Date.now();
                     const gamblingCommands = [
                       "cf",
@@ -25224,7 +25229,7 @@ _Those already below are not pulled out by the closing - only entry is gated._`;
                           // floor") even though they REQUIRE combat.
                           const runEncType = run.currentEncounterType;
                           if ((runEncType !== 'combat' && runEncType !== 'wild_summon') || !run.currentEnemy) {
-                            return sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Current floor is not a combat floor. Use `${botConfig.getPrefix()} abyss status` to see what to do.' });
+                            return sock.sendMessage(chatId, { text: BOT_MARKER + `❌ Current floor is not a combat floor. Use \`${botConfig.getPrefix()} abyss status\` to see what to do.` });
                           }
                           const abyssSessionKey = `${chatId}_${senderJid}`;
                           const existingState = guildAdventure.getGameState(abyssSessionKey);
