@@ -56,7 +56,7 @@ async function postBoard(g, caption, mv, before) {
   const mentions = mentionsFor([cur(g)]);
   const cap = (g.mark || '') + caption;
   if (mv && before) {
-    try { const mp4 = await RN.moveClip(before, mv, { ...info(g), after: info(g) }); await g.sock.sendMessage(g.chatId, { video: mp4, caption: cap, mimetype: 'video/mp4', mentions }); return; }
+    try { const mp4 = await RN.moveClip(before, mv, { ...info(g), after: info(g) }); await g.sock.sendMessage(g.chatId, { video: mp4, caption: cap, gifPlayback: true, mimetype: 'video/mp4', mentions }); return; }
     catch (e) { console.error('[scrabble] clip failed:', e && e.message); }
   }
   const last = mv ? new Set(mv.placed.map((p) => p.r + ',' + p.c)) : undefined;
