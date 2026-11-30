@@ -21833,6 +21833,14 @@ ${memberList}`;
                     console.error("[scrabble]", _sbe && _sbe.message);
                   }
 
+                  try {
+                    const _vd = require("./commands/videoDl");
+                    const _vdCtx = { sock, chatId, m, txt, lowerTxt, prefix: botConfig.getPrefix(), senderJid, mark: BOT_MARKER, isGroupChat, canUseAdminCommands };
+                    if (isBotCommand ? await _vd.handle(_vdCtx) : (!m.key.fromMe && _vd.wantsPlain(chatId, txt) && (await _vd.handlePlain(_vdCtx)))) return;
+                  } catch (_vde) {
+                    console.error("[videoDl]", _vde && _vde.message);
+                  }
+
                   // 🛠️ 2026-11-25 group tools: gname gdesc link revoke requests approve reject ephemeral addmode approval editinfo ginfo + vo (view-once text)
                   if (isBotCommand) {
                     try {
