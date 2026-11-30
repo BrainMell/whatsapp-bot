@@ -255,6 +255,7 @@ function getInst() {
       // 💡 TOKEN EVENT STATE
       tokenEventActive: false,     // toggled via .g event start/stop
       tokenEventStart: 0,          // timestamp event started
+      tokenEventMode: 'shop',
       // 💡 TOKEN RATES (2026-10-08 requirements doc; rate retuned 2026-10-23):
       //   - Spawn-based: 1 token per 2 cards spawned, PER GROUP (independent
       //     counters - activity in one group never affects another group's
@@ -1253,39 +1254,65 @@ async function isTokenEventActive() {
 /**
  * Start the token event. Only the bot owner can do this.
  */
-async function startTokenEvent(ownerJid) {
+const EVENT_MODES = {
+  shop: '🛒 *Shop event* — claims pay event tokens, eShop open',
+  spin: '🎰 *Spin event* — red spin tokens only, eShop closed',
+  both: '🎉 *Both* — event tokens, spin tokens and the eShop',
+};
+const eventMode = () => getInst().tokenEventMode || 'shop';
+const shopOn = () => { const i = getInst(); return !!i.tokenEventActive && eventMode() !== 'spin'; };
+const spinOn = () => { const i = getInst(); return !!i.tokenEventActive && eventMode() !== 'shop'; };
+const shopClosed = () => { const i = getInst(); return !!i.tokenEventActive && eventMode() === 'spin'; };
+
+async function persistEventState(inst, extra = {}) {
+  await System.findOneAndUpdate(
+    { key: `token_event_global` },
+    { $set: { value: { active: !!inst.tokenEventActive, startedAt: inst.tokenEventStart, mode: inst.tokenEventMode || 'shop', ...extra } } },
+    { upsert: true }
+  );
+  for (const [botId, otherInst] of instances) {
+    if (botId !== botConfig.getBotId()) {
+      otherInst.tokenEventActive = inst.tokenEventActive;
+      otherInst.tokenEventStart = inst.tokenEventStart;
+      otherInst.tokenEventMode = inst.tokenEventMode;
+    }
+  }
+}
+
+async function setTokenEventMode(mode) {
   const inst = getInst();
+  if (!EVENT_MODES[mode]) return { success: false, message: `❌ Pick one: ${Object.keys(EVENT_MODES).join(' | ')}` };
+  inst.tokenEventMode = mode;
+  try { await persistEventState(inst); } catch (e) { console.error('[TokenEvent] Failed to persist mode:', e.message); }
+  return { success: true, message: `🔀 *Event type changed*\n\n${EVENT_MODES[mode]}` };
+}
+
+async function startTokenEvent(ownerJid, mode = 'shop') {
+  const inst = getInst();
+  if (!EVENT_MODES[mode]) return { success: false, message: `❌ Pick one: ${Object.keys(EVENT_MODES).join(' | ')}` };
   if (inst.tokenEventActive) {
-    return { success: false, message: '❌ Token event is already active!' };
+    return { success: false, message: `❌ Token event is already active (${eventMode()}). Switch with \`${P()} event mode <shop|spin|both>\`.` };
   }
   inst.tokenEventActive = true;
   inst.tokenEventStart = Date.now();
+  inst.tokenEventMode = mode;
 
   // 💡 P3 (2026-08-16): Cross-bot sync - persist token event GLOBALLY.
   // All bot instances share the same token event state.
   // Was: token_event_<botId>. Now: token_event_global.
   // Also sync to all running bot instances in this process.
   try {
-    await System.findOneAndUpdate(
-      { key: `token_event_global` },
-      { $set: { value: { active: true, startedAt: inst.tokenEventStart } } },
-      { upsert: true }
-    );
-    // Sync to all other bot instances
-    for (const [botId, otherInst] of instances) {
-      if (botId !== botConfig.getBotId()) {
-        otherInst.tokenEventActive = true;
-        otherInst.tokenEventStart = inst.tokenEventStart;
-      }
-    }
+    await persistEventState(inst);
   } catch (e) { console.error('[TokenEvent] Failed to persist state:', e.message); }
 
+  const body = mode === 'spin'
+    ? `Claim cards for a chance at a 🔴 *spin token*, then spin the wheel with \`${P()} spin\`.\nThe eShop is closed during this event.`
+    : mode === 'both'
+      ? `Claim cards to earn Event Tokens and a chance at 🔴 *spin tokens*.\nSpend tokens in the eShop: \`${P()} eshop\` · spin the wheel: \`${P()} spin\``
+      : `Claim cards during the event to earn Event Tokens.\nSpend tokens in the eShop: \`${P()} eshop\`\n\nCheck your balance: \`${P()} tokens\``;
   return {
     success: true,
-    message: `🎉 *TOKEN EVENT STARTED!* 🎉\n\n` +
-      `Claim cards during the event to earn Event Tokens.\n` +
-      `Spend tokens in the eShop: \`${P()} eshop\`\n\n` +
-      `Check your balance: \`${P()} tokens\``
+    message: `🎉 *TOKEN EVENT STARTED!* 🎉\n\n${EVENT_MODES[mode]}\n\n${body}`
   };
 }
 
@@ -1301,17 +1328,7 @@ async function stopTokenEvent(ownerJid) {
 
   try {
     // 💡 P3: Global key for cross-bot sync
-    await System.findOneAndUpdate(
-      { key: `token_event_global` },
-      { $set: { value: { active: false, startedAt: inst.tokenEventStart, stoppedAt: Date.now() } } },
-      { upsert: true }
-    );
-    // Sync to all other bot instances
-    for (const [botId, otherInst] of instances) {
-      if (botId !== botConfig.getBotId()) {
-        otherInst.tokenEventActive = false;
-      }
-    }
+    await persistEventState(inst, { stoppedAt: Date.now() });
   } catch (e) { console.error('[TokenEvent] Failed to persist state:', e.message); }
 
   return { success: true, message: '🛑 *Token event stopped.* No more tokens will drop.' };
@@ -1340,6 +1357,7 @@ async function loadTokenEventState() {
       const inst = getInst();
       inst.tokenEventActive = !!doc.value.active;
       inst.tokenEventStart = doc.value.startedAt || 0;
+      inst.tokenEventMode = EVENT_MODES[doc.value.mode] ? doc.value.mode : 'shop';
     }
   } catch (e) { /* silent - may not exist yet */ }
 }
@@ -1580,6 +1598,7 @@ const _eshopBusy = new Set();      // senders mid-purchase (blocks parallel doub
 const ESHOP_CONFIRM_MS = 90 * 1000;
 
 async function eshopBuy(senderJid, slot, confirmed = false) {
+  if (shopClosed()) return { success: false, message: '🔒 The eShop is closed while the spin event is running.' };
   if (_eshopBusy.has(senderJid)) return { success: false, message: '⏳ Your purchase is still processing.' };
   _eshopBusy.add(senderJid);
   try { return await _eshopBuyInner(senderJid, slot, confirmed); } finally { _eshopBusy.delete(senderJid); }
@@ -2040,18 +2059,27 @@ async function cmdClaim(args, senderJid, reply, chatId) {
     // §4: the message simply tells the player they received an Event Token -
     // it must NOT reveal the spawn rate, probability, or the mechanic.
     let tokenMsg = '';
+    let spinDrops = [];
     try {
       // EVENT-SCOPED (owner 2026-10-30 19:21Z Mellow): event gate restored —
       // token-bearing claims pay only while the event is active.
       const eventActive = await isTokenEventActive();
       if (eventActive && spawn.hasToken) {
-        // 💡 OWNER 2026-10-28 v3: guaranteed tier-keyed payout, per-GC mode
-        // (low = 3/5/7/11/17 v5 · high = 5/10/15/20/25/30). Mods: `.j event rate`.
-        const _tokAmt = tokenPayFor(chatId, spawn.card && spawn.card.tier);
-        economy.addEventTokens(senderJid, _tokAmt); // 💡 47-l2: registration-gate-free grant
-        const balance = economy.getEventTokens(senderJid);
-        tokenMsg = `\n\n🎫 +${_tokAmt} *Event Token${_tokAmt === 1 ? '' : 's'}!* (Total: ${balance})\n_Spend them with \`${P()} eshop\`._`;
-        try { tokenMsg += await spinEvent.onClaim({ senderJid, chatId, prefix: P() }); } catch (spinErr) { console.error('[spin] drop failed:', spinErr.message); }
+        if (shopOn()) {
+          // 💡 OWNER 2026-10-28 v3: guaranteed tier-keyed payout, per-GC mode
+          // (low = 3/5/7/11/17 v5 · high = 5/10/15/20/25/30). Mods: `.j event rate`.
+          const _tokAmt = tokenPayFor(chatId, spawn.card && spawn.card.tier);
+          economy.addEventTokens(senderJid, _tokAmt); // 💡 47-l2: registration-gate-free grant
+          const balance = economy.getEventTokens(senderJid);
+          tokenMsg = `\n\n🎫 +${_tokAmt} *Event Token${_tokAmt === 1 ? '' : 's'}!* (Total: ${balance})\n_Spend them with \`${P()} eshop\`._`;
+        }
+        if (spinOn()) {
+          try {
+            const drop = await spinEvent.onClaim({ senderJid, chatId, prefix: P() });
+            tokenMsg += drop.msg;
+            spinDrops = drop.kinds;
+          } catch (spinErr) { console.error('[spin] drop failed:', spinErr.message); }
+        }
       }
     } catch (tokenErr) {
       // Don't fail the claim if token drop fails
@@ -2071,7 +2099,9 @@ async function cmdClaim(args, senderJid, reply, chatId) {
       // it — header carries "@DisplayName" and the mentions array carries the
       // jid (same proven pattern as gift / cardmod add / rc), so the message
       // pings the claimer instead of scrolling past them.
-      return reply(`${rarity.emoji}  *CLAIMED by @${economy.getDisplayName(senderJid)}*\n\n🏷️⟢ _${spawn.card.cardName}_\n📺 ⟢ _${spawn.card.animeName}_\n\n🏆 _${_claimTierLabel}_  ⟢  🔢 _#${spawn.copyNumber}_\n        \`${rarity.label}\`\n\n📦 _Added to collection_${tokenMsg}`, { mentions: [senderJid] });
+      const claimSent = await reply(`${rarity.emoji}  *CLAIMED by @${economy.getDisplayName(senderJid)}*\n\n🏷️⟢ _${spawn.card.cardName}_\n📺 ⟢ _${spawn.card.animeName}_\n\n🏆 _${_claimTierLabel}_  ⟢  🔢 _#${spawn.copyNumber}_\n        \`${rarity.label}\`\n\n📦 _Added to collection_${tokenMsg}`, { mentions: [senderJid] });
+      for (const kind of spinDrops) sendTokenClip(chatId, kind, economy.getDisplayName(senderJid), senderJid);
+      return claimSent;
   } catch (err) {
     console.error('[Claim Error]', err);
     // 💡 FIX 2026-08-31 (rollback): restore the spawn so a transient DB
@@ -2082,6 +2112,13 @@ async function cmdClaim(args, senderJid, reply, chatId) {
     }
     return reply(`❌  *CLAIM FAILED*\n\n📍 ⟢ _The card slipped away — it is back up for grabs_`);
   }
+}
+
+function sendTokenClip(chatId, kind, name, jid) {
+  const inst = getInst();
+  spinEvent.tokenClip({ kind, name })
+    .then((mp4) => inst.sock_ref.sendMessage(chatId, { video: mp4, gifPlayback: true, mimetype: 'video/mp4', caption: kind === 'legendary' ? '🌈 *LEGENDARY TOKEN*' : '🔴 *SPIN TOKEN*', mentions: [jid] }))
+    .catch((e) => console.error('[spin] token clip failed:', e.message));
 }
 
 function getTopCards(cards) {
@@ -5516,6 +5553,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       return true;
 
     case 'eshop':
+      if (shopClosed()) return reply(`🔒 *eShop closed*\n\n_The spin event is running — the eShop is closed until it ends. Use_ \`${p} spin\` _instead._`), true;
       await cmdEShop(senderJid, reply, chatId, args, isCardMod);
       return true;
 
@@ -5659,7 +5697,15 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       if (!isOwner && !isMod && !isCardMod) return reply('❌ Only Card Mods, Global Mods, or the Owner can control the token event.'), true;
       const eventSub = args[0]?.toLowerCase();
       if (eventSub === 'start') {
-        const result = await startTokenEvent(senderJid);
+        const wanted = (args[1] || '').toLowerCase();
+        if (!EVENT_MODES[wanted]) {
+          return reply(`🎫 *Which event?*\n\n➥ \`${p} event start shop\` — ${EVENT_MODES.shop}\n➥ \`${p} event start spin\` — ${EVENT_MODES.spin}\n➥ \`${p} event start both\` — ${EVENT_MODES.both}`), true;
+        }
+        const result = await startTokenEvent(senderJid, wanted);
+        return reply(result.message), true;
+      }
+      if (eventSub === 'mode') {
+        const result = await setTokenEventMode((args[1] || '').toLowerCase());
         return reply(result.message), true;
       }
       if (eventSub === 'stop') {
@@ -5668,7 +5714,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       }
       if (eventSub === 'status') {
         const active = await isTokenEventActive();
-        return reply(`📊 *Token Event Status*\n\nStatus: ${active ? '🟢 ACTIVE' : '🔴 INACTIVE'}\n\nUse \`${p} event start\` or \`${p} event stop\`.`), true;
+        return reply(`📊 *Token Event Status*\n\nStatus: ${active ? '🟢 ACTIVE' : '🔴 INACTIVE'}\nType: ${EVENT_MODES[eventMode()]}\n\nUse \`${p} event start <shop|spin|both>\`, \`${p} event mode <shop|spin|both>\` or \`${p} event stop\`.`), true;
       }
       // 💡 OWNER 2026-10-28 v3: per-GC payout mode — guaranteed tier-keyed
       // amounts; low (default, v5) = 3/5/7/11/17, high = old v1 rates 5..30.
@@ -5684,7 +5730,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
         const _other = _cur === 'low' ? 'high' : 'low';
         return reply(`🎫 *Token Drop Rate (this group)*\n\nCurrent mode: *${_cur.toUpperCase()}*\n\n➥ \`${p} event rate low\` — guaranteed T1→3 T2→5 T3→7 T4→11 T5→17\n➥ \`${p} event rate high\` — guaranteed T1→5 T2→10 T3→15 T4→20 T5→25 T6→30\n\n_Switch with_ \`${p} event rate ${_other}\`_. Saves across restarts._`), true;
       }
-      return reply(`🎫 *Token Event Control*\n\n➥ \`${p} event start\` - Start the token event\n➥ \`${p} event stop\` - Stop the token event\n➥ \`${p} event status\` - Check current status\n➥ \`${p} event rate low|high\` - Set this group's payout mode`), true;
+      return reply(`🎫 *Token Event Control*\n\n➥ \`${p} event start <shop|spin|both>\` - Start the token event\n➥ \`${p} event mode <shop|spin|both>\` - Change the type while running\n➥ \`${p} event stop\` - Stop the token event\n➥ \`${p} event status\` - Check current status\n➥ \`${p} event rate low|high\` - Set this group's payout mode`), true;
 
     case 'setprice':
       // .j setprice edeck <slot> <price>

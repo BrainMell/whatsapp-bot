@@ -148,6 +148,7 @@ async function onClaim({ senderJid, chatId, prefix }) {
     const p = normP(await readDoc(pKey(senderJid)));
     let pDirty = false;
     let msg = '';
+    const kinds = [];
     const now = Date.now();
     const day = today();
     const d = g.drops[chatId] && g.drops[chatId].day === day ? g.drops[chatId] : { day, n: 0 };
@@ -157,6 +158,7 @@ async function onClaim({ senderJid, chatId, prefix }) {
       p.tokens = [...liveTokens(p, now), now];
       pDirty = true;
       dirty = true;
+      kinds.push('spin');
       msg += `\n\n🔴 *SPIN TOKEN!* A red token dropped for you (${liveTokens(p, now).length} held, expires in 7 days)\n_Use it with \`${prefix} spin\`_`;
     }
     const li = g.leg.findIndex((t, i) => !g.legGiven[i] && now >= t);
@@ -165,11 +167,12 @@ async function onClaim({ senderJid, chatId, prefix }) {
       p.legendary += 1;
       pDirty = true;
       dirty = true;
+      kinds.push('legendary');
       msg += `\n\n🌈 *LEGENDARY TOKEN!* A rainbow token has appeared and it is yours\n_It guarantees a Tier 5 — unlock it with \`${prefix} spin\`_`;
     }
     if (pDirty) await writeDoc(pKey(senderJid), p);
     if (dirty) await writeDoc(G_KEY, g);
-    return msg;
+    return { msg, kinds };
   });
 }
 
@@ -362,4 +365,4 @@ async function stillImage(cards) {
   return wheel.wheelStill({ cardIds: wheelIds().filter((id) => cards[id]), cards, slotCount: CFG.slots });
 }
 
-module.exports = { decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, stillImage, loadCfg, getCfg: () => CFG, normG, normP };
+module.exports = { tokenClip: wheel.tokenClip, decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, stillImage, loadCfg, getCfg: () => CFG, normG, normP };
