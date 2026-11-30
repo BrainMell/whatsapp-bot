@@ -8,9 +8,10 @@ const system = require('../utils/system');
 const MAX_BYTES = 60 * 1024 * 1024;
 const TIMEOUT_MS = 120000;
 const LIMIT = 2;
-const COOLDOWN_MS = 8000;
+const COOLDOWN_MS = 3000;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const FX_BASE = () => process.env.FXTWITTER_BASE || 'https://api.fxtwitter.com';
+const VX_BASE = () => process.env.VXTWITTER_BASE || 'https://api.vxtwitter.com';
 const TIKWM_BASE = () => process.env.TIKWM_BASE || 'https://www.tikwm.com';
 
 const HOSTS = [
@@ -78,7 +79,7 @@ async function ytdlp() {
   try { await sh('python3', ['-m', 'yt_dlp', '--version'], { timeout: 8000 }); ytBin = ['python3', '-m', 'yt_dlp']; return ytBin; } catch (e) { ytBin = null; return null; }
 }
 
-async function viaYtdlp(c, dir, audioOnly) {
+async function viaYtdlp(c, dir, audioOnly, extra = []) {
   const bin = await ytdlp();
   if (!bin) throw new Error('yt-dlp not installed');
   const out = path.join(dir, '%(id).60B.%(ext)s');
@@ -93,6 +94,7 @@ async function viaYtdlp(c, dir, audioOnly) {
   ];
   if (audioOnly) args.push('-x', '--audio-format', 'mp3', '--audio-quality', '4');
   else args.push('-S', 'res:720,vcodec:h264,acodec:aac', '-f', 'bv*+ba/b', '--merge-output-format', 'mp4');
+  args.push(...extra);
   if (process.env.YTDLP_COOKIES) args.push('--cookies', process.env.YTDLP_COOKIES);
   args.push('--', c.url);
   const stdout = await sh(bin[0], args, { cwd: dir });
@@ -156,6 +158,41 @@ async function viaFx(c, dir) {
   return { files, author: a.name || a.screen_name || '', title: t.text || '' };
 }
 
+async function viaSyndication(c, dir) {
+  const ref = tweetRef(c);
+  if (!ref) throw new Error('not a post link');
+  const token = ((Number(ref.id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
+  const r = await fetch(`${process.env.SYND_BASE || 'https://cdn.syndication.twimg.com'}/tweet-result?id=${ref.id}&token=${token}`, { headers: { 'user-agent': 'Googlebot', accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`syndication HTTP ${r.status}`);
+  const j = await r.json();
+  const details = [...(j.mediaDetails || []), ...((j.quoted_tweet && j.quoted_tweet.mediaDetails) || [])];
+  if (!details.length) throw new Error('no media in that post');
+  const vid = details.find((d) => d.video_info && Array.isArray(d.video_info.variants));
+  const files = [];
+  if (vid) {
+    const mp4 = vid.video_info.variants.filter((v) => v.content_type === 'video/mp4' && v.url).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+    if (!mp4.length) throw new Error('no mp4 variant');
+    files.push(await saveUrl(mp4[0].url, dir, 'x0.mp4'));
+  } else {
+    const pics = details.filter((d) => d.media_url_https).slice(0, 10);
+    for (let i = 0; i < pics.length; i++) files.push(await saveUrl(pics[i].media_url_https, dir, `x${i}.${extOf(pics[i].media_url_https, 'jpg')}`));
+  }
+  return { files, author: (j.user && (j.user.name || j.user.screen_name)) || '', title: j.text || '' };
+}
+
+async function viaVx(c, dir) {
+  const ref = tweetRef(c);
+  if (!ref) throw new Error('not a post link');
+  const j = await getJson(`${VX_BASE()}/${ref.user}/status/${ref.id}`);
+  const list = (j.media_extended || []).filter((x) => x && x.url && (x.type === 'video' || x.type === 'gif' || x.type === 'image'));
+  if (!list.length) throw new Error('no media in that post');
+  const vids = list.filter((x) => x.type !== 'image');
+  const pick = vids.length ? vids.slice(0, 1) : list.slice(0, 10);
+  const files = [];
+  for (let i = 0; i < pick.length; i++) files.push(await saveUrl(pick[i].url, dir, `x${i}.${extOf(pick[i].url, vids.length ? 'mp4' : 'jpg')}`));
+  return { files, author: j.user_name || j.user_screen_name || '', title: j.text || '' };
+}
+
 const IMG_RE = /\.(jpe?g|png|webp)$/i;
 const AUD_RE = /\.(mp3|m4a|opus|ogg|aac)$/i;
 
@@ -195,13 +232,13 @@ async function fetchMedia(c, audioOnly) {
     const errs = [];
     const tries = [];
     if (c.site === 'tiktok' && !audioOnly) tries.push(() => viaYtdlp(c, dir, false), () => viaTikwm(c, dir));
-    else if (c.site === 'x' && !audioOnly) tries.push(() => viaYtdlp(c, dir, false), () => viaFx(c, dir));
+    else if (c.site === 'x') tries.push(() => viaYtdlp(c, dir, audioOnly), () => viaYtdlp(c, dir, audioOnly, ['--extractor-args', 'twitter:api=syndication']), () => viaSyndication(c, dir), () => viaFx(c, dir), () => viaVx(c, dir));
     else tries.push(() => viaYtdlp(c, dir, audioOnly));
     let res = null;
     for (const t of tries) {
-      try { res = await t(); break; } catch (e) { errs.push(e.message); }
+      try { res = await t(); break; } catch (e) { errs.push(String(e.message || e).slice(0, 160)); }
     }
-    if (!res) throw new Error(errs.filter(Boolean).pop() || 'could not fetch that link');
+    if (!res) { const err = new Error(errs.filter(Boolean).pop() || 'could not fetch that link'); err.chain = errs; throw err; }
     const items = [];
     for (const f of res.files) {
       if (IMG_RE.test(f)) items.push({ type: 'image', buffer: fs.readFileSync(f) });
@@ -258,14 +295,14 @@ async function run(ctx, c, audioOnly) {
     await deliver(sock, chatId, m, c, r);
     await react(sock, chatId, m, '✅');
   } catch (e) {
-    console.error('[videoDl]', c.site, e && e.message);
+    console.error('[videoDl]', c.site, c.url, '|', (e.chain || [e.message]).join(' || '));
     await react(sock, chatId, m, '❌');
     const why = /private|login|sign in|cookies|protected|age/i.test(e.message) ? 'That post looks private, age-gated or needs a login.'
       : /not installed/.test(e.message) ? 'The downloader is not set up on this bot yet.'
       : /too big|too large|filesize/i.test(e.message) ? 'That video is too big to send.'
       : /duration/i.test(e.message) ? 'That video is too long (15 min max).'
       : 'Could not fetch that link. It may be deleted, private, or the site blocked the bot.';
-    await sock.sendMessage(chatId, { text: `${mark}❌ ${why}` }, { quoted: m });
+    await sock.sendMessage(chatId, { text: `${mark}❌ ${why}\n_${String(e.message).replace(/\s+/g, ' ').slice(0, 90)}_` }, { quoted: m });
   }
   return true;
 }
