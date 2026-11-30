@@ -3,6 +3,7 @@ const { createCanvas, loadImage } = require('canvas');
 const axios = require('axios');
 const sharp = require('sharp');
 const { spawn } = require('child_process');
+const path = require('path');
 const { encode } = require('../../../games/clipEncode');
 
 const S = 560;
@@ -14,6 +15,26 @@ const TIER_COL = { '5': '#38bdf8', '6': '#f5b301' };
 const TAU = Math.PI * 2;
 
 const artCache = new Map();
+const tintCache = new Map();
+let crownImg = null;
+
+async function loadCrown() {
+  if (!crownImg) crownImg = await loadImage(path.join(__dirname, '../../../../assets/spin/crown.png'));
+  return crownImg;
+}
+
+function tinted(img, color, size) {
+  const key = `${color}${size}`;
+  if (tintCache.has(key)) return tintCache.get(key);
+  const cv = createCanvas(size, size);
+  const c = cv.getContext('2d');
+  c.drawImage(img, 0, 0, size, size);
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = color;
+  c.fillRect(0, 0, size, size);
+  tintCache.set(key, cv);
+  return cv;
+}
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const easeOut = (t) => 1 - Math.pow(1 - clamp(t), 4);
@@ -100,7 +121,7 @@ function star(c, x, y, r, rot = 0) {
   c.fill();
 }
 
-function drawWheel(slots, cards, arts) {
+function drawWheel(slots, cards, arts, crown) {
   const SEG = TAU / slots.length;
   const D = 500;
   const cv = createCanvas(D, D);
@@ -167,8 +188,11 @@ function drawWheel(slots, cards, arts) {
       c.strokeStyle = col;
       rrect(c, bx, -bh / 2, bw, bh, 6);
       c.stroke();
-      c.fillStyle = col;
-      star(c, R - 17, 0, 9, 0);
+      if (String(card.tier) === '6' && crown) c.drawImage(tinted(crown, '#ffd84a', 24), R - 30, -12, 24, 24);
+      else {
+        c.fillStyle = col;
+        star(c, R - 17, 0, 9, 0);
+      }
     } else {
       c.strokeStyle = '#4b5565';
       c.lineWidth = 6;
@@ -373,7 +397,8 @@ async function spinClip({ cardIds, cards, target, slotCount, name }) {
   const slots = layout(cardIds, slotCount);
   const SEG = TAU / slots.length;
   const arts = await loadArts(cards, cardIds);
-  const wheel = drawWheel(slots, cards, arts);
+  const crown = await loadCrown();
+  const wheel = drawWheel(slots, cards, arts, crown);
   const idx = target.kind === 'card'
     ? slots.findIndex((s) => s.kind === 'card' && s.id === target.id)
     : slots.findIndex((s) => s.kind === 'null' && s.n === target.n);
@@ -454,6 +479,14 @@ async function spinClip({ cardIds, cards, target, slotCount, name }) {
           c.translate(S / 2, S / 2 - 6 + Math.sin(t * 3) * 4);
           if (w > 2) cardFace(c, w, h, winArt, col, winCard, 46);
           c.restore();
+          if (String(winCard.tier) === '6' && w > 2) {
+            const cs = 78 * clamp(pop, 0, 1.1);
+            c.save();
+            c.shadowColor = '#f5b301';
+            c.shadowBlur = 24;
+            c.drawImage(tinted(crown, '#ffd84a', 128), S / 2 - cs / 2, S / 2 - 6 - h / 2 - cs * 0.62 + Math.sin(t * 4) * 4, cs, cs);
+            c.restore();
+          }
           drawBurst(c, sparks, S / 2, S / 2 - 6, lk, cols);
           confetti(c, 40, 99, lk, cols);
           const tp = clamp(back(k * 2.4), 0.2, 1.15);
@@ -673,7 +706,8 @@ async function tokenClip({ kind, name }) {
 async function wheelStill({ cardIds, cards, slotCount }) {
   const slots = layout(cardIds, slotCount);
   const arts = await loadArts(cards, cardIds);
-  const wheel = drawWheel(slots, cards, arts);
+  const crown = await loadCrown();
+  const wheel = drawWheel(slots, cards, arts, crown);
   const cv = createCanvas(S, S);
   const c = cv.getContext('2d');
   backdrop(c, 1.5, makeStars(60, 7));
