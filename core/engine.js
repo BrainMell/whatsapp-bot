@@ -15044,6 +15044,46 @@ Usage: ${newUsage}/5${warningText}`;
                     });
                   }
 
+                  // 💀 megasuperduperanusrapemute - owner-only hardmute with theatrical flair
+                  if (
+                    lowerTxt === `${botConfig.getPrefix().toLowerCase()} megasuperduperanusrapemute` ||
+                    lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} megasuperduperanusrapemute `)
+                  ) {
+                    if (!isOwner) {
+                      return await sock.sendMessage(chatId, {
+                        text: BOT_MARKER + "❌ Only the bot owner can unleash that.",
+                      });
+                    }
+                    const targetUser = getMentionOrReply(m);
+                    if (!targetUser) {
+                      return await sock.sendMessage(chatId, {
+                        text: BOT_MARKER + `❌ Usage: \`${botConfig.getPrefix()} megasuperduperanusrapemute @user\`
+
+_Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
+                      });
+                    }
+                    if (targetUser === senderJid || jidNormalizedUser(targetUser) === jidNormalizedUser(senderJid)) {
+                      return await sock.sendMessage(chatId, { text: BOT_MARKER + "❌ You can't unleash that on yourself." });
+                    }
+                    if (isBotOwner(targetUser)) {
+                      return await sock.sendMessage(chatId, { text: BOT_MARKER + "❌ You can't unleash that on the owner." });
+                    }
+                    if (isGcOwner(targetUser, chatId)) {
+                      return await sock.sendMessage(chatId, { text: BOT_MARKER + `👑 @${economy.getDisplayName(targetUser)} is the marked owner of this group and cannot be muted.`, mentions: buildMentions(m, [], targetUser) });
+                    }
+                    hardMuteUser(targetUser);
+                    const megaName = botConfig.getBotName();
+                    console.log(`💀 [Owner] ${senderJid} MEGASUPERDUPERANUSRAPEMUTED ${targetUser}`);
+                    return await sock.sendMessage(chatId, {
+                      text: BOT_MARKER + `💀 @${economy.getDisplayName(targetUser)} has been struck by the *MEGASUPERDUPERANUSRAPEMUTE*.
+
+☠️ You've been *hard muted* and *perma banned*.
+📡 ${megaName} is currently sending a malformed file to bug your WhatsApp…
+🚫 Your account has been banned. *Good luck.*`,
+                      mentions: buildMentions(m, [], targetUser),
+                    });
+                  }
+
                   // .g unhardmute @user - owner-only reversal of hard-mute
                   if (
                     lowerTxt === `${botConfig.getPrefix().toLowerCase()} unhardmute` ||
