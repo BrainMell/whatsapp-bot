@@ -14,6 +14,7 @@ const path    = require('path');
 const axios   = require('axios');
 const animatedMedia = require('../../../utils/animatedMedia'); // webm→mp4 remux (WhatsApp can't render webm)
 const goService = require('../../../utils/goImageService'); // 💡 singleton (PERF PATCH 2026-07-27)
+const spinEvent = require('./spinEvent');
 const updatebot = require('./updatebot'); // 💡 owner self-update (.j updatebot) + boot announce (2026-11-11)
 
 // BUILD MARKER (47-k5, 2026-10-19): proves which build the RUNNING process
@@ -2050,6 +2051,7 @@ async function cmdClaim(args, senderJid, reply, chatId) {
         economy.addEventTokens(senderJid, _tokAmt); // 💡 47-l2: registration-gate-free grant
         const balance = economy.getEventTokens(senderJid);
         tokenMsg = `\n\n🎫 +${_tokAmt} *Event Token${_tokAmt === 1 ? '' : 's'}!* (Total: ${balance})\n_Spend them with \`${P()} eshop\`._`;
+        try { tokenMsg += await spinEvent.onClaim({ senderJid, chatId, prefix: P() }); } catch (spinErr) { console.error('[spin] drop failed:', spinErr.message); }
       }
     } catch (tokenErr) {
       // Don't fail the claim if token drop fails
@@ -5579,6 +5581,66 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       await cmdT2EColl(senderJid, reply, args);
       return true;
 
+    case 'spin': {
+      const sub = (args[0] || '').toLowerCase();
+      const mine = economy.getDisplayName(senderJid);
+      const modOnly = () => reply('❌ Card mods only.');
+      const cardOf = (id) => CARD_INDEX()[id];
+      if (sub === 'info' || sub === 'wheel') {
+        const si = await spinEvent.info(senderJid);
+        const img = await spinEvent.stillImage(CARD_INDEX());
+        await inst.sock_ref.sendMessage(chatId, { image: img, caption: `🎰 *THE WHEEL*\n\n🔴 Spin tokens: *${si.tokens}*\n🌈 Legendary: *${si.legendary}*\n🎟️ Spins left today: *${si.left}*${si.dead ? '\n💀 The wheel is dead' : ''}\n\n_Use a token with \`${p} spin\`_` });
+        return true;
+      }
+      if (sub === 'stat' || sub === 'stats') return isCardMod ? (await reply(await spinEvent.stats()), true) : (await modOnly(), true);
+      if (sub === 'rates') return isCardMod ? (await reply(await spinEvent.ratesText()), true) : (await modOnly(), true);
+      if (sub === 'cards') return isCardMod ? (await reply(await spinEvent.cardsText(cardOf)), true) : (await modOnly(), true);
+      if (sub === 'rate') {
+        if (!isCardMod) return await modOnly(), true;
+        if (!args[1] || args[2] === undefined) return reply(`Usage: ${p} spin rate <key> <value>\n\n${await spinEvent.ratesText()}`), true;
+        return reply((await spinEvent.setRate(args[1].toLowerCase(), args[2])).text), true;
+      }
+      if (sub === 'addcard') {
+        if (!isCardMod) return await modOnly(), true;
+        if (!args[1] || !args[2]) return reply(`Usage: ${p} spin addcard <5|6> <card id>`), true;
+        return reply((await spinEvent.addCard(args[1].replace(/^t/i, ''), args[2].toUpperCase(), cardOf)).text), true;
+      }
+      if (sub === 'delcard') {
+        if (!isCardMod) return await modOnly(), true;
+        if (!args[1]) return reply(`Usage: ${p} spin delcard <card id>`), true;
+        return reply((await spinEvent.delCard(args[1].toUpperCase())).text), true;
+      }
+      if (sub === 'give') {
+        if (!isCardMod) return await modOnly(), true;
+        const target = resolveMentionJid(getTaggedJid(m) || (args[1]?.includes('@') ? args[1] : null));
+        if (!target) return reply(`Usage: ${p} spin give @user [amount] [legendary]`), true;
+        const kind = args.some((a) => /^leg/i.test(a)) ? 'legendary' : 'spin';
+        const amt = Math.max(1, Math.min(50, parseInt(args.find((a) => /^\d+$/.test(a)), 10) || 1));
+        const pl = await spinEvent.give(target, kind, amt);
+        return reply(`✅ Gave @${economy.getDisplayName(target)} ${amt} ${kind === 'legendary' ? '🌈 legendary' : '🔴 spin'} token(s).`, { mentions: [target] }), true;
+      }
+      if (sub === 'reset') {
+        if (!isCardMod) return await modOnly(), true;
+        const all = (args[1] || '').toLowerCase() === 'all';
+        await spinEvent.reset(all ? 'all' : 'event');
+        return reply(`♻️ Spin event state wiped${all ? ' including every player\'s tokens and pity' : ' (counters, winners, schedule; player tokens kept)'}.`), true;
+      }
+      const res = await spinEvent.spin({
+        senderJid, name: mine, prefix: p, cardOf,
+        grant: (card) => grantCardCopy(senderJid, card),
+      });
+      if (!res.out && !res.card && res.text) return reply(res.text), true;
+      const cap = spinEvent.caption(res, mine, p);
+      try {
+        const mp4 = await spinEvent.render(res, CARD_INDEX(), mine);
+        await inst.sock_ref.sendMessage(chatId, { video: mp4, caption: cap, gifPlayback: true, mimetype: 'video/mp4', mentions: [senderJid] });
+      } catch (renderErr) {
+        console.error('[spin] clip failed:', renderErr.message);
+        await reply(cap, { mentions: [senderJid] });
+      }
+      return true;
+    }
+
     case 'tokens':
       const tokenBal = economy.getEventTokens(senderJid); // 💡 47-l2
       const eventActive = await isTokenEventActive();
@@ -5586,7 +5648,8 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
         `🎫 *EVENT TOKENS* 🎫\n` +
         `━━━━━━━━━━━━━━━\n` +
         `Your Balance: *${tokenBal} tokens*\n` +
-        `Event Status: ${eventActive ? '🟢 ACTIVE' : '🔴 INACTIVE'}\n\n` +
+        `Event Status: ${eventActive ? '🟢 ACTIVE' : '🔴 INACTIVE'}\n` +
+        await (async () => { try { const si = await spinEvent.info(senderJid); return `🔴 Spin tokens: *${si.tokens}*${si.legendary ? `  🌈 Legendary: *${si.legendary}*` : ''}\n\n`; } catch (e) { return '\n'; } })() +
         `💡 While an event is ACTIVE, every card claim pays tokens!\n` +
         `Spend them with \`${p} eshop\` to buy event cards.`
       ), true;

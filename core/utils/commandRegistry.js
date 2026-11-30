@@ -348,6 +348,7 @@ const COMMAND_REGISTRY = {
     { cmd: 'burn', desc: 'Permanently delete a card from your collection.', usage: 'burn <coll#>' },
     { cmd: 'anim', desc: 'Toggle collection/deck rendering: animated hybrid MP4 (default) or static PNG.', usage: 'anim <on|off>' },
     { cmd: 'tokens', desc: 'Check your event token balance and the event status.', usage: 'tokens' },
+    { cmd: 'spin', desc: 'Spend a red spin token on the event wheel (3 spins a day). Use spin info to see the wheel. Mods: spin stat|rates|rate|cards|addcard|delcard|give|reset.', usage: 'spin [info]' },
     { cmd: 'tcoll', desc: 'True collection: every card you own across all decks, tier view.', usage: 'tcoll [tier]' },
     { cmd: 'ecoll', desc: 'Event collection grouped by tier.', usage: 'ecoll' },
     { cmd: 'fc', desc: 'Find a card by name or ID across your decks and collection.', usage: 'fc <card_name/id>' },
