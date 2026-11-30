@@ -111,8 +111,10 @@ async function getJson(url) {
   return r.json();
 }
 
-async function saveUrl(url, dir, name) {
-  const r = await fetch(url, { headers: { 'user-agent': UA, referer: 'https://www.tiktok.com/' }, signal: AbortSignal.timeout(60000) });
+async function saveUrl(url, dir, name, referer) {
+  const headers = { 'user-agent': UA };
+  if (referer) headers.referer = referer; // twimg 403s a tiktok referer; tikwm wants it
+  const r = await fetch(url, { headers, signal: AbortSignal.timeout(60000) });
   if (!r.ok) throw new Error(`download HTTP ${r.status}`);
   const len = Number(r.headers.get('content-length') || 0);
   if (len > MAX_BYTES * 4) throw new Error('file too large');
@@ -153,7 +155,7 @@ async function viaFx(c, dir) {
   const vids = list.filter((x) => x.type === 'video' || x.type === 'gif' || /\.mp4/i.test(x.url));
   const pick = vids.length ? vids.slice(0, 1) : list.slice(0, 10);
   const files = [];
-  for (let i = 0; i < pick.length; i++) files.push(await saveUrl(pick[i].url, dir, `x${i}.${extOf(pick[i].url, vids.length ? 'mp4' : 'jpg')}`));
+  for (let i = 0; i < pick.length; i++) files.push(await saveUrl(pick[i].url, dir, `x${i}.${extOf(pick[i].url, vids.length ? 'mp4' : 'jpg')}`, 'https://x.com/'));
   const a = t.author || {};
   return { files, author: a.name || a.screen_name || '', title: t.text || '' };
 }
