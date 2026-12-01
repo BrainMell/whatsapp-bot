@@ -13,12 +13,12 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const TIMEOUT_MS = Number(process.env.GAME_CLIP_TIMEOUT_MS || 45000);
 let chain = Promise.resolve();
 
-function run(frames, { W, H, FPS, crf = 22, prefix = 'clip', crop }) {
+function run(frames, { W, H, FPS, crf = 22, prefix = 'clip', crop, preset = 'veryfast', timeoutMs = TIMEOUT_MS }) {
   return new Promise((resolve, reject) => {
     const out = path.join(os.tmpdir(), `${prefix}_${process.pid}_${Date.now()}_${Math.floor(Math.random() * 1e6)}.mp4`);
     const args = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-video_size', `${W}x${H}`, '-framerate', String(FPS), '-i', 'pipe:0',
       ...(crop ? ['-vf', `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}`] : []),
-      '-c:v', 'libx264', '-profile:v', 'baseline', '-level', '3.1', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', String(crf), '-threads', '1', '-movflags', '+faststart', '-an', out];
+      '-c:v', 'libx264', '-profile:v', 'baseline', '-level', '3.1', '-pix_fmt', 'yuv420p', '-preset', preset, '-crf', String(crf), '-threads', '1', '-movflags', '+faststart', '-an', out];
     const bin = process.env.FFMPEG_PATH || 'ffmpeg';
     const hasNice = ['/usr/bin/nice', '/bin/nice'].some((x) => fs.existsSync(x));
     const p = hasNice ? spawn('nice', ['-n', '12', bin, ...args], { stdio: ['pipe', 'ignore', 'pipe'] }) : spawn(bin, args, { stdio: ['pipe', 'ignore', 'pipe'] });
@@ -34,7 +34,7 @@ function run(frames, { W, H, FPS, crf = 22, prefix = 'clip', crop }) {
       });
     };
     const kill = () => { try { p.kill('SIGKILL'); } catch (e) { /* ignore */ } };
-    const timer = setTimeout(() => { kill(); cleanup(); done(reject, new Error('clip encode timeout')); }, TIMEOUT_MS);
+    const timer = setTimeout(() => { kill(); cleanup(); done(reject, new Error('clip encode timeout')); }, timeoutMs);
     const start = () => {
       wire(p);
       (async () => {

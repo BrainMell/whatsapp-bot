@@ -8,8 +8,9 @@ const { encode } = require('../../../games/clipEncode');
 
 const S = 560;
 const FPS = 20;
-const SPIN_FRAMES = 84;
-const HOLD_FRAMES = 40;
+const SPIN_FRAMES = 62;
+const HOLD_FRAMES = 30;
+const ENC = { preset: 'ultrafast', timeoutMs: 120000 };
 const UI = '"Poppins","DejaVu Sans",sans-serif';
 const TIER_COL = { '5': '#38bdf8', '6': '#f5b301' };
 const TAU = Math.PI * 2;
@@ -393,7 +394,7 @@ function cardFace(c, w, h, art, col, card, glow) {
   c.stroke();
 }
 
-async function spinClip({ cardIds, cards, target, slotCount, name }) {
+async function spinClip({ cardIds, cards, target, slotCount }) {
   const slots = layout(cardIds, slotCount);
   const SEG = TAU / slots.length;
   const arts = await loadArts(cards, cardIds);
@@ -402,7 +403,7 @@ async function spinClip({ cardIds, cards, target, slotCount, name }) {
   const idx = target.kind === 'card'
     ? slots.findIndex((s) => s.kind === 'card' && s.id === target.id)
     : slots.findIndex((s) => s.kind === 'null' && s.n === target.n);
-  const jitter = (Math.random() - 0.5) * SEG * 0.6;
+  const jitter = (((idx * 7919) % 100) / 100 - 0.5) * SEG * 0.5;
   const finalRot = TAU * 7 - (idx + 0.5) * SEG + jitter;
   const winCard = target.kind === 'card' ? cards[target.id] : null;
   const winArt = winCard ? arts[target.id] : null;
@@ -413,7 +414,7 @@ async function spinClip({ cardIds, cards, target, slotCount, name }) {
   const cv = createCanvas(S, S);
   const c = cv.getContext('2d');
   const total = SPIN_FRAMES + HOLD_FRAMES;
-  const label = String(name || 'Player').slice(0, 18);
+  const complete = cardIds.every((id) => arts[id]);
   const cx = S / 2;
   const cy = S / 2 + 26;
   const R = 250;
@@ -449,7 +450,7 @@ async function spinClip({ cardIds, cards, target, slotCount, name }) {
       c.restore();
       title(c, 'THE WHEEL', 24, 18, '#fff', '#05070c');
       if (!landed) {
-        title(c, `${label} spins!`, S - 12, 20, '#fde68a', '#05070c');
+        title(c, 'SPINNING...', S - 12, 20, '#fde68a', '#05070c');
       } else {
         const k = (f - SPIN_FRAMES) / HOLD_FRAMES;
         c.fillStyle = `rgba(2,3,8,${0.8 * clamp(k * 3)})`;
@@ -492,7 +493,6 @@ async function spinClip({ cardIds, cards, target, slotCount, name }) {
           const tp = clamp(back(k * 2.4), 0.2, 1.15);
           title(c, String(winCard.tier) === '6' ? 'JACKPOT!' : 'TIER 5 PULL!', 70, 46 * tp, col, '#05070c');
           title(c, String(winCard.cardName).slice(0, 26), S - 44, 28, '#fff', '#05070c');
-          title(c, `${label} wins!`, S - 14, 20, '#fde68a', '#05070c');
         } else {
           drawBurst(c, sparks.slice(0, 16), S / 2, S / 2, lk, cols);
           const tp = clamp(back(k * 2.2), 0.2, 1.1);
@@ -517,18 +517,17 @@ async function spinClip({ cardIds, cards, target, slotCount, name }) {
       yield cv.toBuffer('raw');
     }
   };
-  return encode(frames, { W: S, H: S, FPS, crf: 24, prefix: 'spin' });
+  return { buf: await encode(frames, { W: S, H: S, FPS, crf: 26, prefix: 'spin', ...ENC }), complete };
 }
 
-async function chestClip({ card, name }) {
+async function chestClip({ card }) {
   const art = await fetchArt(card);
   const stars = makeStars(70, 3);
   const sparks = burst(21, 70, 300, 1.8);
   const coins = burst(31, 36, 220, 2.2);
   const cv = createCanvas(S, S);
   const c = cv.getContext('2d');
-  const total = 124;
-  const label = String(name || 'Player').slice(0, 18);
+  const total = 100;
   const frames = function* () {
     for (let f = 0; f < total; f++) {
       const t = f / FPS;
@@ -619,22 +618,20 @@ async function chestClip({ card, name }) {
       c.globalAlpha = clamp((f - 70) / 12);
       title(c, 'TIER 5 UNLOCKED', 106, 28, '#ffffff', '#05030a');
       title(c, String(card ? card.cardName : '').slice(0, 26), S - 40, 30, '#ffffff', '#05030a');
-      title(c, `${label} opened the chest!`, S - 12, 19, '#fde68a', '#05030a');
       c.globalAlpha = 1;
       yield cv.toBuffer('raw');
     }
   };
-  return encode(frames, { W: S, H: S, FPS, crf: 24, prefix: 'legend' });
+  return { buf: await encode(frames, { W: S, H: S, FPS, crf: 26, prefix: 'legend', ...ENC }), complete: !!art };
 }
 
-async function tokenClip({ kind, name }) {
+async function tokenClip({ kind }) {
   const legendary = kind === 'legendary';
   const stars = makeStars(50, 17);
   const sparks = burst(41, 40, 200, 1.6);
   const cv = createCanvas(S, S);
   const c = cv.getContext('2d');
-  const total = 60;
-  const label = String(name || 'Player').slice(0, 18);
+  const total = 44;
   const frames = function* () {
     for (let f = 0; f < total; f++) {
       const t = f / FPS;
@@ -695,12 +692,11 @@ async function tokenClip({ kind, name }) {
       title(c, legendary ? 'LEGENDARY TOKEN' : 'SPIN TOKEN', 70, 42, legendary ? rainbow(t, 0, 72) : '#fecaca', '#05030a');
       c.globalAlpha = clamp((f - 14) / 10);
       title(c, legendary ? 'a guaranteed Tier 5' : 'a spin on the wheel', 108, 24, '#ffffff', '#05030a');
-      title(c, `${label} found one!`, S - 22, 26, '#fde68a', '#05030a');
       c.globalAlpha = 1;
       yield cv.toBuffer('raw');
     }
   };
-  return encode(frames, { W: S, H: S, FPS, crf: 25, prefix: 'tok' });
+  return { buf: await encode(frames, { W: S, H: S, FPS, crf: 27, prefix: 'tok', ...ENC }), complete: true };
 }
 
 async function wheelStill({ cardIds, cards, slotCount }) {

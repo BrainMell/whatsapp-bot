@@ -1155,7 +1155,8 @@ function resolveForceCard(forceCardId, forceTier) {
   return card || null;
 }
 
-async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, targetGroup = null) {
+async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, targetGroup = null, opts = {}) {
+  const spinGuaranteed = !!opts.spinGuaranteed;
   const inst  = getInst();
   if (!inst.sock_ref || !targetGroup) return;
 
@@ -1180,7 +1181,7 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
   await stat.save();
 
   const price   = calcPrice(card.tier, stat.totalSpawned, stat.maxCopies);
-  const caption = buildSpawnCaption(card, stat.totalSpawned, stat.maxCopies, price);
+  const caption = buildSpawnCaption(card, stat.totalSpawned, stat.maxCopies, price) + (spinGuaranteed ? `\n\n🔴 *SPIN TOKEN CARD* — claim it for a guaranteed spin token!` : '');
 
   try {
     if (isAnimatedCard(card)) {
@@ -1215,6 +1216,7 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
       card, copyNumber: stat.totalSpawned, stat, price,
       groupJid: targetGroup, spawnedAt: Date.now(), expiresAt: Date.now() + CLAIM_WINDOW_MS,
       hasToken: isTokenSpawn, // 💡 marked for token drop on claim
+      spinGuaranteed,
     });
     // 💡 RESTART-SAFE SPAWNS (2026-10-08): persist so a deploy/restart no
     // longer erases unclaimed cards (players read that as "cards randomly
@@ -1225,7 +1227,7 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
       {
         key: spawnKey, botId: botConfig.getBotId(), groupJid: targetGroup,
         cardId: card.id, copyNumber: stat.totalSpawned, maxCopies: stat.maxCopies,
-        price, hasToken: isTokenSpawn,
+        price, hasToken: isTokenSpawn, spinGuaranteed,
         spawnedAt: new Date(), expiresAt: new Date(Date.now() + CLAIM_WINDOW_MS),
       },
       { upsert: true, setDefaultsOnInsert: true },
@@ -1233,6 +1235,7 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
     console.log(`[CardSystem][${botConfig.getBotId()}] Spawned: ${card.cardName} (T${card.tier}) #${stat.totalSpawned}/${stat.maxCopies} in ${targetGroup}${isTokenSpawn ? ' [TOKEN BEARING]' : ''}`);
     return { card, copyNumber: stat.totalSpawned, stat, price };
   } catch (err) {
+    console.error(`[CardSystem] Spawn send failed for ${card.id}:`, err.message);
     stat.totalSpawned -= 1;
     await stat.save();
   }
@@ -1283,6 +1286,7 @@ async function setTokenEventMode(mode) {
   const inst = getInst();
   if (!EVENT_MODES[mode]) return { success: false, message: `❌ Pick one: ${Object.keys(EVENT_MODES).join(' | ')}` };
   inst.tokenEventMode = mode;
+  if (mode !== 'shop' && inst.tokenEventActive) spinEvent.prewarm(CARD_INDEX());
   try { await persistEventState(inst); } catch (e) { console.error('[TokenEvent] Failed to persist mode:', e.message); }
   return { success: true, message: `🔀 *Event type changed*\n\n${EVENT_MODES[mode]}` };
 }
@@ -1296,6 +1300,7 @@ async function startTokenEvent(ownerJid, mode = 'shop') {
   inst.tokenEventActive = true;
   inst.tokenEventStart = Date.now();
   inst.tokenEventMode = mode;
+  if (mode !== 'shop') spinEvent.prewarm(CARD_INDEX());
 
   // 💡 P3 (2026-08-16): Cross-bot sync - persist token event GLOBALLY.
   // All bot instances share the same token event state.
@@ -2081,6 +2086,13 @@ async function cmdClaim(args, senderJid, reply, chatId) {
           } catch (spinErr) { console.error('[spin] drop failed:', spinErr.message); }
         }
       }
+      if (spawn.spinGuaranteed && !spinDrops.includes('spin')) {
+        try {
+          const drop = await spinEvent.onClaim({ senderJid, chatId, prefix: P(), guaranteed: true });
+          tokenMsg += drop.msg;
+          spinDrops = spinDrops.concat(drop.kinds);
+        } catch (spinErr) { console.error('[spin] guaranteed drop failed:', spinErr.message); }
+      }
     } catch (tokenErr) {
       // Don't fail the claim if token drop fails
       console.error('[Token Drop Error]', tokenErr.message);
@@ -2116,7 +2128,7 @@ async function cmdClaim(args, senderJid, reply, chatId) {
 
 function sendTokenClip(chatId, kind, name, jid) {
   const inst = getInst();
-  spinEvent.tokenClip({ kind, name })
+  spinEvent.renderToken(kind)
     .then((mp4) => inst.sock_ref.sendMessage(chatId, { video: mp4, gifPlayback: true, mimetype: 'video/mp4', caption: kind === 'legendary' ? '🌈 *LEGENDARY TOKEN*' : '🔴 *SPIN TOKEN*', mentions: [jid] }))
     .catch((e) => console.error('[spin] token clip failed:', e.message));
 }
@@ -5630,6 +5642,30 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
         await inst.sock_ref.sendMessage(chatId, { image: img, caption: `🎰 *THE WHEEL*\n\n🔴 Spin tokens: *${si.tokens}*\n🌈 Legendary: *${si.legendary}*\n🎟️ Spins left today: *${si.left}*${si.dead ? '\n💀 The wheel is dead' : ''}\n\n_Use a token with \`${p} spin\`_` });
         return true;
       }
+      const canSpawnSpin = isOwner || inst.modJids.has(senderJid) || isCardsMod;
+      if (sub === 'help' || sub === '?') {
+        const base = `🎰 *SPIN WHEEL*\n━━━━━━━━━━━━━━━\n➥ \`${p} spin\` — spend a 🔴 token on the wheel\n➥ \`${p} spin info\` — see the wheel and your tokens\n➥ \`${p} tokens\` — your balances\n\n_Tokens drop rarely when you claim cards during the event, expire after 7 days, and you get 3 spins a day. 🌈 Legendary tokens guarantee a Tier 5._`;
+        const mod = `\n\n🛠️ *MODS*\n➥ \`${p} spin spawn [name or id] [| tier]\` — spawn a card that guarantees a spin token\n➥ \`${p} spin stat\` — counters, winners, schedule\n➥ \`${p} spin rates\` / \`${p} spin rate <key> <value>\`\n➥ \`${p} spin cards\` · \`addcard <5|6> <id>\` · \`delcard <id>\`\n➥ \`${p} spin give @user [n] [legendary]\`\n➥ \`${p} spin warm\` — pre-render the clips\n➥ \`${p} spin reset [all]\``;
+        return reply(isCardMod ? base + mod : base), true;
+      }
+      if (sub === 'spawn') {
+        if (!canSpawnSpin) return await modOnly(), true;
+        let q = args.slice(1).join(' ').trim();
+        let tier = null;
+        if (q.includes('|')) {
+          const parts = q.split('|');
+          q = parts[0].trim();
+          tier = parts[1].trim() || null;
+        }
+        const out = await doSpawn(q || null, tier, true, chatId, { spinGuaranteed: true });
+        if (!out) return reply(`❌ Could not spawn${q ? ` a card matching "${q}"` : ''}.`), true;
+        return true;
+      }
+      if (sub === 'warm') {
+        if (!isCardMod) return await modOnly(), true;
+        spinEvent.prewarm(CARD_INDEX());
+        return reply('🔥 Pre-rendering the spin clips in the background. Spins stay instant once it is done.'), true;
+      }
       if (sub === 'stat' || sub === 'stats') return isCardMod ? (await reply(await spinEvent.stats()), true) : (await modOnly(), true);
       if (sub === 'rates') return isCardMod ? (await reply(await spinEvent.ratesText()), true) : (await modOnly(), true);
       if (sub === 'cards') return isCardMod ? (await reply(await spinEvent.cardsText(cardOf)), true) : (await modOnly(), true);
@@ -5663,6 +5699,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
         await spinEvent.reset(all ? 'all' : 'event');
         return reply(`♻️ Spin event state wiped${all ? ' including every player\'s tokens and pity' : ' (counters, winners, schedule; player tokens kept)'}.`), true;
       }
+      if (sub) return reply(`❓ Unknown spin option *${sub}*. Try \`${p} spin help\`.`), true;
       const res = await spinEvent.spin({
         senderJid, name: mine, prefix: p, cardOf,
         grant: (card) => grantCardCopy(senderJid, card),
@@ -5670,7 +5707,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       if (!res.out && !res.card && res.text) return reply(res.text), true;
       const cap = spinEvent.caption(res, mine, p);
       try {
-        const mp4 = await spinEvent.render(res, CARD_INDEX(), mine);
+        const mp4 = await spinEvent.render(res, CARD_INDEX());
         await inst.sock_ref.sendMessage(chatId, { video: mp4, caption: cap, gifPlayback: true, mimetype: 'video/mp4', mentions: [senderJid] });
       } catch (renderErr) {
         console.error('[spin] clip failed:', renderErr.message);
@@ -6377,6 +6414,7 @@ async function loadActiveSpawns() {
         spawnedAt: doc.spawnedAt ? new Date(doc.spawnedAt).getTime() : Date.now(),
         expiresAt: doc.expiresAt ? new Date(doc.expiresAt).getTime() : 0,
         hasToken: !!doc.hasToken,
+        spinGuaranteed: !!doc.spinGuaranteed,
       });
       restored++;
     }

@@ -22,6 +22,7 @@ const CardSpawnSchema = new mongoose.Schema({
   maxCopies:  { type: Number, default: 0 },
   price:      { type: Number, default: 0 },
   hasToken:   { type: Boolean, default: false },
+  spinGuaranteed: { type: Boolean, default: false },
   spawnedAt:  { type: Date, default: Date.now },
   expiresAt:  { type: Date, required: true },
 }, { collection: 'cardSpawns', timestamps: true });

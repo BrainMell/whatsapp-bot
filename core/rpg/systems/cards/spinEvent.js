@@ -1,4 +1,8 @@
 'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
 const System = require('../../../models/System');
 const wheel = require('./spinWheel');
 
@@ -140,7 +144,7 @@ function liveTokens(p, now = Date.now()) {
   return p.tokens.filter((t) => now - t < CFG.tokenTtlMs);
 }
 
-async function onClaim({ senderJid, chatId, prefix }) {
+async function onClaim({ senderJid, chatId, prefix, guaranteed = false }) {
   return locked(async () => {
     await loadCfg();
     const g = normG(await readDoc(G_KEY));
@@ -152,7 +156,7 @@ async function onClaim({ senderJid, chatId, prefix }) {
     const now = Date.now();
     const day = today();
     const d = g.drops[chatId] && g.drops[chatId].day === day ? g.drops[chatId] : { day, n: 0 };
-    if (d.n < CFG.dropsPerGcDay && Math.random() < CFG.dropChance) {
+    if (guaranteed || (d.n < CFG.dropsPerGcDay && Math.random() < CFG.dropChance)) {
       d.n += 1;
       g.drops[chatId] = d;
       p.tokens = [...liveTokens(p, now), now];
@@ -240,14 +244,71 @@ async function spin({ senderJid, name, cardOf, grant, prefix }) {
   });
 }
 
-async function render(result, cards, name) {
-  const cardIds = wheelIds().filter((id) => cards[id]);
-  if (result.legendary) return wheel.chestClip({ card: result.card, name });
-  const nulls = Math.max(1, CFG.slots - cardIds.length);
-  const target = result.card
-    ? { kind: 'card', id: result.card.id }
-    : { kind: 'null', n: Math.floor(Math.random() * nulls) };
-  return wheel.spinClip({ cardIds, cards, target, slotCount: CFG.slots });
+const CACHE_DIR = path.join(os.tmpdir(), 'spin_clips');
+const NULL_VARIANTS = 4;
+
+function cachePath(parts) {
+  const h = crypto.createHash('sha1').update(JSON.stringify(parts)).digest('hex').slice(0, 20);
+  return path.join(CACHE_DIR, `${h}.mp4`);
+}
+
+async function cached(parts, build) {
+  const file = cachePath(parts);
+  try { return fs.readFileSync(file); } catch (e) { /* miss */ }
+  const { buf, complete } = await build();
+  if (complete) {
+    try {
+      fs.mkdirSync(CACHE_DIR, { recursive: true });
+      fs.writeFileSync(file, buf);
+    } catch (e) { console.error('[spin] clip cache write failed:', e.message); }
+  }
+  return buf;
+}
+
+function spinParts(cards, targetId, nullN) {
+  const ids = wheelIds().filter((id) => cards[id]);
+  return { v: 2, kind: 'spin', ids, urls: ids.map((id) => cards[id].imageUrl), slots: CFG.slots, targetId: targetId || null, nullN: targetId ? null : nullN };
+}
+
+function render(result, cards) {
+  if (result.legendary) return renderChest(result.card, cards);
+  const ids = wheelIds().filter((id) => cards[id]);
+  const nulls = Math.max(1, CFG.slots - ids.length);
+  const nullN = Math.floor(Math.random() * Math.min(NULL_VARIANTS, nulls));
+  return renderSpin(cards, ids, result.card ? result.card.id : null, nullN);
+}
+
+function renderSpin(cards, ids, targetId, nullN) {
+  const target = targetId ? { kind: 'card', id: targetId } : { kind: 'null', n: nullN };
+  return cached(spinParts(cards, targetId, nullN), () => wheel.spinClip({ cardIds: ids, cards, target, slotCount: CFG.slots }));
+}
+
+function renderChest(card, cards) {
+  return cached({ v: 2, kind: 'chest', id: card.id, url: card.imageUrl }, () => wheel.chestClip({ card }));
+}
+
+function renderToken(kind) {
+  return cached({ v: 2, kind: 'token', which: kind }, () => wheel.tokenClip({ kind }));
+}
+
+let warming = false;
+async function prewarm(cards) {
+  if (warming) return;
+  warming = true;
+  try {
+    await loadCfg();
+    const ids = wheelIds().filter((id) => cards[id]);
+    const nulls = Math.max(1, CFG.slots - ids.length);
+    for (const kind of ['spin', 'legendary']) await renderToken(kind);
+    for (let n = 0; n < Math.min(NULL_VARIANTS, nulls); n++) await renderSpin(cards, ids, null, n);
+    for (const id of ids) await renderSpin(cards, ids, id, 0);
+    for (const id of CFG.cards['5']) if (cards[id]) await renderChest(cards[id], cards);
+    console.log('[spin] clip cache warmed');
+  } catch (e) {
+    console.error('[spin] prewarm failed:', e.message);
+  } finally {
+    warming = false;
+  }
 }
 
 function caption(result, name, prefix) {
@@ -365,4 +426,4 @@ async function stillImage(cards) {
   return wheel.wheelStill({ cardIds: wheelIds().filter((id) => cards[id]), cards, slotCount: CFG.slots });
 }
 
-module.exports = { tokenClip: wheel.tokenClip, decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, stillImage, loadCfg, getCfg: () => CFG, normG, normP };
+module.exports = { renderToken, prewarm, decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, stillImage, loadCfg, getCfg: () => CFG, normG, normP };
