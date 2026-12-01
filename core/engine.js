@@ -31,9 +31,15 @@ function recordUpsert(botId) {
 // WHATSAPP (baileys) - socket + the bits we pull from it
 // ═══════════════════════════════════════════════════════════════════════════
 const makeWASocket = require("@whiskeysockets/baileys").default;
+// 2026-12-01: last known-good live WA Web client version (cache survives
+// reconnects within one process; each boot re-fetches anyway). The version
+// fetch helpers NEVER throw and return the bundled stale tuple with
+// isLatest:false on failure - so gate on isLatest, never trust blind.
+let lastGoodWaVersion = null;
 const {
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   DisconnectReason,
   downloadMediaMessage,
   downloadContentFromMessage,
@@ -7899,7 +7905,26 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
         // taking so long to give the pairing code?" delay.
         // The version tuple is pinned to the last known-good value; update it
         // manually if Baileys starts rejecting the session.
-        const version = [2, 3000, 1043857760];
+        // 2026-12-01 HOTFIX (fleet-wide 405): WhatsApp stopped accepting the
+        // pinned client version [2,3000,1043857760] overnight - every connect
+        // on every instance closed with Status 405 within ~2s, fresh auth or
+        // not (Subaru last connected fine at 00:14 with this same tuple). The
+        // pin was a boot-speed optimization and it rotted. Fetch the live WA
+        // Web client_revision on each connect; fall back to lastGood/pinned
+        // only when the fetch fails or reports not-latest.
+        let version = lastGoodWaVersion || [2, 3000, 1043857760];
+        try {
+          const lv = await fetchLatestWaWebVersion();
+          if (lv && lv.isLatest && Array.isArray(lv.version) && lv.version.length >= 3) {
+            version = lv.version;
+            lastGoodWaVersion = lv.version;
+            console.log(`[${BOT_ID}] live WA client version: ${lv.version.join(".")}`);
+          } else {
+            console.log(`[${BOT_ID}] live version fetch not-latest (${lv && lv.error}); using ${lastGoodWaVersion ? "lastGood" : "pinned"} fallback`);
+          }
+        } catch (vErr) {
+          console.log(`[${BOT_ID}] live version fetch threw; using ${lastGoodWaVersion ? "lastGood" : "pinned"} fallback: ${vErr && vErr.message}`);
+        }
         sock = makeWASocket({
           version,
           auth: {
