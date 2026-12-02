@@ -55,3 +55,23 @@ Zapo also exposes things Baileys lacked or made awkward: community/subgroup mana
     pm2 jlist | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>JSON.parse(s).forEach(p=>console.log(p.name,Math.round(p.monit.memory/1048576)+'MB',p.monit.cpu+'%')))"
 
 Take readings right after boot, after 1h, and after 24h.
+
+## Internals the bot uses beyond sock.* (from docs/MIGRATION_INVENTORY.md)
+
+| Baileys internal | Where | Zapo |
+|---|---|---|
+| core/utils/baileysPatch.js patches lib/Socket/messages-send.js (chat_theme mediatype) | index.js, groupTools.js | no equivalent seen; needs lowlevel.sendNode or a Zapo patch, unproven |
+| raw protobuf bytes appended (field 30 theme, sound sticker field) | groupTools.js, soundSticker.js | send accepts Proto.IMessage; unknown raw fields need Zapo's proto to carry them |
+| MEDIA_HKDF_KEY_MAPPING seeding for sticker packs | stickerPack.js, qa_sticker_pack.js | Zapo has native 'sticker-pack' send type; may replace the hand-built version |
+| decryptPollVote | murdermystery/index.js | Zapo has addon-crypto and message.tryDecryptAddon; likely auto |
+| generateWAMessageFromContent / prepareWAMessageMedia / proto | protoLab, flowLab, listMenu, menuLab, dbTimelines, adminConsole | Zapo exports its own Proto; builders differ, each lab command must be re-proven |
+| downloadMediaMessage / downloadContentFromMessage | fx.js, antinude.js, audioclip.js | message.download / downloadBytes |
+| jidNormalizedUser | ~60 sites | trivial local helper |
+| generateMessageID | gstatusModeration.js | no direct export found, needs a local generator |
+| makeWASocket, useMultiFileAuthState, makeCacheableSignalKeyStore, fetchLatestBaileysVersion, DisconnectReason | core/engine.js, scripts/pair.js | replaced by WaClient plus a store; connection lifecycle rewritten |
+
+Zapo send types found: text, reaction, revoke, pin, keep, poll, poll-vote, event, event-response, image, video, ptv, audio, document, sticker, sticker-pack. Media fields are the raw proto fields, so gifPlayback and ptt pass through.
+
+## Adapter status
+
+core/wa/zapoAdapter.js (not wired into the engine): translates Baileys-style sendMessage content (text, mentions, quoted, image, video, audio, sticker, document, react, delete, poll) and maps the direct group, profile, presence, pairing, media-reupload and upload calls. Translation checked against a fake client only, nothing sent to WhatsApp.
