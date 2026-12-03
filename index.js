@@ -1,4 +1,5 @@
 require("dotenv").config();
+require('./core/wa/libHook');
 
 // 🩹 2026-11-27 Baileys runtime patch (shared chat themes) - must run before Baileys is first required
 try { const _bp = require('./core/utils/baileysPatch').apply(); if (_bp !== 'already') console.log('[baileysPatch]', _bp); } catch (e) { /* never block boot */ }

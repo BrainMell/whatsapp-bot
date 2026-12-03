@@ -72,6 +72,31 @@ Take readings right after boot, after 1h, and after 24h.
 
 Zapo send types found: text, reaction, revoke, pin, keep, poll, poll-vote, event, event-response, image, video, ptv, audio, document, sticker, sticker-pack. Media fields are the raw proto fields, so gifPlayback and ptt pass through.
 
-## Adapter status
+## Adapter status (WA_LIB=zapo)
 
-core/wa/zapoAdapter.js (not wired into the engine): translates Baileys-style sendMessage content (text, mentions, quoted, image, video, audio, sticker, document, react, delete, poll) and maps the direct group, profile, presence, pairing, media-reupload and upload calls. Translation checked against a fake client only, nothing sent to WhatsApp.
+Entry: index.js requires core/wa/libHook.js. With WA_LIB=zapo it redirects require('@whiskeysockets/baileys') to core/wa/zapoCompat.js and applies core/wa/zapoPatch.js. core/engine.js builds the socket with core/wa/zapoSocket.js instead of makeWASocket. Without WA_LIB=zapo nothing changes.
+
+| Area | State |
+|---|---|
+| sendMessage: text, mentions, quoted, image, video, gif, ptv, audio, ptt, sticker, document, react, delete, poll, edit, jpegThumbnail | mapped, offline-tested only |
+| group/profile/presence/pairing/media-reupload/upload calls | mapped |
+| events: connection.update, messages.upsert, messages.reaction, group-participants.update, groups.update | mapped |
+| LID mapping (lidResolver) | fed from group participants and message alt-jids |
+| poll votes (murder mystery) | Zapo decrypts, compat decryptPollVote hands over the result; poll messageSecret passed through |
+| relayMessage with additionalNodes and messageId | mapped via customNodes |
+| generateWAMessageFromContent, prepareWAMessageMedia, downloadMediaMessage, downloadContentFromMessage, jidNormalizedUser, generateMessageID, generateWAMessageContent | compat functions |
+| sound stickers (raw field 134 bytes) | encoder patch verified on Zapo proto |
+| chat theme (raw field 30 plus type=media, mediatype=chat_theme) | zapoPatch.js patches Zapo dist, verified offline |
+| sticker packs | routed to Zapo native sticker-pack type |
+
+### Not supported under Zapo yet
+
+- groupWhisper: relayMessage with participant targeting; Zapo group sends use sender keys and have no per-device addressing in public options. Throws a clear error.
+- Group status posting and ingress (patchMessageBeforeSending wrap, CB:status re-tag): no equivalent hooks.
+- Chat wallpaper (custom media type chat-wallpaper-image): Zapo upload paths are fixed.
+- relayMessage additionalAttributes other than the chat-theme case are ignored with a warning.
+- text viewOnce (groupTools line 112).
+- connection lifecycle: Zapo does not reconnect itself; the engine's existing close handler recreates the socket.
+- hasSession() decides fresh-login from the presence of zapo.sqlite.
+
+Everything above is checked offline (fake client, encoder and attribute checks). Nothing has been sent to WhatsApp yet.

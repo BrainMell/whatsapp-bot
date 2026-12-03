@@ -45,7 +45,10 @@ async function toZapoContent(content, options) {
   }
   const kind = MEDIA_KINDS.find(k => content[k] !== undefined)
   if (kind) {
-    const out = { type: kind, media: await resolveMedia(content[kind]), contextInfo: contextFor(content, options) }
+    const out = { type: kind === 'video' && content.ptv ? 'ptv' : kind, media: await resolveMedia(content[kind]), contextInfo: contextFor(content, options) }
+    for (const k of ['jpegThumbnail', 'seconds', 'width', 'height', 'waveform']) {
+      if (content[k] !== undefined) out[k] = content[k]
+    }
     if (content.caption !== undefined) out.caption = content.caption
     if (content.mimetype) out.mimetype = content.mimetype
     if (content.gifPlayback) out.gifPlayback = true
@@ -63,15 +66,33 @@ async function toZapoContent(content, options) {
 
 function wrapSend(client) {
   return async (jid, content, options) => {
-    const res = await client.message.send(jid, await toZapoContent(content, options))
+    const sendOptions = {}
+    if (options && options.messageId) sendOptions.id = options.messageId
+    if (content && content.edit) sendOptions.editKey = content.edit
+    if (content && content.poll && content.poll.messageSecret) sendOptions.messageSecret = content.poll.messageSecret
+    const res = await client.message.send(jid, await toZapoContent(content, options), sendOptions)
     return { key: { remoteJid: jid, fromMe: true, id: res.id }, message: null, messageTimestamp: Math.floor(Date.now() / 1000) }
   }
+}
+
+const warned = new Set()
+
+function warnOnce(key, text) {
+  if (warned.has(key)) return
+  warned.add(key)
+  console.warn('[zapoAdapter] ' + text)
 }
 
 function makeSock(client) {
   const g = client.group
   return {
     sendMessage: wrapSend(client),
+    relayMessage: async (jid, message, opts = {}) => {
+      if (opts.participant) throw new Error('zapoAdapter: relayMessage participant targeting is not supported')
+      if (opts.additionalAttributes) warnOnce('attrs', 'relayMessage additionalAttributes ignored: ' + Object.keys(opts.additionalAttributes).join(','))
+      const res = await client.message.send(jid, message, { id: opts.messageId, customNodes: opts.additionalNodes })
+      return res.id
+    },
     groupParticipantsUpdate: async (jid, participants, action) => {
       const fn = { add: g.addParticipants, remove: g.removeParticipants, promote: g.promoteParticipants, demote: g.demoteParticipants }[action]
       if (!fn) throw new Error('zapoAdapter: unknown participant action ' + action)

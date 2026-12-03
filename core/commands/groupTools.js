@@ -33,7 +33,7 @@ const argb = (rgb) => (0xFF000000 | rgb) >>> 0;
 let _themePatched = false;
 async function patchProtocol() {
   if (_themePatched) return true;
-  const { proto } = await import('@whiskeysockets/baileys');
+  const { proto } = require('@whiskeysockets/baileys');
   const PM = proto && proto.Message && proto.Message.ProtocolMessage;
   if (!PM || !PM.encode) return false;
   const orig = PM.encode;
@@ -49,7 +49,7 @@ async function patchProtocol() {
 
 async function sendTheme(sock, chatId, { rgb, clear, doodle, image }) {
   if (!(await patchProtocol())) throw new Error('baileys proto not patchable');
-  const { proto } = await import('@whiskeysockets/baileys');
+  const { proto } = require('@whiskeysockets/baileys');
   let cts = _cat(new Uint8Array(0), _cat(_vi((1 << 3) | 0), _vi(Date.now())));          // settingTimestampMS
   if (clear) cts = _cat(cts, _bool(2, true));                                            // clearTheme
   else if (image) {
@@ -111,7 +111,7 @@ async function handle(c) {
       if (alt) {
         await sock.sendMessage(chatId, { text: body, viewOnce: true });
       } else {
-        const { generateWAMessageFromContent, proto } = await import('@whiskeysockets/baileys');
+        const { generateWAMessageFromContent, proto } = require('@whiskeysockets/baileys');
         const content = {
           viewOnceMessageV2: {
             message: {
@@ -230,7 +230,7 @@ async function handle(c) {
         await react('⏳');
         const dm = a.match(/\bdim\s*(\d{1,3})\b/);
         const dim = Math.min(1, Math.max(0, (dm ? Number(dm[1]) : 30) / 100));
-        const bw = await import('@whiskeysockets/baileys');
+        const bw = require('@whiskeysockets/baileys');
         const silent = { level: 'silent', trace() {}, debug() {}, info() {}, warn() {}, error() {}, child() { return this; } };
         const raw = await bw.downloadMediaMessage(imgHolder, 'buffer', {}, { logger: silent, reuploadRequest: sock.updateMediaMessage });
         let buf = raw;

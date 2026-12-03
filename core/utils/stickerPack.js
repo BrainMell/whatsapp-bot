@@ -168,6 +168,24 @@ async function buildStickerPackMessage({ sock, name, publisher, stickerBuffers, 
     stickerBuffers = stickerBuffers.slice(0, MAX_PACK_STICKERS);
   }
 
+  if (process.env.WA_LIB === "zapo") {
+    return {
+      zapoStickerPack: {
+        stickerPackId: crypto.randomBytes(16).toString("hex"),
+        name: String(name || "Sticker Pack").slice(0, 60),
+        publisher: String(publisher || "WhatsApp Bot").slice(0, 60),
+        stickers: stickerBuffers.map((buf, i) => ({
+          media: buf,
+          fileName: `${i + 1}.webp`,
+          emojis: [],
+          isAnimated: isAnimatedWebp(buf),
+          mimetype: "image/webp",
+        })),
+        trayIcon: { media: trayPng, fileName: "tray.png" },
+      },
+    };
+  }
+
   const zipBuf = buildPackZip(stickerBuffers, trayPng);
   const blob = await encryptPackBlob(zipBuf);
   const blobUp = await uploadBuffer(sock, blob.enc, "document");
@@ -207,6 +225,10 @@ async function buildStickerPackMessage({ sock, name, publisher, stickerBuffers, 
 
 /** relay the pack message to a chat */
 async function sendStickerPack(sock, chatId, packMessage) {
+  if (packMessage.zapoStickerPack) {
+    await sock.client.message.send(chatId, { type: "sticker-pack", ...packMessage.zapoStickerPack });
+    return;
+  }
   await sock.relayMessage(chatId, packMessage, {});
 }
 

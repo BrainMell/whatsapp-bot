@@ -116,7 +116,7 @@ const framed = (t) => cat(cat(varint(t.tag), varint(t.bytes.length)), t.bytes);
 
 async function patchProto() {
   if (_patched) return true;
-  const { proto } = await import('@whiskeysockets/baileys');
+  const { proto } = require('@whiskeysockets/baileys');
   const sticker = proto && proto.Message && proto.Message.StickerMessage;
   if (!proto || !proto.Message || !proto.Message.encode || !sticker || !sticker.encode) return false;
   // Tails carry the RAW payload; the patch writes tag+length itself on BOTH encode
@@ -153,7 +153,7 @@ async function patchProto() {
  */
 async function send(sock, chatId, webp, ogg, meta = {}) {
   if (!(await patchProto())) throw new Error('baileys proto not patchable');
-  const { prepareWAMessageMedia, proto } = await import('@whiskeysockets/baileys');
+  const { prepareWAMessageMedia, proto } = require('@whiskeysockets/baileys');
   const upload = sock.waUploadToServer;
   const ps = await prepareWAMessageMedia({ sticker: webp }, { upload, logger: LOG });
   const pa = await prepareWAMessageMedia({ audio: ogg }, { upload, logger: LOG });

@@ -4,6 +4,7 @@ const { EventEmitter } = require('events')
 const { WaClient, createStore, createNoopLogger } = require('zapo-js')
 const { createSqliteStore } = require('@zapo-js/store-sqlite')
 const { makeSock } = require('./zapoAdapter')
+const compat = require('./zapoCompat')
 
 const DB_NAME = 'zapo.sqlite'
 const PROVIDERS = ['auth', 'signal', 'preKey', 'session', 'identity', 'senderKey', 'appState', 'privacyToken', 'messages', 'threads', 'contacts']
@@ -88,6 +89,7 @@ function createZapoSocket({ authPath, sessionId = 'bot', onLidPair }) {
     { store, sessionId, connectTimeoutMs: 20000, nodeQueryTimeoutMs: 10000, history: { enabled: false } },
     createNoopLogger()
   )
+  compat.setClient(client)
   const ev = new EventEmitter()
   ev.setMaxListeners(0)
   const sock = Object.assign(makeSock(client), {
@@ -95,7 +97,7 @@ function createZapoSocket({ authPath, sessionId = 'bot', onLidPair }) {
     client,
     user: undefined,
     authState: { creds: { me: undefined, registered: false } },
-    ws: { isOpen: false }
+    ws: Object.assign(new EventEmitter(), { isOpen: false })
   })
   const groupApi = client.group
   sock.groupMetadata = async jid => toBaileysMetadata(await groupApi.queryGroupMetadata(jid), onLidPair)
@@ -139,6 +141,24 @@ function createZapoSocket({ authPath, sessionId = 'bot', onLidPair }) {
     ev.emit('messages.upsert', { type: 'notify', messages: [toWAMessage(e)] })
   })
   client.on('message_addon', e => {
+    if (e.kind === 'poll_vote') {
+      const vote = e.decrypted && e.decrypted.pollVote
+      if (!vote) return
+      ev.emit('messages.upsert', {
+        type: 'notify',
+        messages: [{
+          key: { remoteJid: e.key.remoteJid, id: e.key.id, fromMe: false, participant: e.key.participant },
+          message: {
+            pollUpdateMessage: {
+              pollCreationMessageKey: { remoteJid: e.key.remoteJid, id: e.targetMessageId, fromMe: true },
+              vote: { zapoDecrypted: vote }
+            }
+          },
+          messageTimestamp: Math.floor(Date.now() / 1000)
+        }]
+      })
+      return
+    }
     if (e.kind !== 'reaction') return
     const d = e.decrypted || {}
     ev.emit('messages.reaction', [{
