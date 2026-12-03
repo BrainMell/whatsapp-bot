@@ -7783,7 +7783,11 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
         // — the disk dumps system.js / economy.js / lidResolver.js restore from at
         // boot instead of the 125-170 s throttled Atlas pulls (see bootSnapshot.js)
         global.WA_INSTANCE_DIR = require('path').dirname(authPath);
-        const { state, saveCreds } = await useMultiFileAuthState(authPath);
+        const USE_ZAPO = process.env.WA_LIB === 'zapo';
+        const zapoSocketLib = USE_ZAPO ? require('./wa/zapoSocket') : null;
+        const { state, saveCreds } = USE_ZAPO
+          ? { state: { creds: zapoSocketLib.hasSession(authPath) ? { me: {}, registered: true } : {} }, saveCreds: async () => {} }
+          : await useMultiFileAuthState(authPath);
         lidResolver.watchAuthPath(authPath);
 
         // ⚡ FAST QR PATH: if this is a fresh login (no registered identity),
@@ -7925,7 +7929,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
         } catch (vErr) {
           console.log(`[${BOT_ID}] live version fetch threw; using ${lastGoodWaVersion ? "lastGood" : "pinned"} fallback: ${vErr && vErr.message}`);
         }
-        sock = makeWASocket({
+        sock = USE_ZAPO ? zapoSocketLib.createZapoSocket({ authPath, sessionId: BOT_ID, onLidPair: lidResolver.saveLidMapping }) : makeWASocket({
           version,
           auth: {
             creds: state.creds,
