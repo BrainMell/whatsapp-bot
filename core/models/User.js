@@ -171,6 +171,7 @@ const UserSchema = new mongoose.Schema({
   // were refunded at the evolved class's escalating rates (up to +44 free
   // points per respec). This ledger records what was actually paid.
   skillSpend: { type: mongoose.Schema.Types.Mixed, default: {} },
+  core: { type: mongoose.Schema.Types.Mixed, default: null },
   borrowedSkills: { type: Array, default: [] },
   completedTrials: { type: [String], default: [] },
   evolutionHistory: { type: Array, default: [] },

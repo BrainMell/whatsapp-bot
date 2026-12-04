@@ -13037,6 +13037,11 @@ _💡 Reply with another number from your search list!_`.trim();
                       }
                     }
 
+                    if (primaryCmd === "core" || primaryCmd === "sigils") {
+                      await require('./rpg/systems/arcanecore').viewCore(sock, chatId, senderJid, BOT_MARKER, botConfig.getPrefix());
+                      return;
+                    }
+
                     // .j abilities / .j skills
                     if (primaryCmd === "abilities" || primaryCmd === "skills") {
                       // 2026-10-24 (Mellow): arg routing lives inside
@@ -30493,7 +30498,7 @@ ${senderName} said y'all should know:
                     // registration to the hands-on walkthrough.
                     if (result.success) {
                       // 🎬 First-time registration cinematic (fire-and-forget, once per player, silent on any failure).
-                      try { require('./rpg/systems/intro').playAfterRegistration(sock, chatId, senderJid, BOT_MARKER); } catch (e) { /* non-fatal */ }
+                      try { require('./rpg/systems/arcanecore').revealOnRegistration(sock, chatId, senderJid, BOT_MARKER, botConfig.getPrefix()); } catch (e) { /* non-fatal */ }
                       try {
                         const isDM = typeof chatId === 'string' && !chatId.endsWith('@g.us');
                         const tutLine = require('./rpg/systems/meta/tutorial').offerLine(botConfig.getPrefix());
@@ -34201,6 +34206,7 @@ _(or reply to their message)_
                       "classes",
                       "abilities",
                       "skills",
+                      "core",
                       "skill",
                       "shop",
                       "buy",
@@ -34624,6 +34630,7 @@ _(or reply to their message)_
                       "stats",
                       "abilities",
                       "skills",
+                      "core",
                       "skill tree",
                       "skill up",
                       "skill reset",

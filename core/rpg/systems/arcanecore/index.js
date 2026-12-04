@@ -1,0 +1,188 @@
+'use strict';
+const crypto = require('crypto');
+const registry = require('../../registry');
+const generator = require('./generator');
+const sigilLib = require('./sigils');
+const evolution = require('./evolution');
+const affinity = require('./affinity');
+
+const CACHE_MAX = 48;
+const cache = new Map();
+const inflight = new Set();
+
+const economyApi = () => registry.use('economy').economy;
+const charactersApi = () => registry.use('characters');
+
+function cap(s) {
+  const t = String(s || '');
+  return t.charAt(0) + t.slice(1).toLowerCase();
+}
+
+function ensureCore(user) {
+  if (!user) return { state: null, created: false };
+  if (user.core && typeof user.core === 'object' && user.core.seed) return { state: user.core, created: false };
+  user.core = {
+    v: 1,
+    seed: crypto.randomBytes(8).toString('hex'),
+    createdAt: Date.now(),
+    traits: [],
+    stageSeen: 0,
+  };
+  return { state: user.core, created: true };
+}
+
+function snapshot(user) {
+  const { state } = ensureCore(user);
+  const chars = charactersApi();
+  const core = generator.generateCore(state.seed);
+  const sigils = sigilLib.buildSigils(user, chars.skillTree, chars.classSystem);
+  const summary = sigilLib.summarize(sigils);
+  const level = Number(user.level) || 1;
+  const stage = evolution.stageFor(level, summary);
+  return { state, core, sigils, summary, level, stage, progress: evolution.progressToNext(level, summary) };
+}
+
+function signature(snap) {
+  const sig = snap.sigils.map((s) => `${s.id}:${s.level}`).join(',');
+  return `${snap.state.seed}|${snap.stage.id}|${(snap.state.traits || []).join('+')}|${sig}`;
+}
+
+function describe(snap, prefix) {
+  const { core, summary, stage, progress, state } = snap;
+  const w = core.affinity.weights;
+  const lines = [];
+  lines.push(`🔮 *${core.name}*`);
+  const traitText = (state.traits || []).map((t) => (evolution.TRAITS[t] ? evolution.TRAITS[t].label : t)).join(', ');
+  lines.push(`${core.rarityLabel} · ${stage.name}${traitText ? ' · ' + traitText : ''}`);
+  lines.push(`Resonance: *${cap(core.affinity.primary)}* ${w[core.affinity.primary]} · *${cap(core.affinity.secondary)}* ${w[core.affinity.secondary]}`);
+  lines.push(`Sigils: ${summary.count} bound · ${summary.mastered} mastered · ${core.rings.length + stage.extraRings} rings`);
+  if (progress) {
+    const bits = [];
+    if (progress.level.have < progress.level.need) bits.push(`Lv ${progress.level.have}/${progress.level.need}`);
+    if (progress.sigils.have < progress.sigils.need) bits.push(`${progress.sigils.have}/${progress.sigils.need} sigils`);
+    if (progress.mastered.have < progress.mastered.need) bits.push(`${progress.mastered.have}/${progress.mastered.need} mastered`);
+    lines.push(`Next: ${progress.next}${bits.length ? ' — ' + bits.join(' · ') : ''}`);
+  } else {
+    lines.push('Fully evolved.');
+  }
+  if (prefix) lines.push(`_${prefix}core · ${prefix}skills_`);
+  return lines.join('\n');
+}
+
+async function renderMedia(snap) {
+  const key = signature(snap);
+  if (cache.has(key)) {
+    const hit = cache.get(key);
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
+  }
+  const rq = require('../../../utils/renderQueue');
+  const media = await rq.run('arcaneCore', async () => {
+    const { renderCore } = require('./renderer');
+    const { encodeGif } = require('../../../utils/gif89a');
+    const out = renderCore(snap.core, snap.sigils, snap.stage, { traits: snap.state.traits, size: 360, frames: 20 });
+    const gif = encodeGif({ width: out.size, height: out.size, frames: out.frames, delayMs: 100, loop: 0 });
+    return { gif: gif || null, png: out.png };
+  });
+  cache.set(key, media);
+  while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+  return media;
+}
+
+async function sendMedia(sock, chatId, media, caption, quoted) {
+  const opts = quoted ? { quoted } : undefined;
+  if (media.gif) {
+    try {
+      const gif89a = require('../../../utils/gif89a');
+      const { gifToMp4Even } = require('../../../utils/mediaConvert');
+      const mp4 = await gifToMp4Even(media.gif);
+      if (Buffer.isBuffer(mp4) && mp4.length > 500 && mp4.toString('latin1', 4, 8) === 'ftyp') {
+        const payload = { video: mp4, mimetype: 'video/mp4', caption, gifPlayback: true };
+        const thumb = gif89a.firstFrameJpeg(media.gif);
+        if (Buffer.isBuffer(thumb) && thumb.length > 500) payload.jpegThumbnail = thumb;
+        await sock.sendMessage(chatId, payload, opts);
+        return true;
+      }
+    } catch (e) {
+      console.warn('[ArcaneCore] animated send failed, using still:', e && e.message ? e.message : e);
+    }
+  }
+  try {
+    await sock.sendMessage(chatId, { image: media.png, caption }, opts);
+    return true;
+  } catch (e) {
+    console.warn('[ArcaneCore] still send failed, using text:', e && e.message ? e.message : e);
+  }
+  try {
+    await sock.sendMessage(chatId, { text: caption }, opts);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function persist(jid) {
+  try { economyApi().scheduleSave(jid); } catch (e) { console.warn('[ArcaneCore] save failed:', e && e.message ? e.message : e); }
+}
+
+function revealOnRegistration(sock, chatId, jid, marker = '', prefix = '') {
+  if (!jid || inflight.has(jid)) return;
+  inflight.add(jid);
+  (async () => {
+    try {
+      const user = economyApi().getUser(jid);
+      if (!user) return;
+      const { created } = ensureCore(user);
+      if (!created) return;
+      persist(jid);
+      const snap = snapshot(user);
+      const media = await renderMedia(snap);
+      const intro = `✨ *Your Core has awakened.*\n\n${describe(snap, prefix)}\n\n_Every skill you learn will be inscribed on it as a Sigil._`;
+      await sendMedia(sock, chatId, media, marker + intro);
+    } catch (e) {
+      console.warn('[ArcaneCore] reveal skipped:', e && e.message ? e.message : e);
+    } finally {
+      inflight.delete(jid);
+    }
+  })();
+}
+
+async function viewCore(sock, chatId, jid, marker = '', prefix = '', quoted) {
+  const user = economyApi().getUser(jid);
+  if (!user) {
+    await sock.sendMessage(chatId, { text: marker + '❌ Register first to receive your Core.' }, quoted ? { quoted } : undefined);
+    return;
+  }
+  const { created } = ensureCore(user);
+  const snap = snapshot(user);
+  let extra = '';
+  if (snap.stage.id > (snap.state.stageSeen || 0)) {
+    extra = `\n\n🌟 *Your Core has evolved into the ${snap.stage.name} stage.*`;
+    snap.state.stageSeen = snap.stage.id;
+    persist(jid);
+  } else if (created) {
+    persist(jid);
+  }
+  try {
+    const media = await renderMedia(snap);
+    await sendMedia(sock, chatId, media, marker + describe(snap, prefix) + extra, quoted);
+  } catch (e) {
+    console.warn('[ArcaneCore] view render failed, text only:', e && e.message ? e.message : e);
+    await sock.sendMessage(chatId, { text: marker + describe(snap, prefix) + extra }, quoted ? { quoted } : undefined);
+  }
+}
+
+module.exports = {
+  name: 'arcanecore',
+  ensureCore,
+  snapshot,
+  describe,
+  revealOnRegistration,
+  viewCore,
+  generateCore: generator.generateCore,
+  affinity,
+  evolution,
+  sigils: sigilLib,
+  DISCIPLINES: generator.DISCIPLINES,
+};
