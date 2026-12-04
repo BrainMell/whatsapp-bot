@@ -270,7 +270,7 @@ function renderFrame(ctx, env, t) {
   };
 
   ctx.globalCompositeOperation = 'source-over';
-  ctx.drawImage(bg, 0, 0);
+  if (bg) ctx.drawImage(bg, 0, 0); else ctx.clearRect(0, 0, size, size);
 
   let glowK = 0.8;
   if (core.energy === 'pulse') glowK = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(t * TAU));
@@ -615,6 +615,7 @@ function renderFrame(ctx, env, t) {
   for (const it of items) it.draw();
   ctx.globalCompositeOperation = 'source-over';
 
+  if (env.transparent) return;
   const vg = ctx.createRadialGradient(cx, cy, size * 0.42, cx, cy, size * 0.72);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
   vg.addColorStop(1, 'rgba(0,0,0,0.55)');
@@ -622,7 +623,7 @@ function renderFrame(ctx, env, t) {
   ctx.fillRect(0, 0, size, size);
 }
 
-function makeEnv(core, sigils, stage, traits, size) {
+function makeEnv(core, sigils, stage, traits, size, transparent) {
   const traitSet = {};
   for (const t of traits || []) traitSet[t] = true;
   const rings = ringSpec(core, stage.extraRings + (traitSet.starforged ? 0 : 0));
@@ -661,7 +662,8 @@ function makeEnv(core, sigils, stage, traits, size) {
     cx: size / 2,
     cy: size / 2,
     objDir: rngFrom(core.seed, 'spin').sign(),
-    bg: buildBackground(core, size, traitSet),
+    transparent: !!transparent,
+    bg: transparent ? null : buildBackground(core, size, traitSet),
   };
 }
 
@@ -699,4 +701,13 @@ function renderCore(core, sigils, stage, opts = {}) {
   return { frames: out, png, size };
 }
 
-module.exports = { renderCore, ringSpec };
+function renderCoreSprite(core, sigils, stage, opts = {}) {
+  const size = opts.size || 192;
+  const env = makeEnv(core, sigils, stage, opts.traits, size, true);
+  const cv = createCanvas(size, size);
+  const ctx = cv.getContext('2d');
+  renderFrame(ctx, env, opts.t == null ? 0.12 : opts.t);
+  return cv.toBuffer('image/png');
+}
+
+module.exports = { renderCore, renderCoreSprite, ringSpec };

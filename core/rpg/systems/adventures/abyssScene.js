@@ -819,7 +819,7 @@ async function planCombatLayout(state, opts = {}) {
                 }
             }
         } catch (e) { /* ally art is cosmetic — never fail the scene for it */ }
-        if (plan.player) plan.player.file = playerSpriteFileFor(me);
+        if (plan.player) { plan.player.file = playerSpriteFileFor(me); plan.player.jid = me && me.jid; }
         return plan;
     }
 
@@ -1343,7 +1343,7 @@ async function planCombatLayout(state, opts = {}) {
     // pixels instead of frame-height estimates)
     for (const a of actors) {
         if (a.role === 'player') {
-            plan.player = { cx: a.cx, gy: a.gy, h: a.h, flip: a.flip, file: a.file, halfW: a.halfW };
+            plan.player = { cx: a.cx, gy: a.gy, h: a.h, flip: a.flip, file: a.file, halfW: a.halfW, jid: a.ref && a.ref.jid };
         } else if (a.role === 'ally') {
             plan.allies.push({
                 art: a.art, cx: a.cx, gy: a.gy, h: a.h, flip: a.flip,
@@ -1902,6 +1902,13 @@ async function drawCombatScene(ctx, plan, live, opts = {}) {
                     await roomScene.drawTurnCrystal(ctx, plan.enemy.cx, headTop - 40, plan.enemy.h, 14);
                 }
             }
+        }
+        if (plan.player && plan.player.file && plan.player.jid) {
+            try {
+                const ab = require('../arcanecore/battle');
+                const sb = ab.spriteBuffer(plan.player.jid, ab.currentPhase());
+                if (sb) ab.drawCore(ctx, await loadImage(sb.png), sb.glow, { cx: plan.player.cx, feetY: plan.player.gy, w: plan.player.h * 0.5, h: plan.player.h }, plan.player.flip ? 1 : -1, ctx.canvas.width, { phase: sb.phase, acting: opts.activeActor === 'player' });
+            } catch (e) { /* cosmetic */ }
         }
         if (plan.player && plan.player.file) {
             const drawn = await drawGroundedSprite(ctx, [path.join(RPGASSET, 'characters', 'clean'),

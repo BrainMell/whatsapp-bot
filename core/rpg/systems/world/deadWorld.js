@@ -101,6 +101,7 @@ function _cardOpts(state) {
     return {
         playerName: p.name || (eco && eco.nickname) || 'You',
         playerClass: String(classId).toUpperCase(),
+        playerJid: p.jid || null,
         spriteIndex: Math.max(0, Math.floor(Number(p.spriteIndex !== undefined ? p.spriteIndex : (eco && eco.spriteIndex)) || 0)),
         level: Math.max(1, Math.floor(Number(p.level || (eco && eco.progression && eco.progression.level)) || 1)),
         hp: Math.max(0, Math.floor(Number(p.currentHP !== undefined ? p.currentHP : (p.stats && p.stats.hp)) || 0)),

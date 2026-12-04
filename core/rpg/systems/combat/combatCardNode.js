@@ -68,6 +68,7 @@ async function renderNodeCard(players, enemies, options, api) {
   if (act && act.ult) {
     try { require('./hitFx').drawUltNova(c, W, H, act, anchors, s, 'back'); } catch (e) { /* cosmetic */ }
   }
+  try { await require('../../registry').use('arcanecore').paintCores(c, anchors, players, s, { act, W, H }); } catch (e) { /* cosmetic */ }
   c.drawImage(await loadImage(layers.sprites), 0, 0, W, H);
   if (act && (act.ult || act.aoe)) {
     try { const __fx = require('./hitFx'); await __fx.drawAoeSplash(c, layers, anchors, act, players, enemies, s); if (act.ult) __fx.drawUltNova(c, W, H, act, anchors, s, 'front'); } catch (e) { /* cosmetic */ }
@@ -170,6 +171,7 @@ async function renderNodePvpCard(players, enemies, options, api) {
   const aOf = (i) => anchors.find((x) => x.side === 'player' && x.index === i);
   if (turn >= 0 && aOf(turn)) { const a = aOf(turn); c.save(); c.translate(a.x * s, a.feetY * s); c.scale(1, 0.28); const g = c.createRadialGradient(0, 0, 4, 0, 0, 62 * s); g.addColorStop(0, 'rgba(255,214,102,0.85)'); g.addColorStop(1, 'rgba(255,214,102,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 62 * s, 0, Math.PI * 2); c.fill(); c.restore(); }
   for (const a of anchors) { const fx = unitFx(a.side, a.index, players, []); if (fx) auras.drawAuras(c, a, fx, s, 'ground'); }
+  try { await require('../../registry').use('arcanecore').paintCores(c, anchors, players, s, { act, W, H }); } catch (e) { /* cosmetic */ }
   c.drawImage(await loadImage(layers.sprites), 0, 0, W, H);
   try { await require('./hitFx').drawHitReaction(c, layers, anchors, act && act.targetSide ? { ...act, targetSide: 'player' } : null, s); } catch (e) { /* cosmetic */ }
   for (const a of anchors) {

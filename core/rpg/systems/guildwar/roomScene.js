@@ -612,6 +612,11 @@ function planFor(eventDoc, player, room, exits) {
         h: perspH(spot.y),
         flip: facingForSpot(dir, exits),
     };
+    try {
+        const ab = require('../arcanecore/battle');
+        const sb = ab.spriteBuffer(player.jid, ab.currentPhase());
+        if (sb) plan.core = sb;
+    } catch (e) { /* cosmetic */ }
 
     // 💡 §16 MEETINGS: other players IN this room are drawn in the world —
     // guildmates stand beside the champion (toward the room's centre),
@@ -1557,6 +1562,12 @@ async function _renderInProcess(eventDoc, player, room, opts = {}) {
     // facing AWAY from that door into the room (owner directive
     // 2026-10-05 23:39Z) + the crystal when it's their beat
     const spot = plan.playerSpot;
+    if (plan.core && plan.core.png) {
+        try {
+            const cimg = await loadImage(plan.core.png);
+            require('../arcanecore/battle').drawCore(ctx, cimg, plan.core.glow, { cx: spot.x, feetY: spot.y, w: spot.h * 0.5, h: spot.h }, spot.flip ? 1 : -1, ctx.canvas.width, { phase: plan.core.phase });
+        } catch (e) { /* cosmetic */ }
+    }
     const drawnMe = await drawGroundedSprite(ctx, [path.join(CHAR_DIR, 'clean'), CHAR_DIR], plan.spriteFile, spot.x, spot.y, spot.h, { shadow: true, flip: !!spot.flip });
     if (battle && battle.active === 'player' && drawnMe) crystalJobs.push({ cx: spot.x, headTop: spot.y - spot.h, spriteH: spot.h, clearance: 78 });
 

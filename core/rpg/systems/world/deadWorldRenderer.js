@@ -288,6 +288,13 @@ async function _drawPlayer(ctx, opts) {
     const groundY = Math.floor(H * 0.86);
     const px = Math.floor(W * (opts.playerX || 0.24));
     const targetH = Math.floor(H * 0.56);
+    if (opts.playerJid) {
+        try {
+            const ab = require('../arcanecore/battle');
+            const sb = ab.spriteBuffer(opts.playerJid, ab.currentPhase());
+            if (sb) ab.drawCore(ctx, await require('canvas').loadImage(sb.png), sb.glow, { cx: px, feetY: groundY, w: targetH * 0.5, h: targetH }, -1, W, { phase: sb.phase });
+        } catch (e) { /* cosmetic */ }
+    }
     // feet land exactly on the ground line, matching how the encounter
     // renderer grounds the model; the contact shadow sits directly under
     // the feet (soft, wide, slightly offset toward the light) so the

@@ -138,7 +138,16 @@ function revealOnRegistration(sock, chatId, jid, marker = '', prefix = '') {
       persist(jid);
       const snap = snapshot(user);
       const media = await renderMedia(snap);
-      const intro = `✨ *Your Core has awakened.*\n\n${describe(snap, prefix)}\n\n_Every skill you learn will be inscribed on it as a Sigil._`;
+      const intro = [
+        '✨ *You have come of age.*',
+        '',
+        'Every soul in this realm is born with a Core, a vessel that gathers your power and gives it form. Today yours awakens.',
+        '',
+        describe(snap, prefix),
+        '',
+        '*This is how you will channel your power.* Each skill you learn is inscribed on its rings as a Sigil. The more you master, the brighter and more intricate it grows.',
+        'In battle it will hover at your side and flare whenever you strike.',
+      ].join('\n');
       await sendMedia(sock, chatId, media, marker + intro);
     } catch (e) {
       console.warn('[ArcaneCore] reveal skipped:', e && e.message ? e.message : e);
@@ -180,6 +189,8 @@ module.exports = {
   describe,
   revealOnRegistration,
   viewCore,
+  signature,
+  paintCores: (...args) => require('./battle').paintCores(...args),
   generateCore: generator.generateCore,
   affinity,
   evolution,
