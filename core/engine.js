@@ -6853,6 +6853,9 @@ What to do:
             const _arc = require('./rpg/systems/arcanecore');
             const _ev = _arc.checkUnlocks(arcaneDeps(), userId);
             if (_ev.length) await sock.sendMessage(chatId, { text: BOT_MARKER + '🔮 *Your Core resonates...*\n' + _arc.unlockText(_ev, botConfig.getPrefix()) });
+            // 🔮 Core traits (starforged/prismatic/eclipse/ancient) — earned marks, same throttle
+            const _tv = _arc.checkTraits(arcaneDeps(), userId);
+            if (_tv.length) await sock.sendMessage(chatId, { text: BOT_MARKER + '🔮 *Your Core stirs...*\n' + _arc.traitText(_tv, botConfig.getPrefix()) });
           }
         } catch (e) { /* never break the interaction path */ }
 

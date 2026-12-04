@@ -276,6 +276,8 @@ module.exports = {
   viewCore,
   signature,
   paintCores: (...args) => require('./battle').paintCores(...args),
+  checkTraits: (deps, jid) => require('./traits').evaluateTraits(deps, jid),
+  traitText: (...a) => require('./traits').traitText(...a),
   generateCore: generator.generateCore,
   affinity,
   evolution,

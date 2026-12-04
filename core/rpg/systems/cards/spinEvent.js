@@ -239,6 +239,15 @@ async function spin({ senderJid, name, cardOf, grant, prefix }) {
     applyOutcome(p, g, out, legendary);
     await writeDoc(pKey(senderJid), p);
     await writeDoc(G_KEY, g);
+    // 🔮 CORE TRAITS: a legendary pull marks the soul — the trait sweep turns
+    // this marker into the starforged trait on the player's next interaction.
+    if (legendary && card) {
+      try {
+        const eco = require('../economy/economy');
+        const u = eco.getUser(senderJid);
+        if (u && u.core && u.core.seed) { u.core.eventLegend = 1; eco.scheduleSave(senderJid); }
+      } catch (e) { /* cosmetic */ }
+    }
     console.log(`[spin] ${senderJid} #${spinNo}${legendary ? ' LEGENDARY' : ''} -> ${out.tier ? `T${out.tier} ${out.id} (${out.via})` : 'null'} | t5 ${g.t5Won.length}/${CFG.capT5} t6 ${g.t6Won.length}/${CFG.capT6}`);
     return { out, card, copy, legendary, spinNo, left: legendary ? null : CFG.dailySpins - p.used, held: p.tokens.length };
   });

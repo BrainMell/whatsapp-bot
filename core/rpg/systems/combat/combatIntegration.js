@@ -337,6 +337,7 @@ async function renderCombatEnd(players, enemies, victory, rewards = null, option
                 playerClass: String(p0.class?.id || p0.class || '').toUpperCase(),
                 playerIndex: Math.floor(Number(p0.spriteIndex) || 0),
                 playerLevel: Math.floor(Number(p0.level) || 0),
+                playerEntity: p0,
                 enemyName: e0.name || e0.id || '',
                 enemyLevel: Math.floor(Number(e0.level || e0.stats?.level) || 0),
                 enemyIndex: Math.floor(Number(e0.spriteIndex) || 0),

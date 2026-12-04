@@ -17,6 +17,25 @@ const botConfig = require('../../../../botConfig');
 /**
  * Build the standard combat payload (shared by static + animated endpoints).
  */
+// 🔮 ARCANECORE PARITY (2026-12-04): render this player's Core sprite (base64 PNG,
+// transparent) so the Go fallback card / encounter scene can hover it beside the
+// fighter - same art the Node canvas card paints via battle.js paintCores.
+// Respects ARCANE_CORE_BATTLE=0; silent null on any failure (cosmetic only).
+function coreSpriteFor(src) {
+    try {
+        if (process.env.ARCANE_CORE_BATTLE === '0') return null;
+        if (!src || src._isSummon || src.mode === 'summon') return null;
+        const hp = Number(src.currentHP ?? src.stats?.hp ?? src.hp ?? 0);
+        if (!(hp > 0)) return null;
+        const jid = src.jid || src.userId || src.id;
+        if (!jid || typeof jid !== 'string' || !jid.includes('@')) return null;
+        const battle = require('../arcanecore/battle');
+        const sb = battle.spriteBuffer(jid, battle.currentPhase());
+        if (!sb || !sb.png) return null;
+        return { sprite: sb.png.toString('base64'), glow: Array.isArray(sb.glow) ? sb.glow.slice(0, 3) : null };
+    } catch (e) { return null; }
+}
+
 function buildPayload(players, enemies, options = {}) {
     return {
         players: players.map(p => ({
@@ -52,7 +71,9 @@ function buildPayload(players, enemies, options = {}) {
             spriteIndex: Math.max(0, Math.floor(Number(p.spriteIndex) || 0)),
             // 💡 NEW 2026-08-05: Pass mode + species so Go service renders summon sprites
             mode: String(p.mode || (p._isSummon ? 'summon' : '') || ''),
-            species: String(p.species || p.type || '')
+            species: String(p.species || p.type || ''),
+            // 🔮 Go cards composite this beside the fighter (core_sprite.go)
+            ...(() => { const c = coreSpriteFor(p); return c ? { coreSprite: c.sprite, coreGlow: c.glow || undefined } : {}; })()
         })),
         enemies: enemies.map(e => ({
             name: String(e.name || 'Enemy'),
@@ -350,7 +371,9 @@ async function generateEndScreenImage(text, options = {}) {
             rank: String(options.rank || ''),
             floor: Math.floor(Number(options.floor) || 0),
             background: String(options.background || ''),
-            caption: String(options.caption || '')
+            caption: String(options.caption || ''),
+            // 🔮 Go end card composites this above the hero (core_sprite.go)
+            ...(() => { const c = coreSpriteFor(options.playerEntity); return c ? { coreSprite: c.sprite, coreGlow: c.glow || undefined } : {}; })()
         };
         // 💡 DUNGEON FAST-LANE (2026-10-20): honor bypassQueue so the victory/
         // defeat card skips the shared render semaphore (see combatIntegration).
