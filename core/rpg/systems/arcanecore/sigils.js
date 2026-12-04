@@ -114,4 +114,11 @@ function summarize(sigils) {
   return { count: sigils.length, mastered, ultimates, byDiscipline };
 }
 
-module.exports = { disciplineOfTree, buildSigils, ringForDiscipline, summarize, TREE_DISCIPLINE };
+function disciplineOfSkill(user, skillId, skillTree, classSystem) {
+  let lineage = null;
+  try { lineage = user && user.class ? classSystem.getLineage(user.class) : null; } catch (e) { lineage = null; }
+  const def = resolveSkill(buildIndex(skillTree), skillId, lineage);
+  return def ? disciplineOfTree(def.treeName) : null;
+}
+
+module.exports = { disciplineOfSkill, disciplineOfTree, buildSigils, ringForDiscipline, summarize, TREE_DISCIPLINE };

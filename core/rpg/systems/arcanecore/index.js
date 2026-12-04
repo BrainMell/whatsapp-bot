@@ -225,8 +225,23 @@ async function revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, g
   await sendMedia(sock, chatId, media, marker + lines.join('\n'), quoted);
 }
 
+// Skill-point price after Core resonance (-20% for a resonant discipline .. +15% for a foreign one). Awakened players only;
+// everyone else, and any failure, pays the base cost. Soft pull, never a lock.
+function learnCost(user, skillId, baseCost) {
+  const base = Math.max(0, Number(baseCost) || 0);
+  try {
+    if (!user || !user.core || !user.core.awakened || !user.core.seed || base <= 0) return { cost: base, base, mult: 1 };
+    const chars = charactersApi();
+    const d = sigilLib.disciplineOfSkill(user, skillId, chars.skillTree, chars.classSystem);
+    if (!d) return { cost: base, base, mult: 1 };
+    const m = affinity.learnModifier(generator.generateCore(user.core.seed), d);
+    return { cost: Math.max(1, Math.round(base * m.costMult)), base, mult: m.costMult, discipline: d, tier: m.tier };
+  } catch (e) { return { cost: base, base, mult: 1 }; }
+}
+
 module.exports = {
   name: 'arcanecore',
+  learnCost,
   ensureCore,
   snapshot,
   describe,

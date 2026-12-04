@@ -334,6 +334,12 @@ async function upgradeSkill(sock, chatId, senderJid, skillId) {
     if (targetSkill.skillPointCost && targetSkill.skillPointCost[currentLevel] !== undefined) {
         cost = targetSkill.skillPointCost[currentLevel];
     }
+    // 🔮 Core resonance: awakened players pay -20%..+15% depending on how well the skill's discipline suits their Core
+    let coreNote = '';
+    try {
+        const rc = require('../rpg/systems/arcanecore').learnCost(user, targetSkill.id, cost);
+        if (rc.cost !== cost) { coreNote = rc.cost < cost ? `🔮 Core resonance (${rc.discipline}): -${cost - rc.cost} SP` : `🔮 Foreign to your Core (${rc.discipline}): +${rc.cost - cost} SP`; cost = rc.cost; }
+    } catch (e) { /* base cost */ }
     if ((user.skillPoints || 0) < cost) {
         await sock.sendMessage(chatId, { 
             text: `❌ Not enough skill points!\n\nNeed: ${cost} | Have: ${user.skillPoints || 0}\n\n💡 Earn points by leveling up!` 
@@ -350,6 +356,7 @@ async function upgradeSkill(sock, chatId, senderJid, skillId) {
     if (!user.skillSpend || typeof user.skillSpend !== 'object') user.skillSpend = {};
     user.skillSpend[targetSkill.id] = (user.skillSpend[targetSkill.id] || 0) + cost;
     economy.saveUser(senderJid);
+    if (coreNote) { try { await sock.sendMessage(chatId, { text: coreNote }); } catch (e) { /* cosmetic */ } }
     
     const newLevel = currentLevel + 1;
     const effect = skillTree.getSkillEffect(targetSkill, newLevel);
