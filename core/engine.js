@@ -8312,6 +8312,13 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       // non-mp4 video falls back to the gray placeholder inside.
                       content.jpegThumbnail = await videoFirstFrameThumb(content.video);
                     }
+                    if (content && (content.image || content.video) && !content.width && !content.height) {
+                      const mediaDims = require("./utils/mediaDims").fromSource(content.image || content.video);
+                      if (mediaDims) {
+                        content.width = mediaDims.width;
+                        content.height = mediaDims.height;
+                      }
+                    }
                   } catch (_) {
                     // NEVER block or crash a send over a thumbnail problem.
                   }
