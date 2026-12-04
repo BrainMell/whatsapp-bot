@@ -90,6 +90,27 @@ async function renderMedia(snap) {
   return media;
 }
 
+async function renderFormationMedia(snap) {
+  const rq = require('../../../utils/renderQueue');
+  return rq.run('arcaneForm', async () => {
+    const { renderFormation } = require('./renderer');
+    const { encodeGif } = require('../../../utils/gif89a');
+    const out = renderFormation(snap.core, snap.sigils, snap.stage, { traits: snap.state.traits, size: 320 });
+    const delays = null;
+    const gif = encodeGif({ width: out.size, height: out.size, frames: out.frames, delayMs: 85, loop: 0 });
+    return { gif: gif || null, png: out.png };
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The coming-of-age speech, paced while the formation animation renders in parallel (so the render costs no extra wait).
+const SPEECH = [
+  '✨ *You have come of age.*',
+  '🌌 Every soul in this realm is born with a *Core*, a vessel that gathers your power and gives it form.',
+  '🔮 Yours is awakening now. Look closely, for no other soul has this shape.',
+  '⚔️ From today you will hunt, delve, duel and rise. Every skill you learn is inscribed on its rings as a *Sigil*.',
+];
+
 async function sendMedia(sock, chatId, media, caption, quoted) {
   const opts = quoted ? { quoted } : undefined;
   if (media.gif) {
@@ -185,18 +206,22 @@ async function viewCore(sock, chatId, jid, marker = '', prefix = '', quoted) {
 
 // Reveal used by the awakening flow: Core media + soul passive + starter summon offer in one message.
 async function revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, grantedPassive, offerBlock) {
+  const mediaP = renderFormationMedia(snap).catch((e) => { console.warn('[ArcaneCore] formation render failed:', e && e.message ? e.message : e); return null; });
+  const gap = Number(process.env.ARCANE_SPEECH_GAP_MS) || 1600;
+  for (let k = 0; k < SPEECH.length; k++) {
+    try { await sock.sendMessage(chatId, { text: marker + SPEECH[k] }, quoted && k === 0 ? { quoted } : undefined); } catch (e) { /* speech is flavour only */ }
+    await sleep(gap);
+  }
   const lines = [
-    '✨ *You have come of age.*',
-    '',
-    'Every soul in this realm is born with a Core, a vessel that gathers your power and gives it form. Today yours awakens.',
+    '🔮 *Your soul takes shape...*',
     '',
     describe(snap, prefix),
     '',
-    '*This is how you will channel your power.* Each skill you learn is inscribed on its rings as a Sigil, and in battle the Core hovers at your side and flares when you strike.',
+    'In battle your Core hovers at your side and flares when you strike.',
   ];
   if (grantedPassive) lines.push('', `🃏 Its ${String(snap.core.geometry)} shape bestows *${grantedPassive.card.icon} ${grantedPassive.card.name}* — ${grantedPassive.card.desc}`);
   if (offerBlock && offerBlock.length) lines.push('', ...offerBlock);
-  const media = await renderMedia(snap);
+  const media = (await mediaP) || (await renderMedia(snap));
   await sendMedia(sock, chatId, media, marker + lines.join('\n'), quoted);
 }
 

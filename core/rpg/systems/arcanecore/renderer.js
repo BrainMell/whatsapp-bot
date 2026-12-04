@@ -710,4 +710,51 @@ function renderCoreSprite(core, sigils, stage, opts = {}) {
   return cv.toBuffer('image/png');
 }
 
-module.exports = { renderCore, renderCoreSprite, ringSpec };
+
+// ✨ FORMING animation (plays once at awakening): the finished Core is revealed by an expanding radial front, so the
+// central object ignites first, the rings sweep outward and the Sigils (outermost) light last. Reuses renderFrame, so
+// it costs the same per frame as the normal spin and needs no extra geometry code.
+function renderFormation(core, sigils, stage, opts = {}) {
+  const size = opts.size || 320, nForm = opts.formFrames || 12, nHold = opts.holdFrames || 8;
+  const env = makeEnv(core, sigils, stage, opts.traits, size);
+  const A = createCanvas(size, size), a = A.getContext('2d');
+  const C = createCanvas(size, size), c = C.getContext('2d');
+  const B = createCanvas(size, size), b = B.getContext('2d');
+  const pal = (core.palette && (core.palette.glow || core.palette.primary || core.palette[0])) || [255, 225, 170];
+  const glow = Array.isArray(pal) && pal.length >= 3 ? pal : [255, 225, 170];
+  const out = [];
+  const push = () => { const img = b.getImageData(0, 0, size, size); quantizeInPlace(img.data, size, size); out.push(Buffer.from(img.data.buffer, img.data.byteOffset, img.data.byteLength).slice()); };
+  let png = null;
+  for (let f = 0; f < nForm + nHold; f++) {
+    const forming = f < nForm;
+    const k = forming ? (f + 1) / nForm : 1, p = 1 - Math.pow(1 - k, 2.2);           // ease-out
+    renderFrame(a, env, 0.12 + (f / (nForm + nHold)) * 0.4);
+    b.globalCompositeOperation = 'source-over'; b.fillStyle = '#05040b'; b.fillRect(0, 0, size, size);
+    if (forming) {
+      const R = p * size * 0.78, sc = 0.78 + 0.22 * p, mid = size / 2;
+      c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, size, size);
+      c.save(); c.translate(mid, mid); c.scale(sc, sc); c.translate(-mid, -mid); c.drawImage(A, 0, 0); c.restore();
+      c.globalCompositeOperation = 'destination-in';
+      const m = c.createRadialGradient(mid, mid, Math.max(1, R * 0.55), mid, mid, Math.max(2, R));
+      m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = m; c.fillRect(0, 0, size, size);
+      b.drawImage(C, 0, 0);
+      // leading shockwave + ignition spark
+      const gl = `${Math.round(glow[0])},${Math.round(glow[1])},${Math.round(glow[2])}`;
+      b.globalCompositeOperation = 'lighter';
+      b.lineWidth = 2 + (1 - p) * 5; b.strokeStyle = `rgba(${gl},${(0.85 * (1 - p * 0.6)).toFixed(3)})`;
+      b.beginPath(); b.arc(mid, mid, Math.max(1, R * 0.97), 0, Math.PI * 2); b.stroke();
+      const sp = b.createRadialGradient(mid, mid, 0, mid, mid, size * (0.12 + 0.25 * (1 - p)));
+      sp.addColorStop(0, `rgba(255,255,255,${(0.9 * (1 - p)).toFixed(3)})`); sp.addColorStop(1, `rgba(${gl},0)`);
+      b.fillStyle = sp; b.fillRect(0, 0, size, size);
+      b.globalCompositeOperation = 'source-over';
+    } else {
+      b.drawImage(A, 0, 0);
+    }
+    if (f === nForm + 1) png = B.toBuffer('image/png');
+    push();
+  }
+  return { frames: out, png: png || B.toBuffer('image/png'), size };
+}
+
+module.exports = { renderCore, renderCoreSprite, renderFormation, ringSpec };
