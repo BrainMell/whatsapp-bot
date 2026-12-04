@@ -184,8 +184,7 @@ async function viewCore(sock, chatId, jid, marker = '', prefix = '', quoted) {
 
 
 // Reveal used by the awakening flow: Core media + soul passive + starter summon offer in one message.
-async function revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, grantedPassive, offerIds) {
-  const awk = require('./awakening');
+async function revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, grantedPassive, offerBlock) {
   const lines = [
     '✨ *You have come of age.*',
     '',
@@ -196,7 +195,7 @@ async function revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, g
     '*This is how you will channel your power.* Each skill you learn is inscribed on its rings as a Sigil, and in battle the Core hovers at your side and flares when you strike.',
   ];
   if (grantedPassive) lines.push('', `🃏 Its ${String(snap.core.geometry)} shape bestows *${grantedPassive.card.icon} ${grantedPassive.card.name}* — ${grantedPassive.card.desc}`);
-  if (offerIds && offerIds.length) lines.push('', '🐾 *A summon answers the call. Choose one to bind to you:*', ...offerIds.map(awk.summonLine), '', `_Reply with ${prefix}awaken <number or name>._`);
+  if (offerBlock && offerBlock.length) lines.push('', ...offerBlock);
   const media = await renderMedia(snap);
   await sendMedia(sock, chatId, media, marker + lines.join('\n'), quoted);
 }

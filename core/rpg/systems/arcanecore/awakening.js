@@ -29,6 +29,11 @@ const STAGE_RARITY = ['COMMON', 'RARE', 'EPIC', 'LEGENDARY'];
 // Evolution stages that also grant a summon pick (3 options from the tier shown).
 const SUMMON_PICK_STAGES = { 2: ['UNCOMMON'], 4: ['RARE'] };
 
+const classSys = () => require('../characters/classSystem');
+const starterClasses = () => Object.values(classSys().STARTER_CLASSES);
+const classLine = (c, i) => `${i + 1}. ${c.icon} *${c.name}* [${String(c.role).replace('_', ' ')}] — HP ${c.stats.hp} · ATK ${c.stats.atk} · MAG ${c.stats.mag} · SPD ${c.stats.spd}\n   ${String(c.desc).replace(/\s+/g, ' ').trim()}`;
+// only a fresh character may choose: starter-tier class, nothing learned, level 1. Mid-game players keep what they have.
+const canChooseClass = (u) => { try { const c = classSys().getClassById(u.class); return !!c && c.tier === 'STARTER' && !Object.keys(u.skills || {}).length && (Number(u.level) || 1) <= 1; } catch (e) { return false; } };
 const state = (user) => user.core || {};
 const ownedPassive = (u, id) => Array.isArray(u.passiveCards) && u.passiveCards.some((e) => e && e.cardId === id);
 const ownedSummon = (u, id) => Array.isArray(u.summonCards) && u.summonCards.some((e) => e && String(e.cardId).toLowerCase() === id);
@@ -102,6 +107,16 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
   }
   const offer = st.offer && st.offer.ids && st.offer.ids.length ? st.offer : null;
 
+  if (offer && offer.kind === 'class' && pick) {
+    const list = starterClasses(), n = /^\d+$/.test(pick) ? Number(pick) : 0;
+    const c = n ? list[n - 1] : list.find((x) => x.id.toLowerCase() === pick.toLowerCase() || x.name.toLowerCase() === pick.toLowerCase());
+    if (!c) return send(`❌ Choose a class by number or name:\n\n${list.map(classLine).join('\n\n')}`);
+    user.class = c.id; user.adventurerRank = user.adventurerRank || 'F';
+    const ids = offerSummons(st.seed + '#starter', ['COMMON'], (id) => ownedSummon(user, id), 4);
+    st.offer = ids.length ? { ids, kind: 'starter' } : null; deps.economy.scheduleSave(jid);
+    return send(`${c.icon} You take up the path of the *${c.name}*.${ids.length ? `\n\n🐾 *A summon answers the call. Choose one to bind to you:*\n${ids.map(summonLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._` : ''}`);
+  }
+  if (offer && offer.kind === 'class') return send(`⚔️ *Choose your starter class:*\n\n${starterClasses().map(classLine).join('\n\n')}\n\n_Reply with ${prefix}awaken <number or name>._`);
   if (offer && pick) {
     const n = /^\d+$/.test(pick) ? Number(pick) : 0;
     const id = n ? offer.ids[n - 1] : offer.ids.find((x) => x === pick.toLowerCase() || CARD_CATALOG[x].name.toLowerCase() === pick.toLowerCase());
@@ -123,12 +138,16 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
   const gp = ownedPassive(user, pid) ? null : grantPassive(deps, jid, pid);
   st.starterPassive = pid;
   const ids = offerSummons(st.seed + '#starter', ['COMMON'], (id) => ownedSummon(user, id), 4);
-  st.offer = ids.length ? { ids, kind: 'starter' } : null;
+  const chooseClass = canChooseClass(user);
+  st.offer = chooseClass ? { ids: starterClasses().map((c) => c.id), kind: 'class' } : (ids.length ? { ids, kind: 'starter' } : null);
   deps.economy.scheduleSave(jid);
-  try { await deps.arcane.revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, gp, ids); } catch (e) { console.warn('[Awakening] reveal failed:', e && e.message ? e.message : e); }
+  const block = chooseClass
+    ? ['⚔️ *Choose your starter class:*', '', starterClasses().map(classLine).join('\n\n'), '', `_Reply with ${prefix}awaken <number or name>._`]
+    : (ids.length ? ['🐾 *A summon answers the call. Choose one to bind to you:*', ...ids.map(summonLine), '', `_Reply with ${prefix}awaken <number or name>._`] : []);
+  try { await deps.arcane.revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, gp, block); } catch (e) { console.warn('[Awakening] reveal failed:', e && e.message ? e.message : e); }
   // catch up any stage rewards an existing player has already earned
   const ev = checkUnlocks(deps, jid);
   if (ev.length) await send(unlockText(ev, prefix));
 }
 
-module.exports = { awaken, checkUnlocks, unlockText, SOUL_PASSIVE, TRACK, offerSummons, summonLine };
+module.exports = { canChooseClass, awaken, checkUnlocks, unlockText, SOUL_PASSIVE, TRACK, offerSummons, summonLine };
