@@ -182,12 +182,35 @@ async function viewCore(sock, chatId, jid, marker = '', prefix = '', quoted) {
   }
 }
 
+
+// Reveal used by the awakening flow: Core media + soul passive + starter summon offer in one message.
+async function revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, grantedPassive, offerIds) {
+  const awk = require('./awakening');
+  const lines = [
+    '✨ *You have come of age.*',
+    '',
+    'Every soul in this realm is born with a Core, a vessel that gathers your power and gives it form. Today yours awakens.',
+    '',
+    describe(snap, prefix),
+    '',
+    '*This is how you will channel your power.* Each skill you learn is inscribed on its rings as a Sigil, and in battle the Core hovers at your side and flares when you strike.',
+  ];
+  if (grantedPassive) lines.push('', `🃏 Its ${String(snap.core.geometry)} shape bestows *${grantedPassive.card.icon} ${grantedPassive.card.name}* — ${grantedPassive.card.desc}`);
+  if (offerIds && offerIds.length) lines.push('', '🐾 *A summon answers the call. Choose one to bind to you:*', ...offerIds.map(awk.summonLine), '', `_Reply with ${prefix}awaken <number or name>._`);
+  const media = await renderMedia(snap);
+  await sendMedia(sock, chatId, media, marker + lines.join('\n'), quoted);
+}
+
 module.exports = {
   name: 'arcanecore',
   ensureCore,
   snapshot,
   describe,
   revealOnRegistration,
+  revealWithText,
+  awaken: (deps, ...a) => require('./awakening').awaken(deps, ...a),
+  checkUnlocks: (deps, jid) => require('./awakening').checkUnlocks(deps, jid),
+  unlockText: (...a) => require('./awakening').unlockText(...a),
   viewCore,
   signature,
   paintCores: (...args) => require('./battle').paintCores(...args),

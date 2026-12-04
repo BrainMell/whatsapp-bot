@@ -24,7 +24,7 @@ function createPassiveCardSystem(economy) {
     const id = norm(rawId); if (!id) return { success: false, message: 'Unknown passive card. IDs: ' + Object.keys(PASSIVE_CATALOG).join(', ') };
     const u = userFor(jid); if (!u) return { success: false, message: 'Player is not registered.' };
     if (owned(jid).some((e) => e.cardId === id)) return { success: false, message: PASSIVE_CATALOG[id].name + ' is already owned.' };
-    u.passiveCards = owned(jid).concat([{ cardId: id, grantedAt: Date.now(), grantedBy: String(by || 'moderator'), source: 'moderator' }]); save(jid);
+    u.passiveCards = owned(jid).concat([{ cardId: id, grantedAt: Date.now(), grantedBy: String(by || 'moderator'), source: by === 'core' ? 'core' : 'moderator' }]); save(jid);
     return { success: true, card: PASSIVE_CATALOG[id] };
   }
   function revoke(jid, rawId) {

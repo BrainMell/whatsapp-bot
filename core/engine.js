@@ -1073,6 +1073,7 @@ const gambling = require("./gambling");
 const progression = require('./rpg/systems/characters/progression');
 const rpgCommands = require('./commands/rpgCommands');
 const summonCards = require('./rpg/systems/summonCards');
+const arcaneDeps = () => ({ economy: require('./rpg/systems/economy/economy'), passiveCards, summonCards, arcane: require('./rpg/systems/arcanecore') });
 const passiveCards = require('./rpg/systems/passiveCards').createPassiveCardSystem(require('./rpg/systems/economy/economy'));   // 🃏 relic cards (auto-trigger)
 const inventorySystem = require('./rpg/systems/inventory/inventorySystem');
 const lootSystem = require('./rpg/systems/inventory/lootSystem');
@@ -6843,6 +6844,18 @@ What to do:
           );
         }
 
+        // 3.4 🔮 Core evolution rewards: passives (and summon picks) unlock as the Core advances. Throttled per player; silent on failure.
+        try {
+          const _ac = (global.__arcaneUnlockAt = global.__arcaneUnlockAt || new Map());
+          const _now = Date.now();
+          if ((xpResult && xpResult.leveledUp) || _now - (_ac.get(userId) || 0) > 60000) {
+            _ac.set(userId, _now);
+            const _arc = require('./rpg/systems/arcanecore');
+            const _ev = _arc.checkUnlocks(arcaneDeps(), userId);
+            if (_ev.length) await sock.sendMessage(chatId, { text: BOT_MARKER + '🔮 *Your Core resonates...*\n' + _arc.unlockText(_ev, botConfig.getPrefix()) });
+          }
+        } catch (e) { /* never break the interaction path */ }
+
         // 3.5 💡 Phase C (2026-10-11): deliver pending tutorial-unlock cards.
         // Milestone crossings are queued by progression.addXP (state-only);
         // the cards go out on the player's next interaction - this hook fires
@@ -11102,7 +11115,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       const words = lowerTxt.split(' ');
                       const prefixPart = botConfig.getPrefix().toLowerCase();
                       const firstWord = words[0].startsWith(prefixPart) ? words[0].slice(prefixPart.length) : (words[0].startsWith('.') ? words[0].slice(1) : words[0]);
-                      const RPG_CMDS = new Set(['char', 'character', 'stats', 'kills', 'killcount', 'profile', 'me', 'whois', 'cardstyle', 'setdefaultcard', 'status', 'inventory', 'bag', 'inv', 'dismantle', 'equip', 'unequip', 'use', 'enhance', 'blacksmith', 'repair', 'inspect', 'shop', 'buy', 'recipes', 'craft', 'brew', 'forge', 'cook', 'source', 'mine', 'fish', 'fishing', 'cast', 'hunt', 'hunting', 'skill', 'skills', 'skilltree', 'st', 'abilities', 'allocate', 'classes', 'evolve', 'trial', 'quest', 'solo', 'adventure', 'join', 'stop', 'vote', 'raid', 'dungeon', 'abyss', 'world', 'bounty', 'duel', 'challenge', 'pvp', 'combat', 'summon', 'summons', 'summoncards', 'dragonlord', 'dglord', 'dragongod', 'rune', 'clinic', 'heal', 'health', 'hospital', 'rank', 'adventurer', 'monster', 'handbook', 'guide', 'lore', 'leaderboard', 'lb', 'upgrade', 'claim', 'coll', 'info', 'deck', 't2deck', 't2cdeck', 't2coll', 't2edeck', 't2ecoll', 'buycard', 'eshop', 'sc', 'auction', 'bid', 'lock', 'mergeall', 'merge', 'cs', 'cg', 'cltr', 'scc', 'maker', 'burn', 'accept', 'decline', 'cdeck', 'tokens', 'spin', 'event', 'setprice', 'esummon', 'fc', 'spawn', 'listitem', 'unlistitem', 'buyitem', 'itemmarket', 'market', 'balance', 'bal', 'daily', 'register', 'deposit', 'withdraw', 'transfer', 'rob', 'bug', 'rich', 'lottery', 'invest', 'investment', 'gamble', 'slots', 'dice', 'coinflip', 'blackjack', 'roulette', 'plinko', 'wheel', 'crash', 'cups', 'scratch', 'rps', 'horse', 'hl', 'mines', 'penalty', 'guess', 'guild', 'reset', 'handbook', 'tutorial']);
+                      const RPG_CMDS = new Set(['char', 'character', 'stats', 'kills', 'killcount', 'profile', 'me', 'whois', 'cardstyle', 'setdefaultcard', 'status', 'inventory', 'bag', 'inv', 'dismantle', 'equip', 'unequip', 'use', 'enhance', 'blacksmith', 'repair', 'inspect', 'shop', 'buy', 'recipes', 'craft', 'brew', 'forge', 'cook', 'source', 'mine', 'fish', 'fishing', 'cast', 'hunt', 'hunting', 'skill', 'skills', 'skilltree', 'st', 'abilities', 'allocate', 'classes', 'evolve', 'trial', 'quest', 'solo', 'adventure', 'join', 'stop', 'vote', 'raid', 'dungeon', 'abyss', 'world', 'bounty', 'duel', 'challenge', 'pvp', 'combat', 'summon', 'summons', 'summoncards', 'dragonlord', 'dglord', 'dragongod', 'rune', 'clinic', 'heal', 'health', 'hospital', 'rank', 'adventurer', 'monster', 'handbook', 'guide', 'lore', 'leaderboard', 'lb', 'upgrade', 'claim', 'coll', 'info', 'deck', 't2deck', 't2cdeck', 't2coll', 't2edeck', 't2ecoll', 'buycard', 'eshop', 'sc', 'auction', 'bid', 'lock', 'mergeall', 'merge', 'cs', 'cg', 'cltr', 'scc', 'maker', 'burn', 'accept', 'decline', 'cdeck', 'tokens', 'spin', 'event', 'setprice', 'esummon', 'fc', 'spawn', 'listitem', 'unlistitem', 'buyitem', 'itemmarket', 'market', 'balance', 'bal', 'daily', 'register', 'deposit', 'withdraw', 'transfer', 'rob', 'bug', 'rich', 'lottery', 'invest', 'investment', 'gamble', 'slots', 'dice', 'coinflip', 'blackjack', 'roulette', 'plinko', 'wheel', 'crash', 'cups', 'scratch', 'rps', 'horse', 'hl', 'mines', 'penalty', 'guess', 'guild', 'reset', 'handbook', 'tutorial', 'core', 'sigils', 'awaken', 'passive', 'passives']);
                       const isRpg = RPG_CMDS.has(firstWord.toLowerCase());
                       if (isRpg) {
                         const bypass = await testerSystem.canBypassRpgLock(senderJid, chatId);
@@ -13035,6 +13048,12 @@ _💡 Reply with another number from your search list!_`.trim();
                         );
                         return;
                       }
+                    }
+
+                    if (primaryCmd === "awaken") {
+                      // 🔮 the RPG's own front door (separate from the economy .register): Core + soul passive + starter summon
+                      await require('./rpg/systems/arcanecore').awaken(arcaneDeps(), sock, chatId, senderJid, BOT_MARKER, botConfig.getPrefix(), cmdArgs.slice(1).join(' '), m);
+                      return;
                     }
 
                     if (primaryCmd === "core" || primaryCmd === "sigils") {
@@ -30498,7 +30517,7 @@ ${senderName} said y'all should know:
                     // registration to the hands-on walkthrough.
                     if (result.success) {
                       // 🎬 First-time registration cinematic (fire-and-forget, once per player, silent on any failure).
-                      try { require('./rpg/systems/arcanecore').revealOnRegistration(sock, chatId, senderJid, BOT_MARKER, botConfig.getPrefix()); } catch (e) { /* non-fatal */ }
+                      try { await sock.sendMessage(chatId, { text: BOT_MARKER + `🔮 Ready to step into the RPG? Send *${botConfig.getPrefix()}awaken* to awaken your Core and choose your first summon.` }); } catch (e) { /* non-fatal */ }
                       try {
                         const isDM = typeof chatId === 'string' && !chatId.endsWith('@g.us');
                         const tutLine = require('./rpg/systems/meta/tutorial').offerLine(botConfig.getPrefix());

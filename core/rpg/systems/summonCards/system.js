@@ -56,7 +56,7 @@ function createSummonCardSystem(economy) {
       return { success: false, message: CARD_CATALOG[cardId].name + ' is already owned.' };
     }
     user.summonCards = cards.concat([{
-      cardId, grantedAt: Date.now(), grantedBy: String(grantedBy || 'moderator'), source: source === 'gem_shop' ? 'gem_shop' : 'moderator',
+      cardId, grantedAt: Date.now(), grantedBy: String(grantedBy || 'moderator'), source: (source === 'gem_shop' || source === 'core') ? source : 'moderator',
     }]);
     save(jid);
     return { success: true, card: CARD_CATALOG[cardId] };
