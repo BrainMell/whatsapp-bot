@@ -239,8 +239,31 @@ function learnCost(user, skillId, baseCost) {
   } catch (e) { return { cost: base, base, mult: 1 }; }
 }
 
+// 💠 Sigil moment after learning/upgrading a skill: the Core re-renders with that Sigil flaring. Fire-and-forget; silent on failure.
+async function announceSigil(sock, chatId, jid, skillId, newLevel, marker = '') {
+  try {
+    if (process.env.ARCANE_SIGIL_FLASH === '0') return;
+    const user = economyApi().getUser(jid);
+    if (!user || !user.core || !user.core.awakened) return;
+    const snap = snapshot(user);
+    const sg = snap.sigils.find((x) => x.id === skillId);
+    if (!sg) return;
+    const kind = sg.mastered ? 'mastered' : newLevel <= 1 ? 'inscribed' : 'strengthened';
+    const rq = require('../../../utils/renderQueue');
+    const media = await rq.run('arcaneSigil', async () => {
+      const { renderSigilFlash } = require('./renderer');
+      const { encodeGif } = require('../../../utils/gif89a');
+      const out = renderSigilFlash(snap.core, snap.sigils, snap.stage, skillId, { traits: snap.state.traits, strong: kind !== 'strengthened' });
+      return { gif: encodeGif({ width: out.size, height: out.size, frames: out.frames, delayMs: 80, loop: 0 }), png: out.png };
+    });
+    const head = kind === 'inscribed' ? '💠 *A new Sigil is inscribed on your Core.*' : kind === 'mastered' ? '🌟 *Sigil mastered!*' : '💠 *Your Sigil grows stronger.*';
+    await sendMedia(sock, chatId, media, marker + `${head}\n_${sg.name || skillId} · Lv ${sg.level}/${sg.maxLevel}_`);
+  } catch (e) { console.warn('[ArcaneCore] sigil flash skipped:', e && e.message ? e.message : e); }
+}
+
 module.exports = {
   name: 'arcanecore',
+  announceSigil,
   learnCost,
   ensureCore,
   snapshot,

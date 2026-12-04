@@ -530,6 +530,19 @@ function renderFrame(ctx, env, t) {
       items.push({
         z: centerP.z + (facing ? 0.12 : -0.12),
         draw() {
+          if (lit && env.flash && env.flash.id === sig.id) {
+            // unlock / upgrade / mastery burst on the one Sigil that just changed
+            const fk = env.flash.k, strong = env.flash.strong ? 1.4 : 1;
+            ctx.globalCompositeOperation = 'lighter';
+            const rr = gh * U * centerP.s * (2.4 + 6 * fk) * strong;
+            const bg = ctx.createRadialGradient(centerP.x, centerP.y, 0, centerP.x, centerP.y, rr);
+            bg.addColorStop(0, rgba([255, 255, 255], 0.85 * (1 - fk)));
+            bg.addColorStop(0.35, rgba(glowCol, 0.55 * (1 - fk)));
+            bg.addColorStop(1, rgba(glowCol, 0));
+            ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(centerP.x, centerP.y, rr, 0, TAU); ctx.fill();
+            ctx.strokeStyle = rgba(mix(glowCol, [255, 255, 255], 0.6), 0.9 * (1 - fk)); ctx.lineWidth = 2.5 * (1 - fk) + 0.6;
+            ctx.beginPath(); ctx.arc(centerP.x, centerP.y, rr * 0.8, 0, TAU); ctx.stroke();
+          }
           if (lit && sig.mastered) {
             ctx.globalCompositeOperation = 'lighter';
             const rr = gh * U * centerP.s * 1.9;
@@ -757,4 +770,21 @@ function renderFormation(core, sigils, stage, opts = {}) {
   return { frames: out, png: png || B.toBuffer('image/png'), size };
 }
 
-module.exports = { renderCore, renderCoreSprite, renderFormation, ringSpec };
+// 💠 One Sigil flares (inscribed / strengthened / mastered): short one-shot loop, same renderer, so it matches the Core exactly.
+function renderSigilFlash(core, sigils, stage, flashId, opts = {}) {
+  const size = opts.size || 300, n = opts.frames || 14;
+  const env = makeEnv(core, sigils, stage, opts.traits, size);
+  const cv = createCanvas(size, size), ctx = cv.getContext('2d'), out = [];
+  let png = null;
+  for (let f = 0; f < n; f++) {
+    const k = f / (n - 1);
+    env.flash = { id: flashId, k: 1 - Math.pow(1 - k, 1.8), strong: !!opts.strong };
+    renderFrame(ctx, env, 0.12 + f * 0.018);
+    if (f === 3) png = cv.toBuffer('image/png');
+    const img = ctx.getImageData(0, 0, size, size); quantizeInPlace(img.data, size, size);
+    out.push(Buffer.from(img.data.buffer, img.data.byteOffset, img.data.byteLength).slice());
+  }
+  return { frames: out, png: png || cv.toBuffer('image/png'), size };
+}
+
+module.exports = { renderCore, renderCoreSprite, renderFormation, renderSigilFlash, ringSpec };

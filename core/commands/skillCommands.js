@@ -357,6 +357,7 @@ async function upgradeSkill(sock, chatId, senderJid, skillId) {
     user.skillSpend[targetSkill.id] = (user.skillSpend[targetSkill.id] || 0) + cost;
     economy.saveUser(senderJid);
     if (coreNote) { try { await sock.sendMessage(chatId, { text: coreNote }); } catch (e) { /* cosmetic */ } }
+    try { require('../rpg/systems/arcanecore').announceSigil(sock, chatId, senderJid, targetSkill.id, currentLevel + 1); } catch (e) { /* cosmetic */ }
     
     const newLevel = currentLevel + 1;
     const effect = skillTree.getSkillEffect(targetSkill, newLevel);
