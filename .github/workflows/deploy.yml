@@ -6,11 +6,9 @@ on:
       - audit/fix-pass-1
   workflow_dispatch:
 
-# Pushes validate the audit branch only. The owner can explicitly dispatch
-# this workflow when ready to deploy the branch to the Oracle box.
 concurrency:
   group: deploy-audit-fix-pass-1
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -23,6 +21,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
 
       - name: Syntax and regression preflight
         run: |
@@ -57,14 +58,18 @@ jobs:
           node scripts/qa_facing_contract.js
 
       - name: SSH and Deploy (smart auth precedence)
-        if: github.event_name == 'workflow_dispatch'
+        env:
+          AUTO_RESTART: ${{ vars.AUTO_RESTART }}
+          EVENT: ${{ github.event_name }}
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.ORACLE_HOST }}
           username: ubuntu
           key: ${{ secrets.ORACLE_SSH_KEY }}
           command_timeout: 10m
+          envs: AUTO_RESTART,EVENT
           script: |
+            if [ "$EVENT" = "push" ] && [ "$AUTO_RESTART" != "1" ]; then export SKIP_RESTART=1; fi
             cd ~/whatsapp-bot
             git fetch --force --prune origin || exit 1
             git show "origin/${{ github.ref_name }}:scripts/deploy_on_box.sh" > /tmp/deploy_on_box.sh \
