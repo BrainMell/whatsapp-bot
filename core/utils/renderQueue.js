@@ -112,13 +112,29 @@ function trackSurface(w, h, ref) {
 }
 
 // ── the emergency brake (called from patched createCanvas) ───────────
+// SIZE-AWARE (2026-12-05, the dead-spin-animations incident): the hard floor
+// exists to stop the BIG renders (30-80MB native transients per image) that
+// OOM-killed these boxes — not a 560x560 wheel frame (~1.2MB). Refusing tiny
+// allocations whenever MemAvailable dipped under HARD_MB silently killed
+// small renders indefinitely: Box 1 idles at ~110MB MemAvailable, so every
+// live spin clip was refused and the wheel fell back to caption-only text
+// all day (wa-subaru log 2026-12-05T17:32:13). Small surfaces now pass
+// unless the box is critically low (SMALL_FLOOR_MB); anything at or above
+// SMALL_ALLOC_MB keeps the original HARD_MB brake.
+const SMALL_ALLOC_BYTES = Math.max(1, parseInt(process.env.RENDERQ_SMALL_ALLOC_MB || '8', 10) || 8) * 1048576;
+const SMALL_FLOOR_MB = Math.max(1, parseInt(process.env.RENDERQ_SMALL_FLOOR_MB || '60', 10) || 60);
+
 function assertCanAllocate(w, h) {
     if (DISABLED) return;
+    const bytes = Math.max(0, (w | 0) * (h | 0) * 4);
+    const small = bytes < SMALL_ALLOC_BYTES;
     const avail = memAvailMB(250);
-    if (avail !== null && avail < HARD_MB) {
+    if (avail === null) return;
+    const floor = small ? Math.min(SMALL_FLOOR_MB, HARD_MB) : HARD_MB;
+    if (avail < floor) {
         _counters.rejectedAlloc++;
-        console.warn(`[RenderQ] BRAKE: canvas ${w}x${h} refused — MemAvailable ${avail}MB < ${HARD_MB}MB hard floor`);
-        throw new MemoryGateError(`canvas ${w}x${h} refused: MemAvailable ${avail}MB < ${HARD_MB}MB hard floor`);
+        console.warn(`[RenderQ] BRAKE: canvas ${w}x${h} refused — MemAvailable ${avail}MB < ${floor}MB ${small ? 'small-surface' : 'hard'} floor`);
+        throw new MemoryGateError(`canvas ${w}x${h} refused: MemAvailable ${avail}MB < ${floor}MB ${small ? 'small-surface' : 'hard'} floor`);
     }
 }
 
@@ -268,6 +284,8 @@ function stats() {
         maxWait: MAXWAIT,
         softMB: SOFT_MB,
         hardMB: HARD_MB,
+        smallAllocMB: Math.round(SMALL_ALLOC_BYTES / 1048576),
+        smallFloorMB: SMALL_FLOOR_MB,
         active: _active,
         queued: _queue.length,
         memAvailMB: memAvailMB(1000),
