@@ -1620,7 +1620,9 @@ async function buildThumbnail(imgBuffer) {
     const hit = _bufThumbCache.get(bkey);
     if (hit) return hit;
     let thumb = null;
+    const _pngAlpha = imgBuffer[0] === 0x89 && imgBuffer[1] === 0x50 && (imgBuffer[25] === 4 || imgBuffer[25] === 6 || (imgBuffer.indexOf("tRNS") > 0 && imgBuffer.indexOf("tRNS") < Math.max(imgBuffer.indexOf("IDAT"), 0)));
     try {
+      if (_pngAlpha) throw new Error("alpha png: use flattening path");
       const goService = require("./goImageService");
       const fast = await goService.thumbFromBuffer(imgBuffer);
       if (fast && fast.length > 50) thumb = fast;

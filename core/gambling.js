@@ -192,7 +192,7 @@ function coinflip(userId, amount, choice, economyModule) {
   const ctx = beginGamblingRound(user);
   const won = userChoice === result && !maybeForceLoss(ctx);
   
-  const coinVisual = `🪙 *COINFLIP* 🪙
+  const coinVisual = `🪙 ${christmas.head('COINFLIP', '🎄', '🎅')}
 ━━━━━━━━━━━━━━━
 ╔═══════════════╗
 ║  Choice: *${userChoice.toUpperCase()}*
@@ -1190,7 +1190,7 @@ function crash(userId, amount, multiplierStr, economyModule) {
 
   economyModule.saveUser(userId);
 
-  const crashVisual = `🚀 *CRASH MULTIPLIER* 🚀
+  const crashVisual = `🚀 ${christmas.head('CRASH MULTIPLIER', '🎄', '🎅')}
 ━━━━━━━━━━━━━━━
 📈 *Target Multiplier:* ${targetMultiplier.toFixed(2)}x
 💥 *Crashed At:* ${crashPoint.toFixed(2)}x
@@ -1508,7 +1508,7 @@ function horseRace(userId, amount, horseNum, economyModule) {
   const won = horse === winner && !maybeForceLoss(ctx);
 
   const horses = [1, 2, 3, 4, 5].map(h => h === winner ? `🐎💨 [H${h}] 🏁` : `🐎 [H${h}]`).join('\n');
-  const horseVisual = `🏇 *HORSE RACE* 🏇
+  const horseVisual = `🏇 ${christmas.head('HORSE RACE', '🎄', '🎅')}
 ━━━━━━━━━━━━━━━
 ${horses}
 ━━━━━━━━━━━━━━━`;
@@ -1602,7 +1602,7 @@ function lottery(userId, amount, economyModule) {
   const ctx = beginGamblingRound(user);
   const won = ticket === winningNum && !maybeForceLoss(ctx);
 
-  const lottoVisual = `🎫 *LOTTERY TICKET* 🎫
+  const lottoVisual = `🎫 ${christmas.head('LOTTERY TICKET', '🎄', '🎅')}
 ━━━━━━━━━━━━━━━
 ╔═══════════════╗
 ║  Your Ticket: *${ticket}*
@@ -1703,7 +1703,7 @@ function rps(userId, amount, choice, economyModule) {
   const fullUserChoice = userChoice.startsWith('r') ? 'rock' : (userChoice.startsWith('p') ? 'paper' : 'scissors');
   const ctx = beginGamblingRound(user);
 
-  const rpsVisual = `✊✋✌️ *ROCK-PAPER-SCISSORS* ✊✋✌️
+  const rpsVisual = `✊✋✌️ ${christmas.head('ROCK-PAPER-SCISSORS', '🎄', '🎅')}
 ━━━━━━━━━━━━━━━
 ╔═══════════════╗
 ║  You chose: *${fullUserChoice.toUpperCase()}*
@@ -1822,7 +1822,7 @@ function penalty(userId, amount, direction, economyModule) {
   const ctx = beginGamblingRound(user);
   const won = userDir !== keeperDir && !maybeForceLoss(ctx);
 
-  const penaltyVisual = `🥅 *PENALTY KICK* ⚽
+  const penaltyVisual = `🥅 ${christmas.head('PENALTY KICK', '🎄', '🎅')}
 ━━━━━━━━━━━━━━━
 ╔═══════════════╗
 ║  Kicked: *${userDir.toUpperCase()}* ⚽
@@ -1934,7 +1934,7 @@ function guessNumber(userId, amount, guess, economyModule) {
   const ctx = beginGamblingRound(user);
   const won = num === result && !maybeForceLoss(ctx);
 
-  const guessVisual = `🔢 *GUESS THE NUMBER* 🔢
+  const guessVisual = `🔢 ${christmas.head('GUESS THE NUMBER', '🎄', '🎅')}
 ━━━━━━━━━━━━━━━
 ╔═══════════════╗
 ║  Your Guess: *${num}*
@@ -2373,7 +2373,7 @@ function scratchCard(userId, amount, economyModule) {
 
   economyModule.saveUser(userId);
 
-  const scratchVisual = `🎫 *SCRATCH CARD* 🎫
+  const scratchVisual = `🎫 ${christmas.head('SCRATCH CARD', '🎄', '🎅')}
 ━━━━━━━━━━━━━━━
   ${card[0]}  │  ${card[1]}  │  ${card[2]}
   ───┼──────┼───
@@ -2472,7 +2472,7 @@ function cupGame(userId, amount, choice, economyModule) {
 
   const finalCups = [1, 2, 3].map(c => c === ball ? '🥎' : '🥤').join('    ');
 
-  const cupResultVisual = `🥤 *CUP GAME* 🥤
+  const cupResultVisual = `🥤 ${christmas.head('CUP GAME', '🎄', '🎅')}
 ━━━━━━━━━━━━━━━
   1      2      3
 ${finalCups}
@@ -2566,7 +2566,7 @@ function wheelOfFortune(userId, amount, economyModule) {
   economyModule.logTransaction(userId, "Wheel of Fortune", profit, user.wallet);
   economyModule.saveUser(userId);
 
-  const wheelVisual = `🎡 *WHEEL OF FORTUNE* 🎡
+  const wheelVisual = `🎡 ${christmas.head('WHEEL OF FORTUNE', '🎄', '🎅')}
 ━━━━━━━━━━━━━━━
   [ 0x │ 2x │ 10x │ 0.5x │ 5x ]
              👇

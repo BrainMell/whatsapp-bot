@@ -6608,7 +6608,7 @@ async function cmdT2EColl(senderJid, reply, args) {
     byAnime[anime].push(c);
   });
 
-  let msg = `🎁 *EVENT CARD COLLECTION* 🎁\n`;
+  let msg = `🎁 ${christmas.head('EVENT CARD COLLECTION', '🎄', '🎁')}\n`;
   msg += `📦 Total: ${eventCards.length} event cards across ${Object.keys(byAnime).length} anime\n\n`;
 
   Object.entries(byAnime).forEach(([anime, cards]) => {
@@ -6768,7 +6768,7 @@ async function cmdCi(senderJid, reply, args) {
   const holders = await UserCard.find({ cardId: card.id }).distinct('userId');
   const totalCopies = await UserCard.countDocuments({ cardId: card.id });
   return reply(
-    `🔍 *CARD LOOKUP*\n\n` +
+    `🔍 ${christmas.head('CARD LOOKUP')}\n\n` +
     `🎴 Card: *${card.cardName}* (T${tier})\n` +
     `🆔 ID: \`${card.id}\`\n` +
     `👥 Players holding: *${holders.length}*\n` +
