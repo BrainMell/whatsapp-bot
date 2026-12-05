@@ -17,3 +17,8 @@ combat resolution reads these arrays directly, so changes need the owner's sign-
 - Re-tier evolved-class openers to T2/T3 so rank gates apply, or add a `requiredRank`.
 - Flatten T3 DPE: raise T3 multipliers ~15% or cut energy ~20%.
 - Merge the three duplicate pairs (migrate ids via `migrateRemovedSkills`).
+
+## Applied 2026-12-05
+- Cut 31 skills (249 -> 218, 12.4%): the three duplicate pairs (`spell_shield`, `death_bolt_asc`, `natures_wrath_asc`) plus 28 overlapping or filler skills (`thorn_armor`, `emp`, `mocking_tune`, `wing_clipper`, `ancient_blood`, `piercing_shout`, `empyreal_ward`, `pressure_point`, `force_field`, `poison_needle`, `eternal_slumber`, `treasure_hunt`, `whirlwind_kick`, `shadow_clone`, `kunai_storm`, `soul_shield`, `whirlwind_blade`, `daimyo_authority`, `sacred_ground`, `temporal_shield`, `golden_barrier`, `serenade_of_peace`, `void_barrier`, `wide_cleave`, `ethereal_dodge`, `death_aura`, `mana_surge`, `healing_bloom`). All are in `REMOVED_SKILL_IDS`; owners are refunded their spent SP and the skill is unequipped by `migrateRemovedSkills`.
+- Class-depth monotonicity: base and max damage multipliers of third-stage classes are now at or above every second-stage class at the same tier (`BALANCE_OVERRIDES`). Second-stage outliers were capped (MAGE `fireball`/`frost_bolt`/`lightning_bolt`, MONK `ki_blast`, NECROMANCER `corpse_explosion`, CHRONOMANCER `temporal_rift`, ELEMENTALIST `elemental_cataclysm`, WARLOCK `soul_harvest`, BERSERKER `dimensional_slash`); weak third-stage skills were raised.
+- ZENMASTER `perfect_strike` now costs 35 energy and `one_with_universe` 60.

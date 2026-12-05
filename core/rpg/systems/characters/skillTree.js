@@ -1610,25 +1610,6 @@ const SKILL_TREES = {
                         animation: '💰⚔️',
                         skillPointCost: [2, 3, 4, 5, 6]
                     },
-                    treasure_hunt: {
-                        id: 'treasure_hunt',
-                        name: 'Treasure Hunt',
-                        tier: 3,
-                        requiredLevel: 5,
-                        maxLevel: 5,
-                        prerequisite: ['investment'],
-                        energyCost: [49, 44, 39, 34, 29],
-                        cooldown: 1,
-                        targeting: 'SELF',
-                        effects: {
-                            findItems: { count: 3, rarity: 'random' },
-                            goldGain: { value: [800, 1000, 1200, 1400, 1600] },
-                            luckBuff: { value: [100, 120, 140, 160, 200], duration: 2 }
-                        },
-                        description: 'Discover hidden treasures',
-                        animation: '💰🗺️✨',
-                        skillPointCost: [3, 4, 5, 6, 7]
-                    },
                     money_rain: {
                         id: 'money_rain',
                         name: 'Money Rain',
@@ -1819,21 +1800,6 @@ const SKILL_TREES = {
                         description: 'Throw a poisoned kunai that deals damage over time.',
                         animation: '🗡️🧪',
                         skillPointCost: [1, 2, 3, 4, 5]
-                    },
-                    kunai_storm: {
-                        id: 'kunai_storm',
-                        name: 'Kunai Storm',
-                        tier: 3,
-                        requiredLevel: 7,
-                        maxLevel: 3,
-                        energyCost: [55, 50, 45],
-                        cooldown: 1,
-                        damageMultiplier: [1.97, 2.24, 2.50],
-                        damageType: 'PHYSICAL',
-                        targeting: 'AOE',
-                        description: 'Unleash a storm of kunai at all enemies.',
-                        animation: '🗡️🌪️',
-                        skillPointCost: [4, 6, 8]
                     }
                 }
             }
@@ -1896,22 +1862,6 @@ const SKILL_TREES = {
                         animation: '👊💥',
                         skillPointCost: [1, 2, 3, 4, 5]
                     },
-                    whirlwind_kick: {
-                        id: 'whirlwind_kick',
-                        name: 'Whirlwind Kick',
-                        tier: 2,
-                        requiredLevel: 5,
-                        maxLevel: 3,
-                        energyCost: [38, 34, 30],
-                        cooldown: 1,
-                        damageMultiplier: [1.94, 2.22, 2.50],
-                        damageType: 'PHYSICAL',
-                        targeting: 'AOE',
-                        effects: { slow: { chance: [30, 40, 50], value: 30, duration: 2 } },
-                        description: 'Spin in a wide arc, striking all enemies with a chance to slow them.',
-                        animation: '🦵🌀',
-                        skillPointCost: [3, 5, 7]
-                    },
                     meditation: {
                         id: 'meditation',
                         name: 'Meditation',
@@ -1958,24 +1908,6 @@ const SKILL_TREES = {
                         description: 'Devastating blow against dragons.',
                         animation: '⚔️🐲',
                         skillPointCost: [1, 2, 3, 4, 5]
-                    },
-                    wing_clipper: {
-                        id: 'wing_clipper',
-                        name: 'Wing Clipper',
-                        tier: 2,
-                        requiredLevel: 3,
-                        maxLevel: 5,
-                        energyCost: [38, 36, 35, 33, 30],
-                        cooldown: 1,
-                        damageMultiplier: [1.88, 2.03, 2.19, 2.34, 2.50],
-                        damageType: 'PHYSICAL',
-                        targeting: 'SINGLE',
-                        effects: [
-                            { type: 'stun', chance: [28, 35, 42, 49, 57], duration: 1 }
-                        ],
-                        description: 'Grounds a dragon, potentially stunning it.',
-                        animation: '✂️🐲',
-                        skillPointCost: [2, 3, 4, 5, 6]
                     },
                     scale_breaker: {
                         id: 'scale_breaker',
@@ -2031,22 +1963,6 @@ const SKILL_TREES = {
                 name: 'Dragon Guard',
                 icon: '🛡️',
                 skills: {
-                    ancient_blood: {
-                        id: 'ancient_blood',
-                        name: 'Ancient Blood',
-                        tier: 1,
-                        requiredLevel: 1,
-                        maxLevel: 5,
-                        energyCost: [17, 15, 14, 12, 9],
-                        cooldown: 1,
-                        targeting: 'SELF',
-                        effects: {
-                            heal: { value: [15, 25, 35, 45, 60] }
-                        },
-                        description: 'Channel ancient draconic energy to regenerate health.',
-                        animation: '🩸✨',
-                        skillPointCost: [1, 2, 3, 4, 5]
-                    },
                     dragon_scale: {
                         id: 'dragon_scale',
                         name: 'Dragon Scale',
@@ -2062,22 +1978,6 @@ const SKILL_TREES = {
                         description: 'Hardens skin to mimic dragon scales.',
                         animation: '🛡️🐉',
                         skillPointCost: [1, 2, 3, 4, 5]
-                    },
-                    piercing_shout: {
-                        id: 'piercing_shout',
-                        name: 'Piercing Shout',
-                        tier: 4,
-                        requiredLevel: 9,
-                        maxLevel: 5,
-                        energyCost: [81, 77, 74, 70, 66],
-                        cooldown: 1,
-                        targeting: 'AOE',
-                        effects: {
-                            debuff: { stat: 'defense', value: [20, 25, 30, 35, 45], duration: 3 }
-                        },
-                        description: 'Emit a sonic boom that weakens all enemies’ defenses.',
-                        animation: '🔊💥',
-                        skillPointCost: [4, 5, 6, 7, 8]
                     }
                 }
             }
@@ -2261,21 +2161,6 @@ const SKILL_TREES = {
                         skillPointCost: [8, 12, 15]
                     },
                     // 💡 PHASE 2 2026-07-17: 3 new Warlord skills (class had only 2 damaging skills - Tactical Strike + Total War ult)
-                    wide_cleave: {
-                        id: 'wide_cleave',
-                        name: 'Wide Cleave',
-                        tier: 3,
-                        requiredLevel: 33,
-                        maxLevel: 3,
-                        energyCost: [70, 65, 60],
-                        cooldown: 1,
-                        damageMultiplier: [2.5, 2.8, 3.1],
-                        damageType: 'PHYSICAL',
-                        targeting: 'AOE',
-                        description: 'A sweeping cleave that strikes ALL enemies at once.',
-                        animation: '⚔️🌀',
-                        skillPointCost: [4, 6, 8]
-                    },
                     shield_bash: {
                         id: 'shield_bash',
                         name: 'Shield Bash',
@@ -2661,23 +2546,6 @@ const SKILL_TREES = {
                         animation: '🌿🔗',
                         skillPointCost: [3, 5, 7]
                     },
-                    healing_bloom: {
-                        id: 'healing_bloom',
-                        name: 'Healing Bloom',
-                        tier: 2,
-                        requiredLevel: 5,
-                        maxLevel: 3,
-                        energyCost: [40, 35, 30],
-                        cooldown: 1,
-                        targeting: 'TEAM_ALLY',
-                        effects: {
-                            heal: { value: [80, 110, 140] },
-                            regen: { value: [15, 20, 25], duration: 3 }
-                        },
-                        description: 'Bloom healing flowers across the party, restoring HP now and over time.',
-                        animation: '🌸💚',
-                        skillPointCost: [3, 5, 7]
-                    },
                     thorn_surge: {
                         id: 'thorn_surge',
                         name: 'Thorn Surge',
@@ -2753,27 +2621,6 @@ const SKILL_TREES = {
                         },
                         description: 'Generate shields for team',
                         animation: '🛡️⚡',
-                        skillPointCost: [2, 3, 4, 5, 6]
-                    },
-                    emp: {
-                        id: 'emp',
-                        name: 'EMP Blast',
-                        tier: 2,
-                        requiredLevel: 3,
-                        maxLevel: 5,
-                        prerequisite: ['grenade'],
-                        energyCost: [45, 42, 39, 36, 33],
-                        cooldown: 1,
-                        damageMultiplier: [1.63, 1.85, 2.07, 2.28, 2.50],
-                        damageType: 'MAGICAL',
-                        targeting: 'AOE_LARGE',
-                        effects: {
-                            silence: { duration: 2 },
-                            dispel: true,
-                            shock: { duration: 2, value: [15, 18, 21, 24, 28] }
-                        },
-                        description: 'Disable enemy abilities',
-                        animation: '⚡💥',
                         skillPointCost: [2, 3, 4, 5, 6]
                     },
                     mech_suit: {
@@ -2873,27 +2720,6 @@ const SKILL_TREES = {
                         },
                         description: 'Battle song empowers team',
                         animation: '🎵⚔️',
-                        skillPointCost: [2, 3, 4, 5, 6]
-                    },
-                    mocking_tune: {
-                        id: 'mocking_tune',
-                        name: 'Mocking Tune',
-                        tier: 2,
-                        requiredLevel: 3,
-                        maxLevel: 5,
-                        prerequisite: ['lullaby'],
-                        energyCost: [25, 22, 19, 17, 14],
-                        cooldown: 1,
-                        damageMultiplier: [1.28, 1.44, 1.60, 1.76, 1.92],
-                        damageType: 'MAGICAL',
-                        targeting: 'SINGLE',
-                        effects: {
-                            taunt: { duration: 2 },
-                            atkDebuff: { value: [30, 35, 40, 45, 50], duration: 2 },
-                            blind: { chance: [38, 42, 46, 49, 53], duration: 1 }
-                        },
-                        description: 'Taunt and weaken enemy',
-                        animation: '🎭😠',
                         skillPointCost: [2, 3, 4, 5, 6]
                     },
                     symphony: {
@@ -3007,21 +2833,6 @@ const SKILL_TREES = {
                         description: 'Enter a defensive stance with a high chance to counterattack when struck.',
                         animation: '🧘⚔️',
                         skillPointCost: [3, 5, 7]
-                    },
-                    whirlwind_blade: {
-                        id: 'whirlwind_blade',
-                        name: 'Whirlwind Blade',
-                        tier: 3,
-                        requiredLevel: 7,
-                        maxLevel: 3,
-                        energyCost: [55, 50, 45],
-                        cooldown: 1,
-                        damageMultiplier: [1.94, 2.22, 2.50],
-                        damageType: 'PHYSICAL',
-                        targeting: 'AOE',
-                        description: 'Spin with blade outstretched, striking all enemies.',
-                        animation: '🌪️⚔️',
-                        skillPointCost: [4, 6, 8]
                     }
                 }
             }
@@ -3049,21 +2860,6 @@ const SKILL_TREES = {
                         description: 'Your soul is bound to a phylactery, granting permanent damage reduction.',
                         animation: '💀✨',
                         skillPointCost: [10]
-                    },
-                    death_bolt_asc: {
-                        id: 'death_bolt_asc',
-                        name: 'Death Bolt',
-                        tier: 2,
-                        requiredLevel: 32,
-                        maxLevel: 5,
-                        energyCost: [20, 19, 18, 17, 15],
-                        cooldown: 1,
-                        damageMultiplier: [3.5, 3.8, 4.1, 4.4, 4.8],
-                        damageType: 'MAGICAL',
-                        targeting: 'SINGLE',
-                        description: 'A bolt of absolute death energy.',
-                        animation: '💀⚡🌑',
-                        skillPointCost: [3, 4, 5, 6, 7]
                     },
                     curse_of_ages: {
                         id: 'curse_of_ages',
@@ -3097,22 +2893,6 @@ const SKILL_TREES = {
                         description: 'Bind an enemy’s soul to yours, forcing them to focus on you while weakening them.',
                         animation: '💀🔗🩸',
                         skillPointCost: [4, 5, 6, 7, 8]
-                    },
-                    eternal_slumber: {
-                        id: 'eternal_slumber',
-                        name: 'Eternal Slumber',
-                        tier: 3,
-                        requiredLevel: 39,
-                        maxLevel: 5,
-                        energyCost: [90, 84, 79, 74, 68],
-                        cooldown: 1,
-                        targeting: 'AOE',
-                        effects: {
-                            sleep: { chance: [25, 34, 43, 52, 61], duration: 2 }
-                        },
-                        description: 'Lull all enemies into a deep, magical sleep.',
-                        animation: '😴🌑✨',
-                        skillPointCost: [5, 6, 7, 8, 10]
                     },
                     apocalypse_nova: {
                         id: 'apocalypse_nova',
@@ -3211,22 +2991,6 @@ const SKILL_TREES = {
                         description: 'Trap an enemy in a localized time loop, stunning them for multiple turns.',
                         animation: '🌀⏳💫',
                         skillPointCost: [4, 5, 6, 7, 8]
-                    },
-                    temporal_shield: {
-                        id: 'temporal_shield',
-                        name: 'Temporal Shield',
-                        tier: 3,
-                        requiredLevel: 37,
-                        maxLevel: 5,
-                        energyCost: [41, 37, 34, 31, 28],
-                        cooldown: 1,
-                        targeting: 'SELF',
-                        effects: {
-                            evasion: { value: [30, 45, 60, 75, 95], duration: 3 }
-                        },
-                        description: 'Phase yourself slightly out of time, making you nearly impossible to hit.',
-                        animation: '🛡️⏳✨',
-                        skillPointCost: [3, 4, 5, 6, 7]
                     },
                     paradox_wave: {
                         id: 'paradox_wave',
@@ -3379,21 +3143,6 @@ const SKILL_TREES = {
                 name: 'Guardian Path',
                 icon: '🌳',
                 skills: {
-                    natures_wrath_asc: {
-                        id: 'natures_wrath_asc',
-                        name: "Nature's Wrath",
-                        tier: 1,
-                        requiredLevel: 30,
-                        maxLevel: 5,
-                        energyCost: [45, 42, 39, 36, 33],
-                        cooldown: 1,
-                        damageMultiplier: [3.5, 4.0, 4.5, 5.0, 5.5],
-                        damageType: 'MAGICAL',
-                        targeting: 'AOE_LARGE',
-                        description: 'Can summon an army of nature spirits.',
-                        animation: '🌳👻✨',
-                        skillPointCost: [3, 4, 5, 6, 8]
-                    },
                     spirit_bond: {
                         id: 'spirit_bond',
                         name: 'Spirit Bond',
@@ -3410,23 +3159,6 @@ const SKILL_TREES = {
                         description: 'Bind your spirit to an ally, healing and boosting their attack.',
                         animation: '🤝🌳✨',
                         skillPointCost: [2, 3, 4, 5, 6]
-                    },
-                    thorn_armor: {
-                        id: 'thorn_armor',
-                        name: 'Thorn Armor',
-                        tier: 2,
-                        requiredLevel: 34,
-                        maxLevel: 5,
-                        energyCost: [38, 35, 32, 29, 26],
-                        cooldown: 1,
-                        targeting: 'SELF',
-                        effects: {
-                            shield: { value: [40, 60, 80, 100, 130], duration: 3 },
-                            bleed: { chance: 100, value: [15, 20, 25, 30, 40], duration: 2 } // Reflective bleed? Or just a buff
-                        },
-                        description: 'Cover yourself in razor-sharp thorns that absorb damage and wound attackers.',
-                        animation: '🛡️🌵🩸',
-                        skillPointCost: [3, 4, 5, 6, 7]
                     },
                     ancient_growth: {
                         id: 'ancient_growth',
@@ -3503,22 +3235,6 @@ const SKILL_TREES = {
                         description: 'Gold never decreases. Can buy anything.',
                         animation: '💰✨👑',
                         skillPointCost: [15]
-                    },
-                    golden_barrier: {
-                        id: 'golden_barrier',
-                        name: 'Golden Barrier',
-                        tier: 2,
-                        requiredLevel: 32,
-                        maxLevel: 5,
-                        energyCost: [32, 29, 26, 23, 19],
-                        cooldown: 1,
-                        targeting: 'SELF',
-                        effects: {
-                            shield: { value: [60, 85, 110, 140, 180], duration: 3 }
-                        },
-                        description: 'A shield made of pure gold that absorbs extreme damage.',
-                        animation: '🛡️💰✨',
-                        skillPointCost: [3, 4, 5, 6, 7]
                     },
                     bribe: {
                         id: 'bribe',
@@ -3612,22 +3328,6 @@ const SKILL_TREES = {
                         animation: '🔮✨',
                         skillPointCost: [2, 3, 4, 5, 6]
                     },
-                    spell_shield: {
-                        id: 'spell_shield',
-                        name: 'Mana Shield',
-                        tier: 2,
-                        requiredLevel: 34,
-                        maxLevel: 5,
-                        energyCost: [38, 35, 32, 29, 26],
-                        cooldown: 1,
-                        targeting: 'SELF',
-                        effects: {
-                            shield: { value: [30, 40, 50, 60, 80], duration: 3 }
-                        },
-                        description: 'Convert mana into a protective barrier.',
-                        animation: '🛡️🔮',
-                        skillPointCost: [2, 3, 4, 5, 6]
-                    },
                     reality_warp: {
                         id: 'reality_warp',
                         name: 'Reality Warp',
@@ -3658,22 +3358,6 @@ const SKILL_TREES = {
                         description: 'Call down a shower of arcane bolts upon all foes.',
                         animation: '🔮🌨️💥',
                         skillPointCost: [5, 6, 7, 8, 10]
-                    },
-                    mana_surge: {
-                        id: 'mana_surge',
-                        name: 'Mana Surge',
-                        tier: 3,
-                        requiredLevel: 39,
-                        maxLevel: 5,
-                        energyCost: [0, 0, 0, 0, 0],
-                        cooldown: 1,
-                        targeting: 'SELF',
-                        effects: {
-                            restore_energy: { value: [30, 45, 60, 80, 100] }
-                        },
-                        description: 'Overcharge your magical core, restoring massive amounts of energy.',
-                        animation: '⚡🔮🔋',
-                        skillPointCost: [4, 5, 6, 7, 8]
                     },
                     singularity: {
                         id: 'singularity',
@@ -3731,22 +3415,6 @@ const SKILL_TREES = {
                         description: 'Dark void energy corrupting target',
                         animation: '🌑⚡',
                         skillPointCost: [2, 3, 4, 5, 6]
-                    },
-                    void_barrier: {
-                        id: 'void_barrier',
-                        name: 'Void Barrier',
-                        tier: 2,
-                        requiredLevel: 32,
-                        maxLevel: 5,
-                        energyCost: [41, 37, 34, 31, 28],
-                        cooldown: 1,
-                        targeting: 'SELF',
-                        effects: {
-                            shield: { value: [40, 50, 60, 70, 90], duration: 3 }
-                        },
-                        description: 'A shield of pure void energy that absorbs massive damage.',
-                        animation: '🛡️🌑',
-                        skillPointCost: [3, 4, 5, 6, 7]
                     },
                     essence_drain: {
                         id: 'essence_drain',
@@ -3891,22 +3559,6 @@ const SKILL_TREES = {
                         animation: '⛪✨🛡️',
                         skillPointCost: [4, 5, 6, 7, 8]
                     },
-                    sacred_ground: {
-                        id: 'sacred_ground',
-                        name: 'Sacred Ground',
-                        tier: 3,
-                        requiredLevel: 39,
-                        maxLevel: 5,
-                        energyCost: [81, 75, 70, 65, 59],
-                        cooldown: 1,
-                        targeting: 'TEAM',
-                        effects: {
-                            regen: { value: [25, 35, 45, 60, 80], duration: 4 }
-                        },
-                        description: 'Hallow the ground, restoring health over time to all allies.',
-                        animation: '✨⛪🌱💖',
-                        skillPointCost: [4, 5, 6, 7, 8]
-                    },
                     heavenly_sanctuary: {
                         id: 'heavenly_sanctuary',
                         name: 'Heavenly Sanctuary',
@@ -4006,22 +3658,6 @@ const SKILL_TREES = {
                         animation: '💉💀🩸',
                         skillPointCost: [3, 4, 5, 6, 7]
                     },
-                    shadow_clone: {
-                        id: 'shadow_clone',
-                        name: 'Shadow Clone',
-                        tier: 2,
-                        requiredLevel: 34,
-                        maxLevel: 5,
-                        energyCost: [41, 37, 34, 31, 28],
-                        cooldown: 1,
-                        targeting: 'SELF',
-                        effects: {
-                            evasion: { value: [35, 45, 55, 70, 90], duration: 2 }
-                        },
-                        description: 'Create a clone of yourself to confuse and evade enemies.',
-                        animation: '👤🌑✨',
-                        skillPointCost: [3, 4, 5, 6, 7]
-                    },
                     eviscerate: {
                         id: 'eviscerate',
                         name: 'Eviscerate',
@@ -4113,22 +3749,6 @@ const SKILL_TREES = {
                         },
                         description: 'Restore your inner peace and speed up your actions.',
                         animation: '🧘✨💫',
-                        skillPointCost: [3, 4, 5, 6, 7]
-                    },
-                    ethereal_dodge: {
-                        id: 'ethereal_dodge',
-                        name: 'Ethereal Dodge',
-                        tier: 2,
-                        requiredLevel: 34,
-                        maxLevel: 5,
-                        energyCost: [8, 8, 8, 8, 8],
-                        cooldown: 1,
-                        targeting: 'SELF',
-                        effects: {
-                            evasion: { value: [40, 55, 70, 85, 100], duration: 2 }
-                        },
-                        description: 'Move between dimensions to avoid all incoming attacks.',
-                        animation: '💨🧘✨',
                         skillPointCost: [3, 4, 5, 6, 7]
                     },
                     serene_impact: {
@@ -4297,22 +3917,6 @@ const SKILL_TREES = {
                 name: 'Divine Scales',
                 icon: '👑',
                 skills: {
-                    empyreal_ward: {
-                        id: 'empyreal_ward',
-                        name: 'Empyreal Ward',
-                        tier: 1,
-                        requiredLevel: 35,
-                        maxLevel: 5,
-                        energyCost: [38, 35, 32, 29, 26],
-                        cooldown: 1,
-                        buffType: 'SHIELD',
-                        shieldMultiplier: [2.0, 2.5, 3.0, 3.5, 4.0],
-                        buffDuration: [2, 2, 3, 3, 4],
-                        targeting: 'SELF',
-                        description: 'Weave dragon scales into a shield. Absorbs 2-4× MAG damage. Cannot be dispelled.',
-                        animation: '🐲🛡️✨',
-                        skillPointCost: [3, 4, 5, 6, 7]
-                    },
                     dragon_gods_decree: {
                         id: 'dragon_gods_decree',
                         name: "Dragon God's Decree",
@@ -4526,22 +4130,6 @@ const SKILL_TREES = {
                         animation: '⚔️⚡🌸',
                         skillPointCost: [3, 4, 5, 6, 7]
                     },
-                    daimyo_authority: {
-                        id: 'daimyo_authority',
-                        name: 'Daimyo’s Authority',
-                        tier: 3,
-                        requiredLevel: 35,
-                        maxLevel: 5,
-                        energyCost: [49, 45, 42, 39, 36],
-                        cooldown: 1,
-                        targeting: 'TEAM',
-                        effects: {
-                            buff_team: { stat: 'attack', value: [20, 25, 30, 35, 45], duration: 3 }
-                        },
-                        description: 'Command your allies, increasing their attack power.',
-                        animation: '🏯📢⚔️',
-                        skillPointCost: [4, 5, 6, 7, 8]
-                    },
                     empire_strike: {
                         id: 'empire_strike',
                         name: 'Empire Strike',
@@ -4615,24 +4203,6 @@ const SKILL_TREES = {
                         animation: '💨🌑✨',
                         skillPointCost: [3, 4, 5, 6, 7]
                     },
-                    poison_needle: {
-                        id: 'poison_needle',
-                        name: 'Poison Needle',
-                        tier: 2,
-                        requiredLevel: 35,
-                        maxLevel: 5,
-                        energyCost: [35, 32, 29, 26, 24],
-                        cooldown: 1,
-                        damageMultiplier: [1.63, 1.85, 2.07, 2.28, 2.50],
-                        damageType: 'PHYSICAL',
-                        targeting: 'SINGLE',
-                        effects: {
-                            poison: { value: [20, 30, 40, 50, 70], duration: 4 }
-                        },
-                        description: 'A precise needle strike that injects lethal toxin.',
-                        animation: '💉💀',
-                        skillPointCost: [2, 3, 4, 5, 6]
-                    },
                     thousand_shadows: {
                         id: 'thousand_shadows',
                         name: 'Thousand Shadows',
@@ -4705,22 +4275,6 @@ const SKILL_TREES = {
                         description: 'Play a powerful march that pushes allies to their physical limits.',
                         animation: '🥁⚔️🔥',
                         skillPointCost: [2, 3, 4, 5, 6]
-                    },
-                    serenade_of_peace: {
-                        id: 'serenade_of_peace',
-                        name: 'Serenade of Peace',
-                        tier: 2,
-                        requiredLevel: 34,
-                        maxLevel: 5,
-                        energyCost: [30, 27, 24, 21, 18],
-                        cooldown: 1,
-                        targeting: 'AOE',
-                        effects: {
-                            sleep: { chance: [21, 32, 42, 53, 64], duration: 2 }
-                        },
-                        description: 'A soothing serenade that lulls enemies into a deep sleep.',
-                        animation: '🎻💤🌙',
-                        skillPointCost: [3, 4, 5, 6, 7]
                     },
                     crescendo: {
                         id: 'crescendo',
@@ -4798,22 +4352,6 @@ const SKILL_TREES = {
                         targeting: 'SINGLE',
                         description: 'Fire a beam of pure energy.',
                         animation: '🦾⚡🔥',
-                        skillPointCost: [3, 4, 5, 6, 7]
-                    },
-                    force_field: {
-                        id: 'force_field',
-                        name: 'Force Field',
-                        tier: 2,
-                        requiredLevel: 32,
-                        maxLevel: 5,
-                        energyCost: [41, 37, 34, 31, 28],
-                        cooldown: 1,
-                        targeting: 'TEAM',
-                        effects: {
-                            shield: { value: [20, 30, 40, 50, 65], duration: 3 }
-                        },
-                        description: 'Deploy a high-tech force field to protect the entire party.',
-                        animation: '🛡️⚙️✨',
                         skillPointCost: [3, 4, 5, 6, 7]
                     },
                     automated_turret: {
@@ -5004,22 +4542,6 @@ const SKILL_TREES = {
                         animation: '💀🎯',
                         skillPointCost: [2, 3, 4, 5, 6]
                     },
-                    soul_shield: {
-                        id: 'soul_shield',
-                        name: 'Soul Shield',
-                        tier: 2,
-                        requiredLevel: 5,
-                        maxLevel: 5,
-                        energyCost: [24, 23, 21, 19, 16],
-                        cooldown: 1,
-                        targeting: 'SELF',
-                        effects: {
-                            shield: { value: [25, 35, 45, 60, 80], duration: 3 }
-                        },
-                        description: 'Form a protective barrier using harvested soul energy.',
-                        animation: '🛡️💀✨',
-                        skillPointCost: [2, 3, 4, 5, 6]
-                    },
                     grim_reaping: {
                         id: 'grim_reaping',
                         name: 'Grim Reaping',
@@ -5063,22 +4585,6 @@ const SKILL_TREES = {
                         description: 'A powerful punch that can break through steel.',
                         animation: '👊💥',
                         skillPointCost: [1, 2, 3, 4, 5]
-                    },
-                    pressure_point: {
-                        id: 'pressure_point',
-                        name: 'Pressure Point',
-                        tier: 2,
-                        requiredLevel: 4,
-                        maxLevel: 5,
-                        energyCost: [38, 35, 32, 29, 26],
-                        cooldown: 1,
-                        targeting: 'SINGLE',
-                        effects: {
-                            stun: { chance: [21, 28, 35, 46, 57], duration: 1 }
-                        },
-                        description: 'Strike a precise point to disable the enemy.',
-                        animation: '🎯👊💫',
-                        skillPointCost: [2, 3, 4, 5, 6]
                     },
                     ki_blast: {
                         id: 'ki_blast',
@@ -5154,20 +4660,6 @@ const SKILL_TREES = {
                         effects: { summon: { type: 'skeleton', count: [1, 2, 2], atkPercent: [30, 35, 40], duration: 4 } },
                         description: 'Raise skeleton allies from the grave to fight alongside you.',
                         animation: '💀Summon',
-                        skillPointCost: [4, 6, 8]
-                    },
-                    death_aura: {
-                        id: 'death_aura',
-                        name: 'Death Aura',
-                        tier: 2,
-                        requiredLevel: 33,
-                        maxLevel: 3,
-                        energyCost: [60, 55, 50],
-                        cooldown: 1,
-                        targeting: 'AOE',
-                        effects: { debuff_enemies: { stat: 'all', value: [15, 20, 25], duration: 3 } },
-                        description: 'Project an aura of decay that weakens all enemies.',
-                        animation: '💀🌫️',
                         skillPointCost: [4, 6, 8]
                     },
                     soul_tether: {
@@ -5634,7 +5126,305 @@ const REMOVED_SKILL_IDS = Object.freeze([
     'iron_will', 'prismatic_burst', 'gravity_well', 'warcry', 'fire_resistance', 'hunter_roar', 'slayers_focus',
     'strategic_maneuver', 'spectral_shroud', 'time_dilation', 'entropy_wave', 'retribution_aura', 'soul_of_the_deep',
     'draconic_vitality', 'empathic_scales',
+    'spell_shield', 'death_bolt_asc', 'natures_wrath_asc', 'thorn_armor', 'emp', 'mocking_tune', 'wing_clipper', 'ancient_blood', 'piercing_shout', 'empyreal_ward', 'pressure_point', 'force_field', 'poison_needle', 'eternal_slumber', 'treasure_hunt', 'whirlwind_kick', 'shadow_clone', 'kunai_storm', 'soul_shield', 'whirlwind_blade', 'daimyo_authority', 'sacred_ground', 'temporal_shield', 'golden_barrier', 'serenade_of_peace', 'void_barrier', 'wide_cleave', 'ethereal_dodge', 'death_aura', 'mana_surge', 'healing_bloom',
 ]);
+const BALANCE_OVERRIDES = Object.freeze({
+    MAGE: {
+        fireball: {
+            damageMultiplier: [
+                2.4,
+                2.61,
+                2.81,
+                3.02,
+                3.29
+            ]
+        },
+        frost_bolt: {
+            damageMultiplier: [
+                2.32,
+                2.57,
+                2.82,
+                3.07,
+                3.4
+            ]
+        },
+        lightning_bolt: {
+            damageMultiplier: [
+                2.94,
+                3.22,
+                3.5,
+                3.78,
+                4.2
+            ]
+        }
+    },
+    BERSERKER: {
+        dimensional_slash: {
+            damageMultiplier: [
+                3.2,
+                3.47,
+                3.75,
+                4.02,
+                4.57
+            ]
+        }
+    },
+    NECROMANCER: {
+        corpse_explosion: {
+            damageMultiplier: [
+                3,
+                3.24,
+                3.48,
+                3.72,
+                3.96
+            ]
+        }
+    },
+    CHRONOMANCER: {
+        temporal_rift: {
+            damageMultiplier: [
+                3,
+                3.25,
+                3.5,
+                3.75,
+                4
+            ]
+        }
+    },
+    MONK: {
+        ki_blast: {
+            damageMultiplier: [
+                2.35,
+                2.62,
+                2.88,
+                3.14,
+                3.4
+            ]
+        }
+    },
+    ELEMENTALIST: {
+        elemental_cataclysm: {
+            damageMultiplier: [
+                6.5,
+                7.22,
+                7.94
+            ]
+        }
+    },
+    WARLORD: {
+        tactical_strike: {
+            damageMultiplier: [
+                3.21,
+                3.54,
+                3.86,
+                4.18,
+                4.5
+            ]
+        },
+        total_war: {
+            damageMultiplier: [
+                7.78,
+                8.89,
+                10
+            ]
+        },
+        shield_bash: {
+            damageMultiplier: [
+                3.69,
+                4.25,
+                4.8
+            ]
+        },
+        banner_charge: {
+            damageMultiplier: [
+                4.34,
+                4.92,
+                5.5
+            ]
+        }
+    },
+    DOOMSLAYER: {
+        rip_and_tear: {
+            damageMultiplier: [
+                3.21,
+                3.54,
+                3.86,
+                4.18,
+                4.5
+            ]
+        },
+        blood_siphon: {
+            damageMultiplier: [
+                3.62,
+                4.05,
+                4.49,
+                4.92,
+                5.5
+            ]
+        }
+    },
+    AVATAR: {
+        universal_cataclysm: {
+            damageMultiplier: [
+                7,
+                9.1,
+                11.2
+            ]
+        }
+    },
+    WARLOCK: {
+        soul_harvest: {
+            damageMultiplier: [
+                6.5,
+                7.22,
+                7.94
+            ]
+        }
+    },
+    TIMELORD: {
+        chrono_strike: {
+            damageMultiplier: [
+                3.4,
+                3.74,
+                4.08,
+                4.42,
+                5.1
+            ]
+        },
+        paradox_wave: {
+            damageMultiplier: [
+                7,
+                8.75,
+                10.5
+            ]
+        }
+    },
+    ARCHDRUID: {
+        gais_judgment: {
+            damageMultiplier: [
+                7,
+                9,
+                11
+            ]
+        }
+    },
+    TYCOON: {
+        zeni_storm: {
+            damageMultiplier: [
+                7,
+                8.75,
+                10.5
+            ]
+        }
+    },
+    ARCHMAGE: {
+        arcane_rain: {
+            damageMultiplier: [
+                3.62,
+                4.05,
+                4.49,
+                4.92,
+                5.5
+            ]
+        },
+        singularity: {
+            damageMultiplier: [
+                7.78,
+                8.89,
+                10
+            ]
+        }
+    },
+    VOIDWALKER: {
+        essence_drain: {
+            damageMultiplier: [
+                3.4,
+                3.91,
+                4.42,
+                4.93,
+                5.44
+            ]
+        },
+        oblivion: {
+            damageMultiplier: [
+                7.14,
+                8.57,
+                10
+            ]
+        }
+    },
+    ZENMASTER: {
+        one_with_universe: {
+            damageMultiplier: [
+                7.5,
+                8.75,
+                10
+            ],
+            energyCost: [
+                60,
+                60,
+                60
+            ]
+        },
+        perfect_strike: {
+            energyCost: [
+                35,
+                35,
+                35,
+                35,
+                35
+            ]
+        }
+    },
+    SHOGUN: {
+        iaijutsu: {
+            damageMultiplier: [
+                3.41,
+                3.73,
+                4.05,
+                4.37,
+                4.8
+            ]
+        },
+        empire_strike: {
+            damageMultiplier: [
+                7,
+                8.75,
+                10.5
+            ]
+        }
+    },
+    GRAND_INVENTOR: {
+        automated_turret: {
+            damageMultiplier: [
+                3.4,
+                4.08,
+                4.76,
+                5.44,
+                6.35
+            ]
+        },
+        orbital_strike: {
+            damageMultiplier: [
+                7,
+                8.75,
+                10.5
+            ]
+        }
+    }
+});
+(function applyBalanceOverrides() {
+    for (const [classId, skills] of Object.entries(BALANCE_OVERRIDES)) {
+        const tree = SKILL_TREES[classId];
+        if (!tree) continue;
+        for (const [id, patch] of Object.entries(skills)) {
+            for (const t of Object.values(tree.trees || {})) {
+                if (t.skills && t.skills[id]) Object.assign(t.skills[id], patch);
+            }
+        }
+    }
+})();
+
 function _skillInLineage(id, classId) {
     // A removed id can still exist for ANOTHER class (shared ids like divine_shield). Only keep the player's level if the
     // skill is still reachable through THEIR lineage; otherwise it is a ghost level with no UI and must be refunded.
