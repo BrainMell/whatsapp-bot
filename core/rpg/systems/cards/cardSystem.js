@@ -2228,14 +2228,18 @@ async function cardStaticPrepare(buf, chatId) {
     if (!Buffer.isBuffer(buf)) return buf;
     if (!(buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) &&
         !(buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF)) return buf; // static images only
-    if (!christmas.on(chatId) && !pngHasAlpha(buf) && !isTallImage(buf)) return buf;
+    // 📐 NATIVE CARDS (2026-12-05, owner: "other communities' cards have the correct dimensions"): outside the Christmas theme a
+    // card is sent EXACTLY as its art is - same pixels, same aspect, same transparency, no flatten, no padding. The previous
+    // flatten + 5:4 blur-pad shrank every portrait card to ~60% width. CARD_NATIVE=flat restores the old flatten-only behaviour.
+    const flat = process.env.CARD_NATIVE === 'flat';
+    if (!christmas.on(chatId) && (!flat || !pngHasAlpha(buf))) return buf;
     const crypto = require('crypto');
     const sha = crypto.createHash('sha1').update(buf).digest('hex');
     const theme = christmas.on(chatId) ? 'x' : 'p';
-    const key = `${sha}:${theme}:b`;
+    const key = `${sha}:${theme}:${flat ? 'f' : 'n'}`;
     const hit = _cardPrepCache.get(key);
     if (hit) return hit;
-    const res = await sharpChild.runJob('card-static-prepare', buf, { xmas: theme === 'x' });
+    const res = await sharpChild.runJob('card-static-prepare', buf, { xmas: theme === 'x', keepAlpha: !flat });
     const out = (res && res.buf) ? res.buf : buf;
     if (_cardPrepCache.size > 120) _cardPrepCache.clear();
     _cardPrepCache.set(key, out);
@@ -2251,7 +2255,11 @@ async function sendCardMedia(sock, chatId, buffer, caption, mentions) {
   const isJpeg = buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF;
   if (isPng || isJpeg) {
     const decorated = await cardStaticPrepare(buffer, chatId);
-    return await sock.sendMessage(chatId, { image: decorated, caption, ...m });
+    // label the bytes with their REAL type: Baileys defaults every image to image/jpeg, so transparent PNG cards went out as
+    // "jpeg" - the one protocol-level difference from a normal bot's card
+    const dPng = decorated[0] === 0x89 && decorated[1] === 0x50 && decorated[2] === 0x4E && decorated[3] === 0x47;
+    try { const d = require('../../../utils/mediaDims').fromSource(decorated); if (process.env.CARD_SEND_LOG === '1') console.log(`[CardSend] ${d ? d.width + 'x' + d.height : '?'} ${dPng ? 'png' : 'jpeg'} ${decorated.length}B`); } catch (e) { /* log only */ }
+    return await sock.sendMessage(chatId, { image: decorated, mimetype: dPng ? 'image/png' : 'image/jpeg', caption, ...m });
   }
   const isGif  = buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38; // 'GIF8'
   if (isGif) {

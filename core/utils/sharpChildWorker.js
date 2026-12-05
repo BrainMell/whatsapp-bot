@@ -215,12 +215,14 @@ async function opNormalize(buf, opts = {}) {
 //      assets/xmas/santa_hat.png (pngimg.com, RGBA). If the asset is
 //      missing the SVG-drawn fallback hat is used instead.
 // Output is ALWAYS opaque JPEG q92 — no alpha ever leaves this worker.
-const BUBBLE_MAX_HW = Number(process.env.CARD_BUBBLE_MAX_HW) > 0 ? Number(process.env.CARD_BUBBLE_MAX_HW) : 0.8;
+// 2026-12-05: padding tall art into a landscape canvas is now OPT-IN (CARD_BUBBLE_MAX_HW=0.8). It shrank every card to ~60% of the
+// bubble width and replaced its background with a blurred copy; other bots show the card at native size, so native is the default.
+const BUBBLE_MAX_HW = Number(process.env.CARD_BUBBLE_MAX_HW) > 0 ? Number(process.env.CARD_BUBBLE_MAX_HW) : 0;
 
 async function fitBubble(jpegBuf) {
   const m = await sharp(jpegBuf, { failOn: 'error', ...LIMITS }).metadata();
   const w = m.width, h = m.height;
-  if (!w || !h || h / w <= BUBBLE_MAX_HW) return jpegBuf;
+  if (!BUBBLE_MAX_HW || !w || !h || h / w <= BUBBLE_MAX_HW) return jpegBuf;
   const W2 = Math.ceil(h / BUBBLE_MAX_HW);
   const bg = await sharp(jpegBuf, { failOn: 'error', ...LIMITS })
     .resize(W2, h, { fit: 'cover' })
@@ -244,9 +246,12 @@ async function opCardStaticPrepare(buf, opts = {}) {
   const S = Math.min(W, H);
   if (S < 80) throw new Error('too-small'); // decorations would smear
 
-  const base = sharp(buf, { failOn: 'error', ...LIMITS })
-    .flatten({ background: '#ffffff' })   // kill ALL transparency
-    .removeAlpha();
+  // keepAlpha: native mode - the card keeps its transparent corners (WhatsApp composites them on the bubble itself, exactly as
+  // it does for other bots' cards) and the output stays PNG at the ORIGINAL dimensions.
+  const keepAlpha = !!opts.keepAlpha && !!meta.hasAlpha;
+  const base = keepAlpha
+    ? sharp(buf, { failOn: 'error', ...LIMITS }).ensureAlpha()
+    : sharp(buf, { failOn: 'error', ...LIMITS }).flatten({ background: '#ffffff' }).removeAlpha();
 
   if (!opts.xmas) {
     // Theme off: still flatten (the WhatsApp alpha-render fix applies 24/7).
@@ -319,10 +324,9 @@ async function opCardStaticPrepare(buf, opts = {}) {
     composites.push({ input: hatSvg, top: 0, left: 0 });
   }
 
-  const out = await fitBubble(await base
-    .composite(composites)
-    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
-    .toBuffer());
+  const composed = base.composite(composites);
+  if (keepAlpha) return { buf: await composed.png({ compressionLevel: 8 }).toBuffer(), flattened: false, xmas: true };
+  const out = await fitBubble(await composed.jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer());
   return { buf: out, flattened: true, xmas: true };
 }
 

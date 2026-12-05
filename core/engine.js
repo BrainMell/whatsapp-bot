@@ -8393,6 +8393,12 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       // non-mp4 video falls back to the gray placeholder inside.
                       content.jpegThumbnail = await videoFirstFrameThumb(content.video);
                     }
+                    if (content && Buffer.isBuffer(content.image) && !content.mimetype && !content.gifPlayback && content.image.length > 12) {
+                      // real type on the wire (Baileys would label a PNG "image/jpeg")
+                      const _b = content.image;
+                      if (_b[0] === 0x89 && _b[1] === 0x50 && _b[2] === 0x4E && _b[3] === 0x47) content.mimetype = 'image/png';
+                      else if (_b[0] === 0xFF && _b[1] === 0xD8 && _b[2] === 0xFF) content.mimetype = 'image/jpeg';
+                    }
                     if (content && (content.image || content.video) && !content.width && !content.height) {
                       const mediaDims = require("./utils/mediaDims").fromSource(content.image || content.video);
                       if (mediaDims) {
