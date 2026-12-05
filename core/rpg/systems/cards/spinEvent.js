@@ -24,8 +24,11 @@ const DEFAULTS = {
   capT6: 1,
   dailySpins: 3,
   tokenTtlMs: 7 * 86400000,
-  dropChance: 1 / 8,
+  // OWNER 2026-12-05 (Mellow): spin tokens 5x harder to get (was 1/8).
+  dropChance: 1 / 40,
   dropsPerGcDay: 8,
+  // OWNER 2026-12-05 (Mellow): flat share of spins that pay nothing.
+  nullChance: 0.6,
   legendaryWindows: [[Date.UTC(2026, 11, 15), Date.UTC(2026, 11, 19)], [Date.UTC(2026, 11, 27), Date.UTC(2026, 11, 31)]],
 };
 
@@ -34,6 +37,7 @@ const RATE_KEYS = {
   t6base: ['t6Base', 'pct'], t6loss: ['t6Loss', 'pct'], force5: ['forceT5At', 'int'], force6: ['forceT6At', 'int'],
   cap5: ['capT5', 'int'], cap6: ['capT6', 'int'], daily: ['dailySpins', 'int'], ttl: ['tokenTtlMs', 'days'],
   drop: ['dropChance', 'oneIn'], dropgc: ['dropsPerGcDay', 'int'], slots: ['slots', 'int'],
+  nothing: ['nullChance', 'pct'],
 };
 
 let CFG = { ...DEFAULTS, cards: { '5': [...DEFAULTS.cards['5']], '6': [...DEFAULTS.cards['6']] } };
@@ -113,8 +117,14 @@ function decide({ spinNo, p, g, rng = Math.random, legendary = false }) {
   }
   if (spinNo === CFG.forceT6At && t6Open(g)) return { tier: '6', id: pick(t6Left(g), rng), via: 'forced' };
   if (spinNo === CFG.forceT5At && t5Open(g)) return { tier: '5', id: pick(t5Left(g), rng), via: 'forced' };
+  // OWNER 2026-12-05 (Mellow): 60% of spins pay nothing, full stop — pity
+  // banked in t5b/t6b no longer lifts a spin out of the empty slots. The
+  // remaining 1 - nullChance is the win branch: T6 keeps its rare roll and
+  // T5 takes the rest while any T5 card remains, so the nothing-rate stays
+  // pinned at CFG.nullChance exactly while prizes are still open.
+  if (rng() < CFG.nullChance) return { tier: null, via: 'roll' };
   if (t6Open(g) && rng() < t6Chance(p)) return { tier: '6', id: pick(t6Left(g), rng), via: 'roll' };
-  if (t5Open(g) && rng() < t5Chance(p)) return { tier: '5', id: pick(t5Left(g), rng), via: 'roll' };
+  if (t5Open(g)) return { tier: '5', id: pick(t5Left(g), rng), via: 'roll' };
   return { tier: null, via: 'roll' };
 }
 

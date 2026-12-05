@@ -282,10 +282,11 @@ function getInst() {
       // it's kept at the max value for legacy code paths.
       // 💡 2026-10-08: beta spawn-rate reset to 30 min = 2 cards/hour (§6).
       // 💡 2026-10-21: raised to 12 min = 5 cards/hour (Mellow's request).
-      // Persisted DB value overrides this on load.
-      spawnIntervalMinMs: 12 * 60 * 1000,
-      spawnIntervalMaxMs: 12 * 60 * 1000,
-      spawnIntervalMs: 12 * 60 * 1000,  // legacy alias = max (for old code that reads this)
+      // 💡 OWNER 2026-12-05 (Mellow): default 10-30 min random per GC; the
+      // persisted DB value (card_spawn_interval_global) overrides on load.
+      spawnIntervalMinMs: 10 * 60 * 1000,
+      spawnIntervalMaxMs: 30 * 60 * 1000,
+      spawnIntervalMs: 30 * 60 * 1000,  // legacy alias = max (for old code that reads this)
       // 💡 ESHOP DECK STATE
       eshopDeck: new Array(16).fill(null), // 16 slots, each null or { cardId, cardName, imageUrl, tier, anime, price }
       // 💡 PERF 2026-07-27: per-user render mode cache (hybrid vs static).
@@ -548,15 +549,15 @@ function rebuildSpawnTimersForInstance(inst) {
     return;
   }
 
-  const minMs = inst.spawnIntervalMinMs || (12 * 60 * 1000);
-  const maxMs = inst.spawnIntervalMaxMs || minMs;
+  const minMs = inst.spawnIntervalMinMs || (10 * 60 * 1000);
+  const maxMs = inst.spawnIntervalMaxMs || (30 * 60 * 1000);
 
   // 💡 FIX 2026-08-31 (stale closure): read the interval LIVE from `inst` at
   // every fire instead of closing over minMs/maxMs - a running timer chain
   // now adopts new spawnset values on the next fire.
   const randomDelay = () => {
-    const lo = inst.spawnIntervalMinMs || (12 * 60 * 1000);
-    const hi = inst.spawnIntervalMaxMs || lo;
+    const lo = inst.spawnIntervalMinMs || (10 * 60 * 1000);
+    const hi = inst.spawnIntervalMaxMs || (30 * 60 * 1000);
     if (lo === hi) return lo;
     return Math.floor(Math.random() * (hi - lo + 1)) + lo;
   };
@@ -725,8 +726,8 @@ _Interval persists across bot restarts._`
 // 💡 PHASE 7 FIX 2026-08-30: getSpawnIntervalInfo returns min/max + isRandom
 function getSpawnIntervalInfo() {
   const inst = getInst();
-  const minMs = inst.spawnIntervalMinMs || (12 * 60 * 1000);
-  const maxMs = inst.spawnIntervalMaxMs || minMs;
+  const minMs = inst.spawnIntervalMinMs || (10 * 60 * 1000);
+  const maxMs = inst.spawnIntervalMaxMs || (30 * 60 * 1000);
   const ms = maxMs;  // legacy
   const minMinutes = Math.round(minMs / 60000);
   const maxMinutes = Math.round(maxMs / 60000);
