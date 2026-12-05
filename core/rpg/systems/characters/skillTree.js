@@ -5425,6 +5425,44 @@ const BALANCE_OVERRIDES = Object.freeze({
     }
 })();
 
+// 📐 2026-12-05 CLASS-DEPTH FLOORS, part 2 (starter -> evolved): BALANCE_OVERRIDES above only enforced evolved -> ascended. These
+// per-skill multipliers make every higher-class damage skill at least 8 percent above its lower-class counterpart (same targeting +
+// skill tier, or the same shared id at base AND max level) and cap the starter outliers (APPRENTICE meteor was 5.5x against a 1.6x
+// starter median). Works for both skill formats: array damageMultiplier is scaled in place, function-style effect() is wrapped.
+const BALANCE_SCALES = Object.freeze({
+    ACOLYTE: { divine_judgment: 0.8333 },
+    APPRENTICE: { meteor: 0.4545 },
+    AVATAR: { universal_cataclysm: 1.0029 },
+    DRAGONSLAYER: { scale_breaker: 1.35 },
+    ELEMENTALIST: { chain_lightning: 1.159 },
+    MAGE: { blizzard: 1.35, mana_drain: 1.6691 },
+    NECROMANCER: { plague: 1.6168 },
+    ROGUE: { backstab: 1.188, blade_flurry: 1.575, shadow_step: 1.3263 },
+    SCOUT: { assassinate: 0.625 },
+    VIRTUOSO: { crescendo: 1.5741 },
+    WARLOCK: { hellfire: 1.3366 },
+    WARRIOR: { execute: 1.08 },
+});
+(function applyBalanceScales() {
+    for (const [classId, skills] of Object.entries(BALANCE_SCALES)) {
+        const tree = SKILL_TREES[classId];
+        if (!tree) continue;
+        for (const [id, k] of Object.entries(skills)) {
+            for (const t of Object.values(tree.trees || {})) {
+                const s = t.skills && t.skills[id];
+                if (!s || s._balanceScaled) continue;
+                if (Array.isArray(s.damageMultiplier)) s.damageMultiplier = s.damageMultiplier.map((v) => Math.round(v * k * 100) / 100);
+                else if (typeof s.damageMultiplier === 'number') s.damageMultiplier = Math.round(s.damageMultiplier * k * 100) / 100;
+                else if (typeof s.effect === 'function') {
+                    const orig = s.effect;
+                    s.effect = (level) => { const e = orig(level); if (e && typeof e.multiplier === 'number') return { ...e, multiplier: Math.round(e.multiplier * k * 100) / 100 }; return e; };
+                }
+                s._balanceScaled = true;
+            }
+        }
+    }
+})();
+
 function _skillInLineage(id, classId) {
     // A removed id can still exist for ANOTHER class (shared ids like divine_shield). Only keep the player's level if the
     // skill is still reachable through THEIR lineage; otherwise it is a ghost level with no UI and must be refunded.
