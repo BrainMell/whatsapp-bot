@@ -5771,14 +5771,25 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
         grant: (card) => grantCardCopy(senderJid, card),
       });
       if (!res.out && !res.card && res.text) return reply(res.text), true;
+      // OWNER 2026-12-05: the wheel animation goes FIRST and the result text
+      // is a separate message that drops only AFTER the clip is out. The clip
+      // used to ride as the caption of a single video message, so whenever the
+      // render was refused the spin showed as text-only with no wheel at all.
       const cap = spinEvent.caption(res, mine, p);
+      let mp4 = null;
       try {
-        const mp4 = await spinEvent.render(res, CARD_INDEX());
-        await inst.sock_ref.sendMessage(chatId, { video: mp4, caption: cap, gifPlayback: true, mimetype: 'video/mp4', mentions: [senderJid] });
+        mp4 = await spinEvent.render(res, CARD_INDEX());
       } catch (renderErr) {
         console.error('[spin] clip failed:', renderErr.message);
-        await reply(cap, { mentions: [senderJid] });
       }
+      if (mp4) {
+        try {
+          await inst.sock_ref.sendMessage(chatId, { video: mp4, gifPlayback: true, mimetype: 'video/mp4' });
+        } catch (sendErr) {
+          console.error('[spin] clip send failed:', sendErr.message);
+        }
+      }
+      await reply(cap, { mentions: [senderJid] });
       return true;
     }
 
