@@ -29,6 +29,7 @@ const sharpChild = require('./sharpChild');
 
 const UPLOAD_GAP_MS = 10 * 60 * 1000; // never two picture uploads within 10min
 const POLL_MS = 90 * 1000;
+const S_WHATSAPP_NET = 's.whatsapp.net';
 const lastUploadAt = new Map();
 const pollersStarted = new Set();
 
@@ -90,6 +91,27 @@ async function buildThemed(buf) {
   return res.buf;
 }
 
+// Square the ORIGINAL picture for the restore payload (clean 640x640 jpeg,
+// no festive layer).
+async function buildPlain(buf) {
+  const res = await sharpChild.runJob('pfp-xmas', buf, { plain: true }, 20000);
+  if (!res || !res.buf || !res.buf.length) throw new Error('pfp-xmas(plain): empty worker output');
+  return res.buf;
+}
+
+// Raw profile-picture IQ — baileys' own updateProfilePicture helper throws
+// 'No image processing library available' on this box (its sharp branch is
+// banned and the jimp fallback can never engage because the lib selector
+// still returns sharp first). We send the EXACT same wire node that baileys'
+// chats.js sends, with our own pre-sized 640x640 jpeg buffer.
+async function setPicture(sock, buf) {
+  await sock.query({
+    tag: 'iq',
+    attrs: { to: S_WHATSAPP_NET, type: 'set', xmlns: 'w:profile:picture' },
+    content: [{ tag: 'picture', attrs: { type: 'image' }, content: buf }],
+  });
+}
+
 function canUploadNow(botId) {
   const t = lastUploadAt.get(botId) || 0;
   return Date.now() - t > UPLOAD_GAP_MS;
@@ -113,7 +135,7 @@ async function sync(sock, botId, opts = {}) {
     const orig = await ensureBackup(sock, botId, selfJid);
     if (!orig) return { changed: false, state, reason: 'no-pfp' };
     const themed = await buildThemed(orig);
-    await sock.updateProfilePicture(selfJid, themed);
+    await setPicture(sock, themed);
     lastUploadAt.set(botId, Date.now());
     await setState(botId, 'themed');
     console.log(`🎅 [${botId}] xmas pfp applied (themed)`);
@@ -128,7 +150,8 @@ async function sync(sock, botId, opts = {}) {
     await setState(botId, 'original');
     return { changed: false, state: 'original', reason: 'no-backup' };
   }
-  await sock.updateProfilePicture(selfJid, orig);
+  const plain = await buildPlain(orig);
+  await setPicture(sock, plain);
   lastUploadAt.set(botId, Date.now());
   await setState(botId, 'original');
   console.log(`🎅 [${botId}] xmas pfp restored (original)`);
@@ -151,4 +174,4 @@ function startPolling(getSock, botId) {
   if (t.unref) t.unref();
 }
 
-module.exports = { sync, startPolling, buildThemed, ensureBackup, backupPath, getState, setState };
+module.exports = { sync, startPolling, buildThemed, buildPlain, setPicture, ensureBackup, backupPath, getState, setState };

@@ -329,7 +329,7 @@ async function opCardStaticPrepare(buf, opts = {}) {
 // ── XMAS PFP: square 640x640 WhatsApp profile picture with a festive ring,
 // snow and the santa hat asset top-center. Called via sharpChild.runJob(
 // 'pfp-xmas', buf) from utils/xmasPfp.js — never sharp in-process (GLib).
-async function opPfpXmas(buf) {
+async function opPfpXmas(buf, opts = {}) {
   if (!Buffer.isBuffer(buf)) throw new Error('no-buffer');
   if (looksLikeSvg(buf)) throw new Error('svg-unsupported');
   const meta = await sharp(buf, { failOn: 'error', ...LIMITS }).metadata();
@@ -344,6 +344,13 @@ async function opPfpXmas(buf) {
     .flatten({ background: '#ffffff' })
     .removeAlpha()
     .resize(SIZE, SIZE, { fit: 'cover', position: 'attention' });
+
+  // opts.plain -> square/flatten only (used to RESTORE the original pfp:
+  // the IQ payload must be a clean square jpeg, no festive layer).
+  if (opts.plain) {
+    const out = await base.jpeg({ quality: 88, chromaSubsampling: '4:4:4' }).toBuffer();
+    return { buf: out, plain: true };
+  }
 
   // Festive ring + snow — kept inside the circle WhatsApp crops to.
   const R1 = Math.round(SIZE * 0.445);
@@ -427,7 +434,7 @@ process.on('message', async (msg) => {
     else if (msg.op === 'asticker-frames') result = await opAstickerFrames(msg.buf);
     else if (msg.op === 'card-static-prepare') result = await opCardStaticPrepare(msg.buf, msg.opts || {});
     else if (msg.op === 'xmas-frame') result = await opCardStaticPrepare(msg.buf, { xmas: true }); // legacy alias
-    else if (msg.op === 'pfp-xmas') result = await opPfpXmas(msg.buf);
+    else if (msg.op === 'pfp-xmas') result = await opPfpXmas(msg.buf, msg.opts || {});
     else throw new Error('unknown-op:' + msg.op);
     clearTimeout(watchdog);
     try { process.send({ id: msg.id, ok: true, result, ms: Date.now() - t0 }); } catch { /* parent gone */ }
