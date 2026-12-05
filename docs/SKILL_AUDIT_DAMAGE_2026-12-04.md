@@ -1,4 +1,4 @@
-# Skill audit (Core & Sigil expansion) - data from the live trees, 45 classes, 249 skills
+# Skill audit, damage and energy balance (companion to SKILL_AUDIT_2026-12-04.md, which covers SP costs, prerequisites and duplicates)
 
 Measured from `skillTree.js` (damageMultiplier / energyCost / cooldown / skillPointCost at max level). No numbers were changed:
 combat resolution reads these arrays directly, so changes need the owner's sign-off per skill.
