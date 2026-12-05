@@ -1632,6 +1632,35 @@ function _thumbWarnOnce(msg) {
  * Go service is down/slow (thumbFromBuffer returns null and never throws).
  * sharp stays BANNED on Oracle (native segfault). Never throws.
  */
+function toStandardThumb(jpegBuf, targetW = 32) {
+  try {
+    const src = jpegJs.decode(jpegBuf, { useTArray: true, maxMemoryUsageInMB: 64 });
+    if (!src || !src.width || !src.height || src.width <= targetW) return jpegBuf;
+    const dw = targetW;
+    const dh = Math.max(1, Math.round(src.height * dw / src.width));
+    const out = Buffer.alloc(dw * dh * 4);
+    const fx = src.width / dw, fy = src.height / dh;
+    for (let y = 0; y < dh; y++) {
+      const y0 = Math.floor(y * fy), y1 = Math.max(y0 + 1, Math.min(src.height, Math.floor((y + 1) * fy)));
+      for (let x = 0; x < dw; x++) {
+        const x0 = Math.floor(x * fx), x1 = Math.max(x0 + 1, Math.min(src.width, Math.floor((x + 1) * fx)));
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let yy = y0; yy < y1; yy++) {
+          for (let xx = x0; xx < x1; xx++) {
+            const i = (yy * src.width + xx) * 4;
+            r += src.data[i]; g += src.data[i + 1]; b += src.data[i + 2]; n++;
+          }
+        }
+        const o = (y * dw + x) * 4;
+        out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; out[o + 3] = 255;
+      }
+    }
+    return Buffer.from(jpegJs.encode({ data: out, width: dw, height: dh }, 50).data);
+  } catch (_) {
+    return jpegBuf;
+  }
+}
+
 async function buildThumbnail(imgBuffer) {
   try {
     if (!imgBuffer || !imgBuffer.length) return FALLBACK_THUMB;
@@ -1669,6 +1698,7 @@ async function buildThumbnail(imgBuffer) {
       img = flat;
       thumb = await img.getBuffer("image/jpeg", { quality: 60 });
     }
+    thumb = toStandardThumb(thumb);
     if (_bufThumbCache.size >= _bufThumbCacheMax) {
       _bufThumbCache.delete(_bufThumbCache.keys().next().value); // drop oldest
     }
@@ -8440,6 +8470,11 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                         content.width = mediaDims.width;
                         content.height = mediaDims.height;
                       }
+                    }
+                    if (process.env.WA_SEND_DIAG === '1' && content && (content.image || content.video)) {
+                      let td = null;
+                      try { td = content.jpegThumbnail ? require('./utils/mediaDims').fromBuffer(Buffer.from(content.jpegThumbnail)) : null; } catch (_) {}
+                      console.log(`[SendDiag] ${chatId} ${content.image ? 'image' : 'video'} dims=${content.width || '-'}x${content.height || '-'} thumb=${td ? td.width + 'x' + td.height : '-'} mime=${content.mimetype || '-'} caption=${(content.caption || '').length}`);
                     }
                   } catch (_) {
                     // NEVER block or crash a send over a thumbnail problem.
