@@ -402,6 +402,8 @@ async function scenePlateCanvas(layers, dyingIdx, deadIdx, chrome) {
     const cuts = (layers.cuts || []).filter((x) => x && x.png && !(String(x.side) === 'enemy' && (dyingIdx.has(Math.floor(Number(x.index) || 0)) || __dead.has(Math.floor(Number(x.index) || 0)))));
     cuts.sort((a, b) => (Number(a.y) + Number(a.h)) - (Number(b.y) + Number(b.h)));
     try { c.save(); c.scale(kx, ky); await require('./groundShadow').paintShadows(c, { cuts, anchors: [] }, 1); c.restore(); } catch (e) {}
+    // 🔮 the party's Cores hover behind their owners here too (fallen ones dim) - death stills used to drop them
+    try { await require('../../registry').use('arcanecore').paintCores(c, Array.isArray(layers.anchors) ? layers.anchors : [], (chrome && chrome.players) || [], kx, { W: VW, H: VH }); } catch (e) { /* cosmetic */ }
     for (const x of cuts) { try { c.drawImage(await loadImage(Buffer.from(x.png, 'base64')), x.x * kx, x.y * ky, x.w * kx, x.h * ky); } catch (e) {} }
     // 🎞️ same HUD chrome as the card scenes — uniform in every death image
     if (chrome && process.env.DEATH_STILL_CHROME !== '0') {

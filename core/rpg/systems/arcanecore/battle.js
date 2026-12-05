@@ -14,11 +14,16 @@ function unitJid(u) {
   return u.jid || u.userId || u.id || null;
 }
 
+function isFallen(u) {
+  if (!u) return false;
+  if (u.isDead || u.justDied) return true;
+  const hp = Number(u.currentHP ?? (u.stats && u.stats.hp) ?? u.hp ?? 1);
+  return !(hp > 0);
+}
+// A Core accompanies its soul even in death: living -> bright and hovering, fallen -> dim, cracked and resting low.
 function eligible(u) {
   if (!u || u._isSummon || u.mode === 'summon') return false;
-  if (u.isDead || u.justDied) return false;
-  const hp = Number(u.currentHP ?? (u.stats && u.stats.hp) ?? u.hp ?? 1);
-  return hp > 0;
+  return true;
 }
 
 function spriteBuffer(jid, phase) {
@@ -54,7 +59,27 @@ async function spriteFor(jid, phase) {
   return { img: await loadImage(sb.png), glow: sb.glow };
 }
 
+function drawFallenCore(ctx, img, unit, side, W) {
+  const pos = place(unit, side, W);
+  const cy = unit.feetY - pos.d * 0.46;                       // settled near the ground, no bob
+  const { createCanvas } = require('canvas');
+  const t = createCanvas(Math.ceil(pos.d), Math.ceil(pos.d)), tc = t.getContext('2d');
+  tc.drawImage(img, 0, 0, t.width, t.height);
+  tc.globalCompositeOperation = 'source-atop';
+  tc.fillStyle = 'rgba(14,14,24,0.62)'; tc.fillRect(0, 0, t.width, t.height);   // drained of colour
+  tc.globalCompositeOperation = 'source-over';
+  tc.strokeStyle = 'rgba(0,0,0,0.75)'; tc.lineWidth = Math.max(1, pos.d * 0.012); tc.lineCap = 'round';
+  tc.beginPath(); tc.moveTo(t.width * 0.46, t.height * 0.22); tc.lineTo(t.width * 0.52, t.height * 0.42); tc.lineTo(t.width * 0.44, t.height * 0.58); tc.lineTo(t.width * 0.55, t.height * 0.80); tc.stroke();
+  tc.beginPath(); tc.moveTo(t.width * 0.52, t.height * 0.42); tc.lineTo(t.width * 0.68, t.height * 0.50); tc.stroke();
+  drawGroundShadow(ctx, pos.x, unit.feetY, pos.d, unit.feetY - cy);
+  ctx.save();
+  ctx.globalAlpha = 0.58;
+  ctx.drawImage(t, pos.x - pos.d / 2, cy - pos.d / 2, pos.d, pos.d);
+  ctx.restore();
+}
+
 function drawCore(ctx, img, glow, unit, side, W, o = {}) {
+  if (o.fallen) return drawFallenCore(ctx, img, unit, side, W);
   const bob = Math.sin(((o.phase || 0) / PHASES) * TAU) * 0.02;
   const pos = place(unit, side, W);
   const cy = pos.y + pos.d * bob;
@@ -135,7 +160,7 @@ async function paintCores(ctx, anchors, players, s, opts = {}) {
       if (!Number.isFinite(unit.cx) || !Number.isFinite(unit.feetY)) continue;
       const side = opts.side != null ? opts.side : (unit.cx < W / 2 ? -1 : 1);
       const acting = !!(act && (act.attackerSide || 'player') === 'player' && Number(act.attackerIndex || 0) === a.index && (act.skillName || act.vfx || act.ult));
-      drawCore(ctx, res.img, res.glow, unit, side, W, { phase, acting, ult: !!(act && act.ult) });
+      drawCore(ctx, res.img, res.glow, unit, side, W, { phase, acting: acting && !isFallen(u), ult: !!(act && act.ult), fallen: isFallen(u) });
     }
   } catch (e) {
     console.warn('[ArcaneCore] battle paint skipped:', e && e.message ? e.message : e);

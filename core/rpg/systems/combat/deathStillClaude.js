@@ -150,6 +150,7 @@ async function renderDeathStill({ layers, dying, deadIdx, chrome, quality = 0.9 
   const cuts = (layers.cuts || []).filter((x) => x && x.png && !(String(x.side) === 'enemy' && gone.has(Math.floor(Number(x.index) || 0))));
   cuts.sort((a, b) => (Number(a.y) + Number(a.h)) - (Number(b.y) + Number(b.h)));
   try { await require('./groundShadow').paintShadows(c, { cuts, anchors: [] }, 1); } catch (e) {}
+  try { await require('../../registry').use('arcanecore').paintCores(c, Array.isArray(layers.anchors) ? layers.anchors : [], (chrome && chrome.players) || [], 1, { W, H }); } catch (e) { /* cosmetic */ }
   const dyingCuts = dying.map((d) => ({ d, cut: (layers.cuts || []).find((x) => x && x.png && String(x.side) === 'enemy' && Math.floor(Number(x.index) || 0) === Math.floor(Number(d.index) || 0)) })).filter((x) => x.cut);
   // paint in depth order with the survivors so a dying enemy never overlaps one standing in front of it
   const all = cuts.map((x) => ({ y: Number(x.y) + Number(x.h), cut: x })).concat(dyingCuts.map((x) => ({ y: Number(x.cut.y) + Number(x.cut.h), dying: x })));
