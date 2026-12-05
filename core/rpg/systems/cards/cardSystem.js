@@ -2205,6 +2205,13 @@ function getTopImageUrls(topCards) {
 // internet Santa-hat asset (hat ON TOP of the frame) are added on top.
 // ANY failure returns the original buffer — decoration must never break a
 // card post. Animated art (GIF/WebM/MP4) is intentionally left alone.
+function isTallImage(buf) {
+  try {
+    const d = require('../../../utils/mediaDims').fromSource(buf);
+    return !!(d && d.width && d.height / d.width > 0.8);
+  } catch (e) { return true; }
+}
+
 function pngHasAlpha(buf) {
   if (!(buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47)) return false;
   const colorType = buf[25];
@@ -2221,11 +2228,11 @@ async function cardStaticPrepare(buf, chatId) {
     if (!Buffer.isBuffer(buf)) return buf;
     if (!(buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) &&
         !(buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF)) return buf; // static images only
-    if (!christmas.on(chatId) && !pngHasAlpha(buf)) return buf;
+    if (!christmas.on(chatId) && !pngHasAlpha(buf) && !isTallImage(buf)) return buf;
     const crypto = require('crypto');
     const sha = crypto.createHash('sha1').update(buf).digest('hex');
     const theme = christmas.on(chatId) ? 'x' : 'p';
-    const key = `${sha}:${theme}`;
+    const key = `${sha}:${theme}:b`;
     const hit = _cardPrepCache.get(key);
     if (hit) return hit;
     const res = await sharpChild.runJob('card-static-prepare', buf, { xmas: theme === 'x' });

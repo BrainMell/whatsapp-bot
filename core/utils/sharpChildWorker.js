@@ -215,6 +215,25 @@ async function opNormalize(buf, opts = {}) {
 //      assets/xmas/santa_hat.png (pngimg.com, RGBA). If the asset is
 //      missing the SVG-drawn fallback hat is used instead.
 // Output is ALWAYS opaque JPEG q92 — no alpha ever leaves this worker.
+const BUBBLE_MAX_HW = Number(process.env.CARD_BUBBLE_MAX_HW) > 0 ? Number(process.env.CARD_BUBBLE_MAX_HW) : 0.8;
+
+async function fitBubble(jpegBuf) {
+  const m = await sharp(jpegBuf, { failOn: 'error', ...LIMITS }).metadata();
+  const w = m.width, h = m.height;
+  if (!w || !h || h / w <= BUBBLE_MAX_HW) return jpegBuf;
+  const W2 = Math.ceil(h / BUBBLE_MAX_HW);
+  const bg = await sharp(jpegBuf, { failOn: 'error', ...LIMITS })
+    .resize(W2, h, { fit: 'cover' })
+    .blur(28)
+    .modulate({ brightness: 0.55 })
+    .toBuffer();
+  const left = Math.round((W2 - w) / 2);
+  return sharp(bg)
+    .composite([{ input: jpegBuf, top: 0, left }])
+    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
+    .toBuffer();
+}
+
 async function opCardStaticPrepare(buf, opts = {}) {
   if (!Buffer.isBuffer(buf)) throw new Error('no-buffer');
   if (looksLikeSvg(buf)) throw new Error('svg-unsupported');
@@ -231,7 +250,7 @@ async function opCardStaticPrepare(buf, opts = {}) {
 
   if (!opts.xmas) {
     // Theme off: still flatten (the WhatsApp alpha-render fix applies 24/7).
-    const out = await base.jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer();
+    const out = await fitBubble(await base.jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer());
     return { buf: out, flattened: true, xmas: false };
   }
 
@@ -300,10 +319,10 @@ async function opCardStaticPrepare(buf, opts = {}) {
     composites.push({ input: hatSvg, top: 0, left: 0 });
   }
 
-  const out = await base
+  const out = await fitBubble(await base
     .composite(composites)
     .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
-    .toBuffer();
+    .toBuffer());
   return { buf: out, flattened: true, xmas: true };
 }
 
