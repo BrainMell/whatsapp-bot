@@ -1451,6 +1451,36 @@ setInterval(() => {
 //     in the PM2 log instead of being silently swallowed.
 // ════════════════════════════════════════════════════════════════════════
 
+// 🎄 GENERIC XMAS IMAGE DECORATOR (owner 2026-12-05: "the images generated for the collections and games and yada yada should all be
+// Christmas themed"): in a theme-enabled chat EVERY bot-generated image buffer (collection grids, game boards, shop/profile cards...)
+// gets the same festive frame + Santa hat the card art gets, through the existing sharp worker (own process, never blocks).
+// Skips: already-decorated buffers (cards), animated media, tiny/extreme-aspect images, anything that fails (fail-open - the plain
+// image still posts). XMAS_ALL_IMAGES=0 turns it off while leaving the rest of the theme alone.
+const _xmasGenCache = new Map();
+async function xmasDecorateGeneric(buf, chatId) {
+  try {
+    if (process.env.XMAS_ALL_IMAGES === '0' || !Buffer.isBuffer(buf) || buf.length < 2000) return buf;
+    const _xc = require('./utils/christmas');
+    if (!_xc.on(chatId) || _xc.isDecorated(buf)) return buf;
+    const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
+    const isJpg = buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF;
+    if (!isPng && !isJpg) return buf;
+    const d = require('./utils/mediaDims').fromSource(buf);
+    if (!d || Math.min(d.width, d.height) < 200 || d.height / d.width > 2.4 || d.width / d.height > 3) return buf;
+    const key = require('crypto').createHash('sha1').update(buf).digest('hex');
+    if (_xmasGenCache.has(key)) return _xmasGenCache.get(key);
+    const res = await Promise.race([
+      require('./utils/sharpChild').runJob('card-static-prepare', buf, { xmas: true, keepAlpha: true }),
+      new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]);
+    const out = res && res.buf ? res.buf : buf;
+    if (out !== buf) _xc.markDecorated(out);
+    if (_xmasGenCache.size > 60) _xmasGenCache.clear();
+    _xmasGenCache.set(key, out);
+    return out;
+  } catch (e) { return buf; }
+}
+
 // ════════════ WHATSAPP THUMBNAIL SYSTEM (rebuilt 2026-09-14) ════════════
 // WhatsApp renders the sender-supplied `jpegThumbnail` as the blurred
 // media preview before the full image downloads. The old system injected
@@ -8384,6 +8414,11 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                 const _origSendMessage = sock.sendMessage.bind(sock);
                 sock.sendMessage = async (chatId, content, options = {}) => {
                   try {
+                    if (content && Buffer.isBuffer(content.image) && !content.gifPlayback) {
+                      const _before = content.image;
+                      content.image = await xmasDecorateGeneric(_before, chatId);
+                      if (content.image !== _before) { delete content.jpegThumbnail; delete content.width; delete content.height; if (content.image[0] === 0x89) content.mimetype = 'image/png'; }   // new bytes -> thumbnail/dims/type must follow
+                    }
                     if (content && !content.jpegThumbnail && content.image) {
                       content.jpegThumbnail = await buildThumbnailSmart(content.image);
                     } else if (content && !content.jpegThumbnail && content.video) {

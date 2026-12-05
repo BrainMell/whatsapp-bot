@@ -81,4 +81,10 @@ function head(text, left = '🎄', right = '❄️') {
   return on() ? `${left} *${text}* ${right}` : `*${text}*`;
 }
 
-module.exports = { on, isEnabled, setEnabled, setGroup, head, refresh, enter, withChat, known, learn, chatAllowed };
+// Buffers that already carry the festive treatment (cards, frames) - the generic image decorator skips these so nothing is
+// framed twice. WeakSet: costs nothing and never keeps a buffer alive.
+const _decorated = new WeakSet();
+function markDecorated(buf) { try { if (buf && typeof buf === 'object') _decorated.add(buf); } catch (e) { /* ignore */ } return buf; }
+function isDecorated(buf) { try { return !!buf && _decorated.has(buf); } catch (e) { return false; } }
+
+module.exports = { markDecorated, isDecorated, on, isEnabled, setEnabled, setGroup, head, refresh, enter, withChat, known, learn, chatAllowed };

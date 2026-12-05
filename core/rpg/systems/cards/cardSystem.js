@@ -2241,6 +2241,7 @@ async function cardStaticPrepare(buf, chatId) {
     if (hit) return hit;
     const res = await sharpChild.runJob('card-static-prepare', buf, { xmas: theme === 'x', keepAlpha: !flat });
     const out = (res && res.buf) ? res.buf : buf;
+    if (res && res.buf && theme === 'x') christmas.markDecorated(out);
     if (_cardPrepCache.size > 120) _cardPrepCache.clear();
     _cardPrepCache.set(key, out);
     return out;
