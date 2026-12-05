@@ -1,46 +1,66 @@
-// ============================================
-// CHRISTMAS THEME (owner 2026-12-05 Mellow): bot-wide festive skin with a
-// runtime off switch. Covers: card frames + Santa hats (see
-// sharpChildWorker op 'xmas-frame'), caption header sprinkles, menu banners,
-// economy game headers. The RPG (combat/classes/skills) is untouched.
-//
-// USAGE:
-//   const christmas = require('../utils/christmas');   (path depth varies)
-//   if (christmas.on()) ...                            sync flag, cheap
-//   christmas.head('CARD APPEARED')                    -> '🎄 *CARD APPEARED* ❄️' or '*CARD APPEARED*'
-//   await christmas.setEnabled(false)                  (toggle command)
-//
-// The flag lives in the System collection (key christmas_theme), so one box
-// toggles it for the whole fleet; every process refreshes its local copy
-// every 45s (and immediately on set). Missing doc = ON (theme ships enabled,
-// owner asked for the switch, not for a disabled default).
-// ============================================
 'use strict';
 
+const { AsyncLocalStorage } = require('async_hooks');
 const System = require('../models/System');
 
 const KEY = 'christmas_theme';
+const GROUPS_KEY = 'christmas_groups';
 const REFRESH_MS = 45 * 1000;
+const NAME_RE = /omniverse|espace\s*priv|tavern/;
 
+const als = new AsyncLocalStorage();
 let flag = true;
+let pinned = new Set();
+const learned = new Map();
+
+function norm(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
 
 function refresh() {
   System.findOne({ key: KEY }).lean()
     .then((d) => { flag = d ? !!d.value : true; })
-    .catch(() => { /* keep last known value */ });
+    .catch(() => {});
+  System.findOne({ key: GROUPS_KEY }).lean()
+    .then((d) => { pinned = new Set(Array.isArray(d && d.value) ? d.value : []); })
+    .catch(() => {});
 }
 refresh();
 const _t = setInterval(refresh, REFRESH_MS);
 if (_t.unref) _t.unref();
 
-// Cheap synchronous check for hot caption paths — reads the bg-refreshed flag.
-const on = () => flag;
+function enter(chatId) {
+  als.enterWith({ chatId: chatId || null });
+}
+
+function withChat(chatId, fn) {
+  return als.run({ chatId: chatId || null }, fn);
+}
+
+function known(chatId) {
+  return learned.has(chatId);
+}
+
+function learn(chatId, subject) {
+  learned.set(chatId, NAME_RE.test(norm(subject)));
+}
+
+function chatAllowed(chatId) {
+  if (!chatId || !String(chatId).endsWith('@g.us')) return false;
+  return pinned.has(chatId) || learned.get(chatId) === true;
+}
+
+function on(chatId) {
+  if (!flag) return false;
+  const id = chatId || (als.getStore() || {}).chatId;
+  return chatAllowed(id);
+}
 
 async function isEnabled() {
   try {
     const d = await System.findOne({ key: KEY }).lean();
     flag = d ? !!d.value : true;
-  } catch (e) { /* keep last known */ }
+  } catch (e) {}
   return flag;
 }
 
@@ -49,10 +69,16 @@ async function setEnabled(v) {
   await System.updateOne({ key: KEY }, { $set: { value: !!v } }, { upsert: true });
 }
 
-// Header decorator for caption titles: 'CARD APPEARED' -> '🎄 *CARD APPEARED* ❄️'
-// when the theme is on, unchanged bold otherwise. left/right default festive.
+async function setGroup(chatId, enabled) {
+  const next = new Set(pinned);
+  if (enabled) next.add(chatId); else next.delete(chatId);
+  pinned = next;
+  if (!enabled) learned.set(chatId, false);
+  await System.updateOne({ key: GROUPS_KEY }, { $set: { value: [...next] } }, { upsert: true });
+}
+
 function head(text, left = '🎄', right = '❄️') {
   return on() ? `${left} *${text}* ${right}` : `*${text}*`;
 }
 
-module.exports = { on, isEnabled, setEnabled, head, refresh };
+module.exports = { on, isEnabled, setEnabled, setGroup, head, refresh, enter, withChat, known, learn, chatAllowed };

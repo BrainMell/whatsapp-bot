@@ -1186,7 +1186,7 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
   await stat.save();
 
   const price   = calcPrice(card.tier, stat.totalSpawned, stat.maxCopies);
-  const caption = buildSpawnCaption(card, stat.totalSpawned, stat.maxCopies, price) + (spinGuaranteed ? `\n\n🔴 *SPIN TOKEN CARD* — claim it for a guaranteed spin token!` : '');
+  const caption = christmas.withChat(targetGroup, () => buildSpawnCaption(card, stat.totalSpawned, stat.maxCopies, price)) + (spinGuaranteed ? `\n\n🔴 *SPIN TOKEN CARD* — claim it for a guaranteed spin token!` : '');
 
   try {
     if (isAnimatedCard(card)) {
@@ -2205,15 +2205,26 @@ function getTopImageUrls(topCards) {
 // internet Santa-hat asset (hat ON TOP of the frame) are added on top.
 // ANY failure returns the original buffer — decoration must never break a
 // card post. Animated art (GIF/WebM/MP4) is intentionally left alone.
+function pngHasAlpha(buf) {
+  if (!(buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47)) return false;
+  const colorType = buf[25];
+  if (colorType === 4 || colorType === 6) return true;
+  const idat = buf.indexOf('IDAT');
+  const end = idat > 0 ? idat : Math.min(buf.length, 4096);
+  const trns = buf.indexOf('tRNS');
+  return trns > 0 && trns < end;
+}
+
 const _cardPrepCache = new Map(); // sha1:theme -> prepared buffer (bounded)
-async function cardStaticPrepare(buf) {
+async function cardStaticPrepare(buf, chatId) {
   try {
     if (!Buffer.isBuffer(buf)) return buf;
     if (!(buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) &&
         !(buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF)) return buf; // static images only
+    if (!christmas.on(chatId) && !pngHasAlpha(buf)) return buf;
     const crypto = require('crypto');
     const sha = crypto.createHash('sha1').update(buf).digest('hex');
-    const theme = christmas.on() ? 'x' : 'p';
+    const theme = christmas.on(chatId) ? 'x' : 'p';
     const key = `${sha}:${theme}`;
     const hit = _cardPrepCache.get(key);
     if (hit) return hit;
@@ -2232,7 +2243,7 @@ async function sendCardMedia(sock, chatId, buffer, caption, mentions) {
   const isPng  = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47;
   const isJpeg = buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF;
   if (isPng || isJpeg) {
-    const decorated = await cardStaticPrepare(buffer);
+    const decorated = await cardStaticPrepare(buffer, chatId);
     return await sock.sendMessage(chatId, { image: decorated, caption, ...m });
   }
   const isGif  = buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38; // 'GIF8'

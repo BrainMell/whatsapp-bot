@@ -1629,9 +1629,12 @@ async function buildThumbnail(imgBuffer) {
     }
     if (!thumb) {
       const { Jimp } = require("jimp");
-      const img = await Jimp.read(imgBuffer);
+      let img = await Jimp.read(imgBuffer);
       img.scaleToFit({ w: 120, h: 120 });
       if (!img.bitmap?.width) return FALLBACK_THUMB;
+      const flat = new Jimp({ width: img.bitmap.width, height: img.bitmap.height, color: 0xffffffff });
+      flat.composite(img, 0, 0);
+      img = flat;
       thumb = await img.getBuffer("image/jpeg", { quality: 60 });
     }
     if (_bufThumbCache.size >= _bufThumbCacheMax) {
@@ -8444,6 +8447,9 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                         if (!s) continue;
                         const silentFor = now - (global.waLastInbound[bid] || now);
                         if (silentFor < 180000) continue; // traffic flowing
+                        global.waWatchLastProbe = global.waWatchLastProbe || {};
+                        if (now - (global.waWatchLastProbe[bid] || 0) < 170000) continue;
+                        global.waWatchLastProbe[bid] = now;
                         const probe = await Promise.race([
                           s.groupFetchAllParticipating().then(() => true).catch(() => false),
                           new Promise((res) => setTimeout(() => res(false), 20000)),
@@ -8481,10 +8487,10 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                               if (v > peerLastIn) peerLastIn = v;
                             }
                           } catch (_) { /* Mongo hiccup → treat as no-peer this tick */ }
-                          const peerActive = peerLastIn > 0 && peerLastIn > now - 300000;
+                          const peerActive = peerLastIn > 0 && peerLastIn > now - 120000 && silentFor > 1200000;
                           if (peerActive) {
                             const lastForce = global.waWatchLastForce[bid] || 0;
-                            if (now - lastForce > 240000) {
+                            if (now - lastForce > 1800000) {
                               console.log(`🛡️ [${bid}] WATCHDOG: delivery-starved (peer active ${Math.round((now - peerLastIn) / 1000)}s ago, us silent ${Math.round(silentFor / 1000)}s, API alive) — forcing reconnect to restore the message stream`);
                               global.waWatchLastForce[bid] = now;
                               global.waLastInbound[bid] = now;
@@ -8492,8 +8498,6 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                             } else {
                               global.waLastInbound[bid] = now; // just reconnected; give it time
                             }
-                          } else {
-                            global.waLastInbound[bid] = now; // socket alive, genuinely quiet
                           }
                         }
                       } catch (e) { /* per-bot isolation */ }
@@ -9447,6 +9451,15 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
               }
 
               // ✅ Real message - reset zombie silence timer
+              try {
+                const _xc = require('./utils/christmas');
+                const _xid = m.key && m.key.remoteJid;
+                _xc.enter(_xid);
+                if (_xid && String(_xid).endsWith('@g.us') && !_xc.known(_xid)) {
+                  const _xmd = await getGroupMetadata(_xid);
+                  if (_xmd && _xmd.subject) _xc.learn(_xid, _xmd.subject);
+                }
+              } catch (_) {}
               recordUpsert(BOT_ID);
               global.waLastInbound[BOT_ID] = Date.now(); // 🛡️ watchdog liveness clock (real messages only — see note at handler top)
               // 🛡️ 2026-12-05: share the inbound stamp fleet-wide. Bots are
@@ -11148,19 +11161,29 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                   // festive skin: card frames + Santa hats, caption sprinkles,
                   // menu banners, economy game headers. Flag is shared through
                   // the System collection, so one box toggles the whole fleet.
-                  if (lowerTxt.startsWith('.') && /^\S+\s*xmas(\s+(on|off))?$/.test(lowerTxt)) {
+                  if (lowerTxt.startsWith('.') && /^\S+\s*xmas(\s+(on|off|here|remove))?$/.test(lowerTxt)) {
                     if (!isOwner) {
                       await sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Only the bot owner can change the Christmas theme.' });
                       return;
                     }
-                    const _xmasArg = (lowerTxt.match(/^\S+\s*xmas(?:\s+(on|off))?$/) || [])[1];
+                    const _xmasArg = (lowerTxt.match(/^\S+\s*xmas(?:\s+(on|off|here|remove))?$/) || [])[1];
+                    const _xc = require('./utils/christmas');
                     try {
-                      if (_xmasArg === 'on') { await require('./utils/christmas').setEnabled(true); }
-                      else if (_xmasArg === 'off') { await require('./utils/christmas').setEnabled(false); }
-                      const _xmasNow = await require('./utils/christmas').isEnabled();
+                      if (_xmasArg === 'on') { await _xc.setEnabled(true); }
+                      else if (_xmasArg === 'off') { await _xc.setEnabled(false); }
+                      else if (_xmasArg === 'here' || _xmasArg === 'remove') {
+                        if (!String(chatId).endsWith('@g.us')) {
+                          await sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Use this inside a group.' });
+                          return;
+                        }
+                        await _xc.setGroup(chatId, _xmasArg === 'here');
+                      }
+                      const _xmasNow = await _xc.isEnabled();
+                      const _xmasHere = _xc.chatAllowed(chatId);
+                      const _p = botConfig.getPrefix();
                       const _xmasMsg = _xmasNow
-                        ? `🎄 *CHRISTMAS MODE ON* 🎄\n❄️ Cards get festive frames + Santa hats, captions and menus go merry.\n🎅 Turn it off with \`${botConfig.getPrefix()} xmas off\``
-                        : `🎄 *CHRISTMAS MODE OFF*\n❄️ Everything is back to its normal look.\n🎅 Turn it on with \`${botConfig.getPrefix()} xmas on\``;
+                        ? `🎄 *CHRISTMAS MODE ON* 🎄\n❄️ Active only in Omniverse, Espace Privé and the Tavern (matched by group name), plus any group added with \`${_p} xmas here\`.\n🎅 This chat: ${_xmasHere ? 'festive' : 'normal'}\n🎅 Off for everyone: \`${_p} xmas off\``
+                        : `🎄 *CHRISTMAS MODE OFF*\n❄️ Everything is back to its normal look.\n🎅 Turn it on with \`${_p} xmas on\``;
                       await sock.sendMessage(chatId, { text: BOT_MARKER + _xmasMsg });
                     } catch (e) {
                       console.error('[xmas] toggle failed:', e.message);

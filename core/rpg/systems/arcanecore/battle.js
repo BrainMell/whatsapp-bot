@@ -5,6 +5,7 @@ const TAU = Math.PI * 2;
 const PHASES = 8;
 const SPRITE_PX = 192;
 const CACHE_MAX = 96;
+const MAX_PHASES_PER_CORE = 2;
 const cache = new Map();
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -35,14 +36,25 @@ function spriteBuffer(jid, phase) {
   const had = !!(user.core && user.core.seed);
   const snap = api.snapshot(user);
   if (!had) { try { eco.scheduleSave(jid); } catch (e) { /* cosmetic */ } }
-  const key = `${api.signature(snap)}|${phase}`;
+  const sig = api.signature(snap);
+  let usePhase = phase;
+  const have = [];
+  for (let p = 0; p < PHASES; p++) if (cache.has(`${sig}|${p}`)) have.push(p);
+  if (!have.includes(phase) && have.length >= MAX_PHASES_PER_CORE) {
+    usePhase = have.reduce((b, p) => {
+      const d = Math.min(Math.abs(p - phase), PHASES - Math.abs(p - phase));
+      const db = Math.min(Math.abs(b - phase), PHASES - Math.abs(b - phase));
+      return d < db ? p : b;
+    }, have[0]);
+  }
+  const key = `${sig}|${usePhase}`;
   let png = cache.get(key);
   if (png) {
     cache.delete(key);
     cache.set(key, png);
   } else {
     const { renderCoreSprite } = require('./renderer');
-    png = renderCoreSprite(snap.core, snap.sigils, snap.stage, { traits: snap.state.traits, size: SPRITE_PX, t: phase / PHASES });
+    png = renderCoreSprite(snap.core, snap.sigils, snap.stage, { traits: snap.state.traits, size: SPRITE_PX, t: usePhase / PHASES });
     cache.set(key, png);
     while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
   }
