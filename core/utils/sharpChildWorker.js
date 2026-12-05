@@ -326,6 +326,61 @@ async function opCardStaticPrepare(buf, opts = {}) {
   return { buf: out, flattened: true, xmas: true };
 }
 
+// ── XMAS PFP: square 640x640 WhatsApp profile picture with a festive ring,
+// snow and the santa hat asset top-center. Called via sharpChild.runJob(
+// 'pfp-xmas', buf) from utils/xmasPfp.js — never sharp in-process (GLib).
+async function opPfpXmas(buf) {
+  if (!Buffer.isBuffer(buf)) throw new Error('no-buffer');
+  if (looksLikeSvg(buf)) throw new Error('svg-unsupported');
+  const meta = await sharp(buf, { failOn: 'error', ...LIMITS }).metadata();
+  if (!meta.width || !meta.height) throw new Error('no-dimensions');
+  if (!ALLOWED_FORMATS.has(meta.format)) throw new Error('format(' + meta.format + ')');
+
+  const SIZE = 640; // WhatsApp stores profile pictures at 640x640
+  const C = SIZE / 2;
+  // cover-fit keeps the salient part (face) centered; the top-left square
+  // crop inside baileys' updateProfilePicture then becomes a no-op.
+  const base = sharp(buf, { failOn: 'error', ...LIMITS })
+    .flatten({ background: '#ffffff' })
+    .removeAlpha()
+    .resize(SIZE, SIZE, { fit: 'cover', position: 'attention' });
+
+  // Festive ring + snow — kept inside the circle WhatsApp crops to.
+  const R1 = Math.round(SIZE * 0.445);
+  const R2 = Math.round(SIZE * 0.415);
+  const flakes = [
+    [0.20, 0.30, 7], [0.78, 0.26, 6], [0.30, 0.72, 6], [0.70, 0.78, 7],
+    [0.16, 0.55, 5], [0.84, 0.52, 5], [0.42, 0.20, 5], [0.60, 0.84, 5],
+    [0.24, 0.46, 4], [0.74, 0.44, 4], [0.50, 0.62, 5], [0.35, 0.86, 4],
+  ].map(([fx, fy, r]) => `<circle cx="${Math.round(fx * SIZE)}" cy="${Math.round(fy * SIZE)}" r="${r}" fill="#ffffff" opacity="0.85"/>`).join('\n  ');
+  const svg = `<svg width="${SIZE}" height="${SIZE}" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="${C}" cy="${C}" r="${R1}" fill="none" stroke="#c62828" stroke-width="9" opacity="0.85"/>
+  <circle cx="${C}" cy="${C}" r="${R2}" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.9"/>
+  ${flakes}
+</svg>`;
+
+  const composites = [{ input: Buffer.from(svg), top: 0, left: 0 }];
+
+  // Santa hat asset — top-center over the head area, gentle tilt (asset is
+  // 500x408 → ratio 0.816). ON TOP of the ring, same layering as the cards.
+  let hatBuf = null;
+  try { hatBuf = await sharp(HAT_ASSET_PATH, { failOn: 'none' }).png().toBuffer(); } catch { hatBuf = null; }
+  if (hatBuf) {
+    const hatW = Math.round(SIZE * 0.46);
+    const hatH = Math.round(hatW * 0.82);
+    const hatPng = await sharp(hatBuf, { failOn: 'none' })
+      .resize(hatW, hatH, { fit: 'fill' })
+      .rotate(9, { background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer();
+    const hm = await sharp(hatPng).metadata();
+    composites.push({ input: hatPng, top: 0, left: Math.max(0, Math.round((SIZE - hm.width) / 2)) });
+  }
+
+  const out = await base.composite(composites).jpeg({ quality: 88, chromaSubsampling: '4:4:4' }).toBuffer();
+  return { buf: out };
+}
+
 async function opAstickerFrames(buf) {
   let pages = 1;
   try { pages = Math.max(1, (await sharp(buf, { pages: -1, ...LIMITS }).metadata()).pages || 1); } catch { /* single */ }
@@ -372,6 +427,7 @@ process.on('message', async (msg) => {
     else if (msg.op === 'asticker-frames') result = await opAstickerFrames(msg.buf);
     else if (msg.op === 'card-static-prepare') result = await opCardStaticPrepare(msg.buf, msg.opts || {});
     else if (msg.op === 'xmas-frame') result = await opCardStaticPrepare(msg.buf, { xmas: true }); // legacy alias
+    else if (msg.op === 'pfp-xmas') result = await opPfpXmas(msg.buf);
     else throw new Error('unknown-op:' + msg.op);
     clearTimeout(watchdog);
     try { process.send({ id: msg.id, ok: true, result, ms: Date.now() - t0 }); } catch { /* parent gone */ }

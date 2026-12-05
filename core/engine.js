@@ -6984,11 +6984,19 @@ What to do:
     // festive while the theme is on (`.xmas off` restores the plain banner).
     const _christmas = require('./utils/christmas');
     const GET_BANNER = (title) => {
+      if (_christmas.on()) {
+        // 🎄 XMAS MENU CARD (owner 2026-12-05): fully decorated festive card —
+        // snow on the top corners, gifts on the bottom, hat+tree in the title.
+        return `❄️ ┏━━━━━━━━━━━━━━━┓ ❄️
+┃   🎄 ${title} 🎄
+🎁 ┗━━━━━━━━━━━━━━━┛ 🎁
+❄️  _Merry Krismasuu from the whole bot crew!_ ❄️`;
+      }
       // Ensure title fits or is handled
-      const t = _christmas.on() ? `🎄 ${title} 🎄` : title;
+      const t = title;
       return `┏━━━━━━━━━━━━━━━┓
 ┃   ${t}
-┗━━━━━━━━━━━━━━━┛${_christmas.on() ? '\n❄️  _Merry Krismasuu from the whole bot crew!_ ❄️' : ''}`;
+┗━━━━━━━━━━━━━━━┛`;
     };
 
     const CATEGORY_EMOJIS = {
@@ -8307,6 +8315,19 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
               });
               console.log(`✅ [${BOT_ID}] WhatsApp connected (open).`);
               isRekeying = false; // BOT IS STABLE
+              // 🎅 XMAS PFP (owner 2026-12-05): align the bot's profile picture
+              // with the shared christmas_theme flag (apply/restore once per
+              // change) and keep watching it every 90s (fleet-wide propagation).
+              try {
+                const _xmasPfp = require('./utils/xmasPfp');
+                const _bootSock = sock;
+                setTimeout(() => {
+                  Promise.resolve(_xmasPfp.sync(_bootSock, BOT_ID))
+                    .then((r) => { if (r && r.changed) console.log(`🎅 [${BOT_ID}] xmas pfp synced on boot -> ${r.state}`); })
+                    .catch((e) => console.error('[xmasPfp] boot sync failed:', e && e.message ? e.message : e));
+                }, 8 * 1000);
+                _xmasPfp.startPolling(() => _bootSock, BOT_ID);
+              } catch (e) { console.error('[xmasPfp] init failed:', e && e.message ? e.message : e); }
               // 🤝 owner-shield: tell the sibling bots which accounts are ours (so they re-promote us if we are demoted by a non-owner/non-creator)
               try { void require('./utils/ownerAdminGuard').registerSelf(sock, BOT_ID); } catch (e) { /* best-effort */ }
 
@@ -11182,11 +11203,24 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       }
                       const _xmasNow = await _xc.isEnabled();
                       const _xmasHere = _xc.chatAllowed(chatId);
+                      // 🎅 PFP SYNC (owner 2026-12-05): the bot's own profile
+                      // picture follows the flag — festive hat while ON, the
+                      // backed-up original restored on OFF. Fire-and-log only:
+                      // failures never block the toggle reply.
+                      let _pfpNote = '';
+                      if (_xmasArg === 'on' || _xmasArg === 'off') {
+                        try {
+                          const _pfpRes = await require('./utils/xmasPfp').sync(sock, botConfig.getBotId(), { enabled: _xmasArg === 'on' });
+                          if (_pfpRes && _pfpRes.changed) _pfpNote = _xmasArg === 'on' ? '\n🎅 Bot profile picture: festive hat on!' : '\n🎅 Bot profile picture: original restored.';
+                        } catch (_pfpe) {
+                          console.error('[xmasPfp] toggle sync failed:', _pfpe && _pfpe.message ? _pfpe.message : _pfpe);
+                        }
+                      }
                       const _p = botConfig.getPrefix();
                       const _xmasMsg = _xmasNow
                         ? `🎄 *CHRISTMAS MODE ON* 🎄\n❄️ Active only in Omniverse, Espace Privé and the Tavern (matched by group name), plus any group added with \`${_p} xmas here\`.\n🎅 This chat: ${_xmasHere ? 'festive' : 'normal'}\n🎅 Off for everyone: \`${_p} xmas off\``
                         : `🎄 *CHRISTMAS MODE OFF*\n❄️ Everything is back to its normal look.\n🎅 Turn it on with \`${_p} xmas on\``;
-                      await sock.sendMessage(chatId, { text: BOT_MARKER + _xmasMsg });
+                      await sock.sendMessage(chatId, { text: BOT_MARKER + _xmasMsg + _pfpNote });
                     } catch (e) {
                       console.error('[xmas] toggle failed:', e.message);
                       await sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Could not change the Christmas theme right now.' });
