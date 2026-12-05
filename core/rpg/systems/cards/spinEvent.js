@@ -440,9 +440,22 @@ async function cardsText(cardOf) {
   return `🎰 *WHEEL CARDS* (${CFG.slots} slots)\n━━━━━━━━━━━━━━━\n👑 *Tier 6*\n${line('6')}\n\n🏆 *Tier 5*\n${line('5')}`;
 }
 
+async function cardsImage(cardOf, index) {
+  await loadCfg();
+  const g = normG(await readDoc(G_KEY));
+  const won = new Set([...g.t5Won, ...g.t6Won, ...g.legWon]);
+  return wheel.wheelCardsStill({
+    ids6: CFG.cards['6'].filter((id) => cardOf(id)),
+    ids5: CFG.cards['5'].filter((id) => cardOf(id)),
+    cards: index,
+    slotCount: CFG.slots,
+    won,
+  });
+}
+
 async function stillImage(cards) {
   await loadCfg();
   return wheel.wheelStill({ cardIds: wheelIds().filter((id) => cards[id]), cards, slotCount: CFG.slots });
 }
 
-module.exports = { renderToken, prewarm, decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, stillImage, loadCfg, getCfg: () => CFG, normG, normP };
+module.exports = { renderToken, prewarm, decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, cardsImage, stillImage, loadCfg, getCfg: () => CFG, normG, normP };

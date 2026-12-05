@@ -717,4 +717,106 @@ async function wheelStill({ cardIds, cards, slotCount }) {
   return cv.toBuffer('image/png');
 }
 
-module.exports = { spinClip, chestClip, tokenClip, wheelStill, layout };
+// OWNER 2026-12-05: the mod wheel-cards list as an IMAGE CARD — one tile per
+// prize (art, name, id, tier border) with a gold WON banner on claimed cards.
+// Same visual language as the wheel (backdrop / title / card tiles / crown).
+async function wheelCardsStill({ ids6, ids5, cards, slotCount, won }) {
+  const W = 1120;
+  const PAD = 36;
+  const COLS = 4;
+  const GAP = 20;
+  const TW = Math.floor((W - PAD * 2 - GAP * (COLS - 1)) / COLS);
+  const ART = 208;
+  const ROWH = ART + 68;
+  const rows = (n) => Math.ceil(n / COLS);
+  const H = 96 + 44 + rows(ids6.length) * ROWH + 44 + rows(ids5.length) * ROWH + 24;
+  const cv = createCanvas(W, H);
+  const c = cv.getContext('2d');
+
+  // backdrop (same palette as wheelStill, scaled to the wide canvas)
+  c.fillStyle = '#04050b';
+  c.fillRect(0, 0, W, H);
+  const g = c.createRadialGradient(W / 2, 60, 40, W / 2, H / 2, H * 0.85);
+  g.addColorStop(0, 'hsl(230,45%,17%)');
+  g.addColorStop(1, '#04050b');
+  c.fillStyle = g;
+  c.fillRect(0, 0, W, H);
+  const stars = makeStars(70, 7);
+  for (const s of stars) {
+    c.globalAlpha = 0.2 + 0.5 * Math.abs(Math.sin(s.p));
+    c.fillStyle = '#fff';
+    c.fillRect((s.x / S) * W, (s.y / S) * H, s.s, s.s);
+  }
+  c.globalAlpha = 1;
+
+  const wonSet = won || new Set();
+  const total = ids6.length + ids5.length;
+  const trunc = (t, n) => (String(t || '').length > n ? `${String(t).slice(0, n - 1)}…` : String(t || ''));
+
+  title(c, 'WHEEL CARDS', 62, 32, '#fff', '#05070c', W / 2);
+  c.font = 'bold 15px ' + UI;
+  c.fillStyle = '#9fb0c8';
+  c.textAlign = 'right';
+  c.fillText(`${slotCount} slots · ${wonSet.size}/${total} claimed`, W - PAD, 62);
+  c.textAlign = 'left';
+
+  const section = (y, label, col, crownImg, isCrown) => {
+    if (isCrown && crownImg) c.drawImage(crownImg, PAD, y - 4, 26, 26);
+    else {
+      c.fillStyle = col;
+      star(c, PAD + 13, y + 9, 13, -Math.PI / 2);
+    }
+    c.font = 'bold 20px ' + UI;
+    c.fillStyle = col;
+    c.fillText(label, PAD + 36, y + 14);
+  };
+
+  const tile = (x, y, card, art, col) => {
+    const isWon = wonSet.has(card.id);
+    rrect(c, x, y, TW, ROWH - 16, 14);
+    c.fillStyle = '#10151f';
+    c.fill();
+    c.save();
+    rrect(c, x, y, TW, ART, 12);
+    c.clip();
+    if (art) cover(c, art, x, y, TW, ART);
+    if (isWon) {
+      c.fillStyle = 'rgba(4,3,8,0.5)';
+      c.fillRect(x, y, TW, ART);
+    }
+    c.restore();
+    rrect(c, x, y, TW, ART, 12);
+    c.lineWidth = 3;
+    c.strokeStyle = col;
+    c.stroke();
+    if (isWon) {
+      rrect(c, x + 10, y + 10, 64, 24, 12);
+      c.fillStyle = '#f5b301';
+      c.fill();
+      c.fillStyle = '#1a1005';
+      c.font = 'bold 13px ' + UI;
+      c.textAlign = 'center';
+      c.fillText('WON', x + 42, y + 27);
+      c.textAlign = 'left';
+    }
+    c.fillStyle = '#fff';
+    c.font = 'bold 16px ' + UI;
+    c.fillText(trunc(card.cardName, 20), x + 12, y + ART + 26);
+    c.fillStyle = col;
+    c.font = 'bold 13px ' + UI;
+    c.fillText(`${card.id} · T${card.tier}`, x + 12, y + ART + 48);
+  };
+
+  const crownImg = await loadCrown();
+  const all = [...ids6, ...ids5];
+  const arts = await loadArts(cards, all);
+  let y = 96;
+  section(y - 40, `TIER 6 — ${ids6.length} jackpot${ids6.length === 1 ? '' : 's'}`, TIER_COL['6'], crownImg, true);
+  ids6.forEach((id, i) => tile(PAD + (i % COLS) * (TW + GAP), y + Math.floor(i / COLS) * ROWH, cards[id], arts[id], TIER_COL['6']));
+  y += rows(ids6.length) * ROWH + 44;
+  section(y - 40, `TIER 5 — ${ids5.length} prize${ids5.length === 1 ? '' : 's'}`, TIER_COL['5'], crownImg, false);
+  ids5.forEach((id, i) => tile(PAD + (i % COLS) * (TW + GAP), y + Math.floor(i / COLS) * ROWH, cards[id], arts[id], TIER_COL['5']));
+  return cv.toBuffer('image/png');
+}
+
+module.exports = { spinClip, chestClip, tokenClip, wheelStill, wheelCardsStill, layout };

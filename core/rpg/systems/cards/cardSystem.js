@@ -5734,7 +5734,21 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       }
       if (sub === 'stat' || sub === 'stats') return isCardMod ? (await reply(await spinEvent.stats()), true) : (await modOnly(), true);
       if (sub === 'rates') return isCardMod ? (await reply(await spinEvent.ratesText()), true) : (await modOnly(), true);
-      if (sub === 'cards') return isCardMod ? (await reply(await spinEvent.cardsText(cardOf)), true) : (await modOnly(), true);
+      if (sub === 'cards') {
+        if (!isCardMod) return await modOnly(), true;
+        // OWNER 2026-12-05: the wheel list goes out as an image card — one tile
+        // per prize (art, name, id, tier border, WON banner). The text list
+        // stays as the fallback when the render fails.
+        try {
+          const img = await spinEvent.cardsImage(cardOf, CARD_INDEX());
+          const cfg = spinEvent.getCfg();
+          await inst.sock_ref.sendMessage(chatId, { image: img, caption: `🎰 *WHEEL CARDS* — ${cfg.slots} slots\n👑 Gold border = Tier 6 · 🔵 Blue = Tier 5 · 🏆 WON banner = claimed` });
+        } catch (imgErr) {
+          console.error('[spin] cards image failed:', imgErr.message);
+          await reply(await spinEvent.cardsText(cardOf));
+        }
+        return true;
+      }
       if (sub === 'rate') {
         if (!isCardMod) return await modOnly(), true;
         if (!args[1] || args[2] === undefined) return reply(`Usage: ${p} spin rate <key> <value>\n\n${await spinEvent.ratesText()}`), true;
