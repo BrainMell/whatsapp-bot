@@ -451,7 +451,8 @@ async function handleAdmin(sock, chatId, senderJid, args, m, BOT_MARKER, prefix,
                 `  Removes a skill from the player.\n\n` +
                 `• \`${prefix} mod resetplayer <@user>\`\n` +
                 `  ☠️ FULL LIFE RESET: wipes level/rank/class/skills/items/Zeni/\n` +
-                `  quests/history back to fresh-player defaults.\n` +
+                `  quests/history + AWAKEN status (Core, soul passive, summons,\n` +
+                `  relics) back to fresh-player defaults — must re-run .j awaken.\n` +
                 `  Keeps cards, runes, identity, social memory, guild, homestead.\n\n` +
                 `• \`${prefix} mod forceevolve <@user> <class_name>\`\n` +
                 `  Force-evolves to any class, bypassing all requirements.\n` +
@@ -971,7 +972,9 @@ async function handleAdmin(sock, chatId, senderJid, args, m, BOT_MARKER, prefix,
         // guild membership + homestead survive.
         const _p0 = user.progression || {};
         const _s0 = user.stats || {};
-        const _before = `Lv${_p0.level ?? _s0.level ?? '?'} · ${user.adventurerRank || '?'} rank · ${user.class || 'no class'} · ${(user.wallet || 0).toLocaleString()} Zeni · ${_s0.kills || 0} kills · ${user.questsWon || 0}W/${user.questsFailed || 0}L quests · ${user.pvpWins || 0}W/${user.pvpLosses || 0}L PvP`;
+        const _c0 = user.core || {};
+        const _aw0 = _c0.awakened ? `Core awakened` : `not awakened`;
+        const _before = `Lv${_p0.level ?? _s0.level ?? '?'} · ${user.adventurerRank || '?'} rank · ${user.class || 'no class'} · ${(user.wallet || 0).toLocaleString()} Zeni · ${_s0.kills || 0} kills · ${user.questsWon || 0}W/${user.questsFailed || 0}L quests · ${user.pvpWins || 0}W/${user.pvpLosses || 0}L PvP · ${_aw0}`;
 
         // 2026-11-06 (owner: "you deleted their cards, that's a no no"):
         // collections are NEVER purged by this command — cards, runes, decks,
@@ -994,9 +997,22 @@ async function handleAdmin(sock, chatId, senderJid, args, m, BOT_MARKER, prefix,
         delete _fresh.__v;
         Object.assign(user, _fresh);
 
+        // 2026-12-05 (owner: "should now also completely reset a players rpg
+        // and awaken status"): the awaken/Core wipe is now EXPLICIT — belt &
+        // suspenders over the schema-default rebuild above, so the reset can
+        // never depend on mongoose default propagation quirks. Core (seed,
+        // awakened flag, affinity, evolution stage, sigils, pending summon
+        // offers), the soul-shape passive, starter + evolution summons and the
+        // relic loadout all go — the player re-awakens from scratch with
+        // `.j awaken` (fresh seed, fresh starter picks).
+        user.core = null;
+        user.summonCards = [];
+        user.passiveCards = [];
+        user.passiveLoadout = [];
+
         economy.saveUser(target);
         return await sock.sendMessage(chatId, {
-            text: BOT_MARKER + `☠️ *FULL LIFE RESET*\n\n👤 @${economy.getDisplayName(target)}\n📊 Before: ${_before}\n🌱 After: Lv1 · F rank · no class · 1,000 Zeni · zero history\n\n_Level, rank, class, skills, items, money, quests and history are all gone. Cards, runes, identity, social memory, guild and homestead kept._`,
+            text: BOT_MARKER + `☠️ *FULL LIFE RESET*\n\n👤 @${economy.getDisplayName(target)}\n📊 Before: ${_before}\n🌱 After: Lv1 · F rank · no class · 1,000 Zeni · zero history · not awakened\n\n_Level, rank, class, skills, items, money, quests, history and AWAKEN status (Core, soul passive, summons, relics) are all gone — they re-run ${prefix}awaken from scratch. Cards, runes, identity, social memory, guild and homestead kept._`,
             mentions: [target]
         });
     }

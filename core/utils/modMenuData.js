@@ -55,7 +55,7 @@ const MOD_MENU = {
       { cmd: "revokesummoncard", usage: "mod revokesummoncard [@user] <card|all>", desc: "Revoke one or all summon cards.", console: true },
       { cmd: "setrank", usage: "mod setrank [@user] <E-SSS>", desc: "Set a player's RPG rank.", console: true },
       { cmd: "forceevolve", usage: "mod forceevolve [@user] <class>", desc: "Force a class evolution, no requirements.", console: true },
-      { cmd: "resetplayer", usage: "mod resetplayer [@user]", desc: "Wipe stats AND skills - destructive, no undo.", console: true },
+      { cmd: "resetplayer", usage: "mod resetplayer [@user]", desc: "Wipe ALL RPG progress AND awaken status - destructive, no undo.", console: true },
       { cmd: "vfx", usage: "mod vfx [class|all] [level]", desc: "Preview class ultimate animations at every skill level (aliases: ultpreview, vfxtest).", console: true },
       { cmd: "unstick", usage: "mod unstick [@user]", desc: "Safely clear stuck combat state.", console: true },
       { cmd: "inspect", usage: "mod inspect [@user]", desc: "Full character sheet: stats, skills, class, gear.", console: true },
@@ -510,7 +510,7 @@ function findStandalone(args) {
 // Every tip shows the REAL invocation - same accuracy contract
 // as the menu itself.
 const MOD_TIPS = [
-  `Run \`{p} mod inspect\` before \`{p} mod resetplayer\` - resets wipe stats AND skills, no undo.`,
+  `Run \`{p} mod inspect\` before \`{p} mod resetplayer\` - resets wipe ALL rpg progress + awaken status (Core/passives/summons), no undo.`,
   `\`{p} mod unstick\` safely clears stuck combat when a player can't act.`,
   `\`{p} mod godmode\` is sandbox-only - never leave it on during live fights.`,
   `After every code deploy, \`{p} opscheck\` proves the pipeline end-to-end.`,
