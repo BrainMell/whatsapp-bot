@@ -9371,7 +9371,12 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
         sock.ev.on("messages.upsert", async ({ messages, type }) => {
           if (type !== "notify" && type !== "append") return;
           global.waLastInbound = global.waLastInbound || {};
-          global.waLastInbound[BOT_ID] = Date.now(); // 🛡️ watchdog liveness clock
+          // 🛡️ watchdog liveness clock — 2026-12-05 FIX: moved DOWN to the
+          // "real message" checkpoint (next to recordUpsert below). It used
+          // to tick HERE, before every filter, so protocol stubs / receipts
+          // / sync noise kept refreshing it even when NO real messages were
+          // being delivered — which made the delivery-starvation detector
+          // think the stream was alive. Only real messages may arm the clock.
           if (isRekeying) {
             // 💡 DIAGNOSTIC: log when messages are dropped due to rekeying.
             // If this fires constantly, the bot is churning (rapid
@@ -9430,6 +9435,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
 
               // ✅ Real message - reset zombie silence timer
               recordUpsert(BOT_ID);
+              global.waLastInbound[BOT_ID] = Date.now(); // 🛡️ watchdog liveness clock (real messages only — see note at handler top)
 
               // 🧪 FX .was capture (owner research 2026-10-14): fire-and-forget
               // sniff for incoming lottie/.was stickers. Passive by default —
