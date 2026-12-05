@@ -19,6 +19,9 @@
 // Ops:
 //   gate             - imageGate pixel checks (format/dims/alpha/luminance)
 //   asticker-frames  - animated sticker -> up to 5 PNG page buffers
+//   xmas-frame       - OWNER 2026-12-05 (Mellow): Christmas frame + Santa hat
+//                      overlay on static card art (christmas theme). Parent
+//                      fails open to the original buffer on any error.
 // ============================================
 'use strict';
 
@@ -184,6 +187,76 @@ async function opNormalize(buf, opts = {}) {
   return { buf: out, mime: 'image/jpeg', width: om.width, height: om.height, flattened: true, cropped, sourceFormat: meta.format };
 }
 
+// ── xmas-frame (OWNER 2026-12-05 Mellow) ─────────────────────────────────
+// Static card art gets a subtle Christmas frame (red band + white inner line
+// + corner snow) and a Santa hat hanging on the top-right corner. Everything
+// is drawn as ONE svg overlay sized to the image, so the frame scales with
+// any card (portrait/square/banner). Output keeps alpha when the input had
+// it (png), else jpeg q90 — WhatsApp re-encodes anyway.
+async function opXmasFrame(buf) {
+  if (!Buffer.isBuffer(buf)) throw new Error('no-buffer');
+  if (looksLikeSvg(buf)) throw new Error('svg-unsupported');
+  const meta = await sharp(buf, { failOn: 'error', ...LIMITS }).metadata();
+  if (!meta.width || !meta.height) throw new Error('no-dimensions');
+  if (!ALLOWED_FORMATS.has(meta.format)) throw new Error('format(' + meta.format + ')');
+  const W = meta.width, H = meta.height;
+  const S = Math.min(W, H);
+  if (S < 80) throw new Error('too-small'); // decorations would smear
+
+  const bw = Math.max(5, Math.round(S * 0.026));            // frame band
+  const iw = Math.max(2, Math.round(bw * 0.4));             // inner white line
+  const inset = Math.round(bw * 0.7);
+  const corner = Math.round(S * 0.05);                      // snow cluster radius zone
+
+  // Santa hat: brim bar + red cap + pom, hanging off the top-right corner.
+  const hatW = Math.min(Math.round(W * 0.34), Math.round(S * 0.62));
+  const hatH = Math.round(hatW * 0.6);
+  const hatX = W - hatW - Math.round(W * 0.02);
+  const hatY = Math.round(bw * 2); // fully on-canvas: no flat-clipped dome top
+
+  const svg = `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+  <rect x="${inset}" y="${inset}" width="${W - 2 * inset}" height="${H - 2 * inset}" fill="none"
+        stroke="#b71c1c" stroke-width="${bw}" rx="${Math.round(S * 0.045)}" opacity="0.92"/>
+  <rect x="${inset + bw * 0.75}" y="${inset + bw * 0.75}" width="${W - 2 * inset - bw * 1.5}" height="${H - 2 * inset - bw * 1.5}" fill="none"
+        stroke="#ffffff" stroke-width="${iw}" rx="${Math.round(S * 0.038)}" opacity="0.9"/>
+  <!-- corner snow clusters -->
+  ${[[corner, corner], [W - corner, corner], [corner, H - corner], [W - corner, H - corner]].map(([cx, cy], i) =>
+    `<circle cx="${cx}" cy="${cy}" r="${Math.max(3, S * 0.012)}" fill="#ffffff" opacity="0.9"/>
+     <circle cx="${cx + (i % 2 ? -1 : 1) * corner * 0.5}" cy="${cy + (i < 2 ? 1 : -1) * corner * 0.5}" r="${Math.max(2, S * 0.007)}" fill="#ffffff" opacity="0.75"/>`
+  ).join('\n  ')}
+  <!-- small red berries in the bottom-left corner snow -->
+  <circle cx="${corner * 1.35}" cy="${H - corner * 1.1}" r="${Math.max(2, S * 0.006)}" fill="#e53935" opacity="0.95"/>
+  <circle cx="${corner * 0.9}" cy="${H - corner * 1.45}" r="${Math.max(2, S * 0.005)}" fill="#e53935" opacity="0.95"/>
+  <!-- holly leaves near bottom-left -->
+  <ellipse cx="${corner * 1.7}" cy="${H - corner * 1.5}" rx="${Math.max(3, S * 0.014)}" ry="${Math.max(2, S * 0.007)}" fill="#2e7d32" opacity="0.95" transform="rotate(-30 ${corner * 1.7} ${H - corner * 1.5})"/>
+  <ellipse cx="${corner * 1.2}" cy="${H - corner * 1.85}" rx="${Math.max(3, S * 0.013)}" ry="${Math.max(2, S * 0.006)}" fill="#2e7d32" opacity="0.95" transform="rotate(25 ${corner * 1.2} ${H - corner * 1.85})"/>
+  <!-- SANTA HAT top-right -->
+  <g>
+    <!-- cap -->
+    <path d="M ${hatX + hatW * 0.10} ${hatY + hatH * 0.60}
+             C ${hatX + hatW * 0.06} ${hatY + hatH * 0.14}, ${hatX + hatW * 0.42} ${hatY - hatH * 0.12}, ${hatX + hatW * 0.80} ${hatY + hatH * 0.12}
+             C ${hatX + hatW * 0.97} ${hatY + hatH * 0.24}, ${hatX + hatW * 0.98} ${hatY + hatH * 0.46}, ${hatX + hatW * 0.93} ${hatY + hatH * 0.60} Z"
+          fill="#c62828"/>
+    <!-- cap shading -->
+    <path d="M ${hatX + hatW * 0.28} ${hatY + hatH * 0.28}
+             C ${hatX + hatW * 0.45} ${hatY + hatH * 0.10}, ${hatX + hatW * 0.62} ${hatY + hatH * 0.12}, ${hatX + hatW * 0.78} ${hatY + hatH * 0.26}"
+          fill="none" stroke="#e53935" stroke-width="${Math.max(2, hatW * 0.03)}" opacity="0.8"/>
+    <!-- white fur brim -->
+    <rect x="${hatX}" y="${hatY + hatH * 0.56}" width="${hatW * 0.98}" height="${hatH * 0.24}" rx="${hatH * 0.12}"
+          fill="#fafafa" stroke="#dcdcdc" stroke-width="${Math.max(1, hatW * 0.006)}"/>
+    <!-- pom: droops below the brim's right end like a floppy tip -->
+    <circle cx="${hatX + hatW * 0.97}" cy="${hatY + hatH * 0.80}" r="${Math.max(3, hatH * 0.16)}"
+            fill="#fafafa" stroke="#dcdcdc" stroke-width="${Math.max(1, hatW * 0.006)}"/>
+  </g>
+</svg>`;
+
+  const out = await sharp(buf, { failOn: 'error', ...LIMITS })
+    .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
+    .toFormat(meta.hasAlpha ? 'png' : 'jpeg', meta.hasAlpha ? {} : { quality: 90 })
+    .toBuffer();
+  return { buf: out };
+}
+
 async function opAstickerFrames(buf) {
   let pages = 1;
   try { pages = Math.max(1, (await sharp(buf, { pages: -1, ...LIMITS }).metadata()).pages || 1); } catch { /* single */ }
@@ -228,6 +301,7 @@ process.on('message', async (msg) => {
     else if (msg.op === 'shrink') result = await opShrink(msg.buf, msg.opts || {});
     else if (msg.op === 'normalize') result = await opNormalize(msg.buf, msg.opts || {});
     else if (msg.op === 'asticker-frames') result = await opAstickerFrames(msg.buf);
+    else if (msg.op === 'xmas-frame') result = await opXmasFrame(msg.buf);
     else throw new Error('unknown-op:' + msg.op);
     clearTimeout(watchdog);
     try { process.send({ id: msg.id, ok: true, result, ms: Date.now() - t0 }); } catch { /* parent gone */ }

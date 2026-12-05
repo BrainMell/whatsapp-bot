@@ -6940,11 +6940,15 @@ What to do:
     const COMMAND_REGISTRY = require('./utils/commandRegistry');
 
     // Banner template for all menus
+    // 🎄 CHRISTMAS THEME (owner 2026-12-05 Mellow): every menu banner goes
+    // festive while the theme is on (`.xmas off` restores the plain banner).
+    const _christmas = require('./utils/christmas');
     const GET_BANNER = (title) => {
       // Ensure title fits or is handled
+      const t = _christmas.on() ? `🎄 ${title} 🎄` : title;
       return `┏━━━━━━━━━━━━━━━┓
-┃   ${title}
-┗━━━━━━━━━━━━━━━┛`;
+┃   ${t}
+┗━━━━━━━━━━━━━━━┛${_christmas.on() ? '\n❄️  _Merry Krismasuu from the whole bot crew!_ ❄️' : ''}`;
     };
 
     const CATEGORY_EMOJIS = {
@@ -11044,6 +11048,32 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                   lowerTxt = lowerTxt
                     .replace(/ guild tittle(?= |$)/g, " guild title")
                     .replace(/ guild rank(?!s)(?= |$)/g, " guild ranks");
+
+                  // 🎄 CHRISTMAS THEME TOGGLE (owner 2026-12-05 Mellow):
+                  // '.j xmas on|off' (any instance prefix) — flips the bot-wide
+                  // festive skin: card frames + Santa hats, caption sprinkles,
+                  // menu banners, economy game headers. Flag is shared through
+                  // the System collection, so one box toggles the whole fleet.
+                  if (lowerTxt.startsWith('.') && /^\S+\s*xmas(\s+(on|off))?$/.test(lowerTxt)) {
+                    if (!isOwner) {
+                      await sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Only the bot owner can change the Christmas theme.' });
+                      return;
+                    }
+                    const _xmasArg = (lowerTxt.match(/^\S+\s*xmas(?:\s+(on|off))?$/) || [])[1];
+                    try {
+                      if (_xmasArg === 'on') { await require('./utils/christmas').setEnabled(true); }
+                      else if (_xmasArg === 'off') { await require('./utils/christmas').setEnabled(false); }
+                      const _xmasNow = await require('./utils/christmas').isEnabled();
+                      const _xmasMsg = _xmasNow
+                        ? `🎄 *CHRISTMAS MODE ON* 🎄\n❄️ Cards get festive frames + Santa hats, captions and menus go merry.\n🎅 Turn it off with \`${botConfig.getPrefix()} xmas off\``
+                        : `🎄 *CHRISTMAS MODE OFF*\n❄️ Everything is back to its normal look.\n🎅 Turn it on with \`${botConfig.getPrefix()} xmas on\``;
+                      await sock.sendMessage(chatId, { text: BOT_MARKER + _xmasMsg });
+                    } catch (e) {
+                      console.error('[xmas] toggle failed:', e.message);
+                      await sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Could not change the Christmas theme right now.' });
+                    }
+                    return;
+                  }
 
                   // ⚡ PREFIX-LESS ALIASES (2026-09-17): '.lore' and '.updates …'
                   // work without any instance prefix; one sibling replies.

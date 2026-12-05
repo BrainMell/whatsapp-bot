@@ -16,6 +16,10 @@ const animatedMedia = require('../../../utils/animatedMedia'); // webm→mp4 rem
 const goService = require('../../../utils/goImageService'); // 💡 singleton (PERF PATCH 2026-07-27)
 const spinEvent = require('./spinEvent');
 const updatebot = require('./updatebot'); // 💡 owner self-update (.j updatebot) + boot announce (2026-11-11)
+// 🎄 CHRISTMAS THEME (owner 2026-12-05 Mellow): festive card frames + Santa
+// hats + caption sprinkles bot-wide; toggle via `.xmas on|off`. RPG untouched.
+const christmas = require('../../../utils/christmas');
+const sharpChild = require('../../../utils/sharpChild');
 
 // BUILD MARKER (47-k5, 2026-10-19): proves which build the RUNNING process
 // loaded. Incident 47-k5: a pm2 restart fired inside a git-reset window
@@ -989,7 +993,7 @@ function buildCardDetailCaption(card, uc, stat, location = 'Collection', index =
   // owned/tagged/database contexts ALWAYS carry the location line —
   // only the spawn caption omits it (owner rule)
   return (
-`🎴  *CARD DETAIL*
+`🎴  ${christmas.head('CARD DETAIL')}
 
 🏷️ ⟢ *Name:* _${card.cardName}_
 📺 ⟢ *Series:* _${seriesDisplay}_
@@ -1020,7 +1024,7 @@ function buildSpawnCaption(card, copyNumber, maxCopies, price) {
   // 💡 2026-10-08 (owner): a card that spawns in the group says
   // "CARD APPEARED" - "CARD DETAIL" stays for owned/database views.
   return (
-`🎴  *CARD APPEARED*
+`🎴  ${christmas.head('CARD APPEARED')}
 
 🏷️ ⟢ *Name:* _${card.cardName}_
 📺 ⟢ *Series:* _${seriesDisplay}_
@@ -1198,7 +1202,9 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
       }
     } else {
       const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
-      await inst.sock_ref.sendMessage(targetGroup, { image: Buffer.from(res.data), caption, mimetype: 'image/jpeg' });
+      // 🎄 route static art through sendCardMedia so the Christmas frame +
+      // hat applies to spawn posts too (owner 2026-12-05).
+      await sendCardMedia(inst.sock_ref, targetGroup, Buffer.from(res.data), caption);
     }
 
     const spawnKey = `${targetGroup}_${card.id}`;
@@ -1804,7 +1810,7 @@ async function eshopFlexView(senderJid, reply, chatId, startSlot, endSlot) {
     const tokenBalance = economy.getEventTokens(senderJid); // 💡 47-l2
     const eventActive = await isTokenEventActive();
     const rangeLabel = `${startSlot}-${endSlot}`;
-    const header = `🎪 *EVENT SHOP — FLEX VIEW* 🎪\n` +
+    const header = `${christmas.on() ? '🎄 ' : ''}🎪 *EVENT SHOP — FLEX VIEW* 🎪${christmas.on() ? ' ❄️' : ''}\n` +
       `━━━━━━━━━━━━━━━\n` +
       `🎫 Your Tokens: *${tokenBalance}*\n` +
       `📊 Event Status: ${eventActive ? '🟢 ACTIVE' : '🔴 INACTIVE'}\n` +
@@ -2112,7 +2118,7 @@ async function cmdClaim(args, senderJid, reply, chatId) {
       // it — header carries "@DisplayName" and the mentions array carries the
       // jid (same proven pattern as gift / cardmod add / rc), so the message
       // pings the claimer instead of scrolling past them.
-      const claimSent = await reply(`${rarity.emoji}  *CLAIMED by @${economy.getDisplayName(senderJid)}*\n\n🏷️⟢ _${spawn.card.cardName}_\n📺 ⟢ _${spawn.card.animeName}_\n\n🏆 _${_claimTierLabel}_  ⟢  🔢 _#${spawn.copyNumber}_\n        \`${rarity.label}\`\n\n📦 _Added to collection_${tokenMsg}`, { mentions: [senderJid] });
+      const claimSent = await reply(`${rarity.emoji}  ${christmas.on() ? '🎁 ' : ''}*CLAIMED by @${economy.getDisplayName(senderJid)}*${christmas.on() ? ' 🎄' : ''}\n\n🏷️⟢ _${spawn.card.cardName}_\n📺 ⟢ _${spawn.card.animeName}_\n\n🏆 _${_claimTierLabel}_  ⟢  🔢 _#${spawn.copyNumber}_\n        \`${rarity.label}\`\n\n📦 _Added to collection_${tokenMsg}`, { mentions: [senderJid] });
       for (const kind of spinDrops) sendTokenClip(chatId, kind, economy.getDisplayName(senderJid), senderJid);
       return claimSent;
   } catch (err) {
@@ -2190,12 +2196,38 @@ function getTopImageUrls(topCards) {
  * This is the single sender for every card fallback path so the render
  * behavior can never drift between spawn / coll / deck / info again.
  */
+// 🎄 CHRISTMAS FRAME (owner 2026-12-05 Mellow): static card art gets a subtle
+// festive frame + a Santa hat on the top-right corner while the theme is on.
+// Runs in the crash-isolated sharp worker; ANY failure returns the original
+// buffer — decoration must never break a card post. Animated art (GIF/WebM/
+// MP4) is intentionally left alone (re-encoding video for a frame = risky).
+const _xmasFrameCache = new Map(); // sha1 -> decorated buffer (bounded)
+async function xmasFrameBuffer(buf) {
+  try {
+    if (!christmas.on() || !Buffer.isBuffer(buf)) return buf;
+    if (!(buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) &&
+        !(buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF)) return buf; // static images only
+    const crypto = require('crypto');
+    const sha = crypto.createHash('sha1').update(buf).digest('hex');
+    const hit = _xmasFrameCache.get(sha);
+    if (hit) return hit;
+    const res = await sharpChild.runJob('xmas-frame', buf);
+    const out = (res && res.buf) ? res.buf : buf;
+    if (_xmasFrameCache.size > 60) _xmasFrameCache.clear();
+    _xmasFrameCache.set(sha, out);
+    return out;
+  } catch (e) {
+    return buf; // fail-open: undecorated card still posts
+  }
+}
+
 async function sendCardMedia(sock, chatId, buffer, caption, mentions) {
   const m = mentions ? { mentions } : {};
   const isPng  = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47;
   const isJpeg = buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF;
   if (isPng || isJpeg) {
-    return await sock.sendMessage(chatId, { image: buffer, caption, ...m });
+    const decorated = await xmasFrameBuffer(buffer);
+    return await sock.sendMessage(chatId, { image: decorated, caption, ...m });
   }
   const isGif  = buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38; // 'GIF8'
   if (isGif) {

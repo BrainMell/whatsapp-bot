@@ -1,6 +1,8 @@
 const fs = require('fs');
 const botConfig = require('../botConfig');
 const economy = require('./rpg/systems/economy/economy');
+// 🎄 CHRISTMAS THEME (owner 2026-12-05 Mellow): festive header sprinkles.
+const christmas = require('./utils/christmas');
 
 // ============================================
 // GAMBLING SYSTEM - 6 Different Games
@@ -295,7 +297,7 @@ function diceRoll(userId, amount, economyModule) {
     dealerRoll--;
   }
   
-  const diceVisual = `🎲 *DICE ROLL* 🎲
+  const diceVisual = `🎲 ${christmas.head('DICE ROLL', '🎄', '❄️')}
 ━━━━━━━━━━━━━━━
 ╔═══════════════╗
 ║  Your Roll: *${playerRoll}* 🎲
@@ -456,7 +458,7 @@ function slots(userId, amount, economyModule) {
   const profit = winnings - amount;
   const won = profit > 0 && !maybeForceLoss(ctx);
   
-  const reelVisual = `🎰 *SLOT MACHINE* 🎰
+  const reelVisual = `🎰 ${christmas.head('SLOT MACHINE', '🎄', '🎅')}
 ━━━━━━━━━━━━━━━
 ╔═══════════════╗
 ║   ${reel1}  ${reel2}  ${reel3}   ║
