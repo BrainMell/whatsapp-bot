@@ -77,6 +77,16 @@ function checkUnlocks(deps, jid) {
       if (pid) { const g = grantPassive(deps, jid, pid); if (g) out.push({ type: 'passive', stage: s, ...g }); }
       if (SUMMON_PICK_STAGES[s]) { st.summonPicks = (st.summonPicks || 0) + 1; st.pickTier = SUMMON_PICK_STAGES[s]; out.push({ type: 'summonPick', stage: s }); }
     }
+    // 🌟 trait achievements: rare cosmetic Core traits earned through play (never rolled)
+    const evo = require('./evolution'), by = snap.summary.byDiscipline || {};
+    const mDisc = {}; for (const sg of snap.sigils) if (sg.mastered) mDisc[sg.discipline] = (mDisc[sg.discipline] || 0) + 1;
+    const rules = [
+      ['starforged', snap.stage.id >= 4],
+      ['prismatic', Object.keys(by).length >= 8 && Object.values(by).every((n) => n >= 1)],
+      ['eclipse', (mDisc.SHADOW || 0) >= 3],
+      ['ancient', st.awakenedAt && Date.now() - st.awakenedAt > 60 * 86400000],
+    ];
+    for (const [trait, ok] of rules) if (ok && evo.grantTrait(st, trait)) out.push({ type: 'trait', trait, label: evo.TRAITS[trait].label, desc: evo.TRAITS[trait].desc });
     if (out.length) deps.economy.scheduleSave(jid);
   } catch (e) { console.warn('[Awakening] unlock check failed:', e && e.message ? e.message : e); }
   return out;
@@ -86,6 +96,7 @@ function unlockText(events, prefix) {
   const lines = [];
   for (const e of events) {
     if (e.type === 'passive') lines.push(`🃏 *Passive unlocked:* ${e.card.icon} *${e.card.name}* [${e.card.rarity}] — ${e.card.desc}${e.equipped ? '' : `\n   _(slots full — ${prefix}passive equip ${e.card.id})_`}`);
+    else if (e.type === 'trait') lines.push(`🌟 *Your Core gained a trait:* ${e.label} — ${e.desc}`);
     else if (e.type === 'summonPick') lines.push(`🐾 *Your Core has grown. You may call a new summon!* Use *${prefix}awaken* to choose.`);
   }
   return lines.join('\n');

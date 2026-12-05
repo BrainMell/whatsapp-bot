@@ -758,6 +758,9 @@ async function renderSignatureGif(state, player, ability, entry, target, baseSce
     } catch (e) { /* keep the plain base */ }
   }
   const frames = [];
+  // 🔮 the caster's Core lights up behind them while the ultimate charges (colour = that Core's own glow)
+  let coreGlow = null;
+  try { const cj = player.jid || player.userId || player.id; if (cj && ax && ax.self) coreGlow = await require('../../registry').use('arcanecore').casterGlow(cj); } catch (e) { coreGlow = null; }
   const classId = String(player.class?.id || player.classId || '').toUpperCase();
   for (let i = 0; i < FRAME_COUNT; i++) {
     const canvas = createCanvas(W, H);
@@ -783,6 +786,13 @@ async function renderSignatureGif(state, player, ability, entry, target, baseSce
     const veil = i < IMPACT_FRAME ? (0.26 + 0.06 * i) : (i === IMPACT_FRAME ? 0.10 : (i === IMPACT_FRAME + 1 ? 0.16 : 0.24));
     ctx.fillStyle = 'rgba(4, 5, 13, ' + veil + ')';
     ctx.fillRect(0, 0, W, H);
+    if (coreGlow && ax && ax.self) {
+      const gx = ax.self[0], gy = ax.self[1] - 62, gr = 34 + 70 * k, ga = 0.12 + 0.5 * k;
+      const gg = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+      gg.addColorStop(0, `rgba(${coreGlow[0] | 0},${coreGlow[1] | 0},${coreGlow[2] | 0},${ga})`);
+      gg.addColorStop(1, `rgba(${coreGlow[0] | 0},${coreGlow[1] | 0},${coreGlow[2] | 0},0)`);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
     // ⚡ ONE warm flash frame at impact (never two — silhouette returns next
     // frame, so the GIF can never read as 'enemy vanished')
     if (i === IMPACT_FRAME) {

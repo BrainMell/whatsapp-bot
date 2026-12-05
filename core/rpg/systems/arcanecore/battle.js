@@ -142,4 +142,4 @@ async function paintCores(ctx, anchors, players, s, opts = {}) {
   }
 }
 
-module.exports = { paintCores, drawCore, spriteBuffer, currentPhase, place };
+module.exports = { spriteFor, paintCores, drawCore, spriteBuffer, currentPhase, place };

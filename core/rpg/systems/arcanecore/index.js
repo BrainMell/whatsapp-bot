@@ -261,8 +261,14 @@ async function announceSigil(sock, chatId, jid, skillId, newLevel, marker = '') 
   } catch (e) { console.warn('[ArcaneCore] sigil flash skipped:', e && e.message ? e.message : e); }
 }
 
+// Core glow colour for a player (used by ultimate cinematics to light the caster). null on any problem.
+async function casterGlow(jid) {
+  try { if (process.env.ARCANE_CORE_BATTLE === '0') return null; const r = await require('./battle').spriteFor(jid, require('./battle').currentPhase()); return r && Array.isArray(r.glow) ? r.glow : null; } catch (e) { return null; }
+}
+
 module.exports = {
   name: 'arcanecore',
+  casterGlow,
   announceSigil,
   learnCost,
   ensureCore,
