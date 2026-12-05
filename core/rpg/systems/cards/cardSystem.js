@@ -2196,25 +2196,31 @@ function getTopImageUrls(topCards) {
  * This is the single sender for every card fallback path so the render
  * behavior can never drift between spawn / coll / deck / info again.
  */
-// 🎄 CHRISTMAS FRAME (owner 2026-12-05 Mellow): static card art gets a subtle
-// festive frame + a Santa hat on the top-right corner while the theme is on.
-// Runs in the crash-isolated sharp worker; ANY failure returns the original
-// buffer — decoration must never break a card post. Animated art (GIF/WebM/
-// MP4) is intentionally left alone (re-encoding video for a frame = risky).
-const _xmasFrameCache = new Map(); // sha1 -> decorated buffer (bounded)
-async function xmasFrameBuffer(buf) {
+// 🎄 CARD STATIC PREPARE (owner 2026-12-05 Mellow, round 2): every static
+// card image goes through the sharp worker ALWAYS — (1) alpha is flattened
+// onto white and the result re-encoded as opaque JPEG, because WhatsApp's
+// Dec-2025 client update renders transparent PNGs composited onto dark
+// surfaces and sizes their bubbles oddly ("cards look weird" — thumbnail
+// and full view); (2) when the Christmas theme is on, the festive frame +
+// internet Santa-hat asset (hat ON TOP of the frame) are added on top.
+// ANY failure returns the original buffer — decoration must never break a
+// card post. Animated art (GIF/WebM/MP4) is intentionally left alone.
+const _cardPrepCache = new Map(); // sha1:theme -> prepared buffer (bounded)
+async function cardStaticPrepare(buf) {
   try {
-    if (!christmas.on() || !Buffer.isBuffer(buf)) return buf;
+    if (!Buffer.isBuffer(buf)) return buf;
     if (!(buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) &&
         !(buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF)) return buf; // static images only
     const crypto = require('crypto');
     const sha = crypto.createHash('sha1').update(buf).digest('hex');
-    const hit = _xmasFrameCache.get(sha);
+    const theme = christmas.on() ? 'x' : 'p';
+    const key = `${sha}:${theme}`;
+    const hit = _cardPrepCache.get(key);
     if (hit) return hit;
-    const res = await sharpChild.runJob('xmas-frame', buf);
+    const res = await sharpChild.runJob('card-static-prepare', buf, { xmas: theme === 'x' });
     const out = (res && res.buf) ? res.buf : buf;
-    if (_xmasFrameCache.size > 60) _xmasFrameCache.clear();
-    _xmasFrameCache.set(sha, out);
+    if (_cardPrepCache.size > 120) _cardPrepCache.clear();
+    _cardPrepCache.set(key, out);
     return out;
   } catch (e) {
     return buf; // fail-open: undecorated card still posts
@@ -2226,7 +2232,7 @@ async function sendCardMedia(sock, chatId, buffer, caption, mentions) {
   const isPng  = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47;
   const isJpeg = buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF;
   if (isPng || isJpeg) {
-    const decorated = await xmasFrameBuffer(buffer);
+    const decorated = await cardStaticPrepare(buffer);
     return await sock.sendMessage(chatId, { image: decorated, caption, ...m });
   }
   const isGif  = buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38; // 'GIF8'

@@ -1090,6 +1090,24 @@ const pvpSystem = require('./rpg/systems/pvp/pvpSystem');
 const cardSystem = require('./rpg/systems/cards/cardSystem');
 const contextEngine = require("./src/context_engine/Engine"); // NEW: Brain system
 const NodeCache = require("node-cache");
+
+// ════════════════════════════════════════════════════════════════════
+// ⚡ MODULE-SCOPE GROUP METADATA CACHES (2026-12-05 Lapis deaf-day fix)
+// These MUST live outside startBot(): the reconnect path re-enters init
+// and a startBot-scoped cache meant every reconnect started COLD — the
+// offline-backlog replay then fired dozens of concurrent groupMetadata()
+// calls for the same groups → WhatsApp "rate-overlimit" (429) → handler
+// failures → bot looked dead in GCs right after every reconnect.
+// Hoisted = warm cache survives reconnects. Plus: in-flight dedupe
+// (concurrent misses coalesce into ONE fetch) and a 15s cooldown after
+// fetch errors so a 429 never turns into a hammering loop.
+const groupMetadataCache = new NodeCache({ stdTTL: 300 });
+const adminSetCache = new Map();
+const ADMIN_CACHE_TTL = 10 * 60 * 1000; // 10 minutes
+const metaInflight = new Map(); // jid -> Promise<metadata> (dedupe concurrent misses)
+const metaCooldown = new Map(); // jid -> expiry ts (backoff after fetch errors)
+const META_COOLDOWN_MS = 15000;
+// ════════════════════════════════════════════════════════════════════
 const REACTIONS = require("../reactions/config");
 const { handleReaction } = require("../reactions/handler");
 
@@ -1784,10 +1802,12 @@ async function startBot(configInstance) {
   let botStartTime;
   let heartbeatInterval = null; // 💡 cross-instance heartbeat timer
   const msgRetryCounterCache = new NodeCache({ stdTTL: 300 }); // 5 min TTL
-  const groupMetadataCache = new NodeCache({ stdTTL: 300 });
-  // O(1) admin lookup cache: groupJid -> { admins: Set<jid>, expires: number }
-  const adminSetCache = new Map();
-  const ADMIN_CACHE_TTL = 10 * 60 * 1000; // 10 minutes
+  // 💡 2026-12-05 FIX: groupMetadataCache / adminSetCache / ADMIN_CACHE_TTL
+  // MOVED TO MODULE SCOPE (just above, near the NodeCache require). They used
+  // to be recreated here — and the reconnect path re-runs this init — so the
+  // post-reconnect backlog replay started with a cold cache and fired 20+
+  // concurrent groupMetadata() calls → rate-overlimit → handlers failed.
+  // See the module-scope block for the full story.
 
 // ============================================================
 // 💡 FIX-PASS-2 (2026-10-03): MOVED UP from the messages-upsert
@@ -1834,6 +1854,9 @@ async function startBot(configInstance) {
 
     const cached = groupMetadataCache.get(id);
     if (!forceRefresh && cached) return cached;
+    // 💡 Backoff: if the last fetch for this group errored (e.g. 429
+    // rate-overlimit), don't re-hit the socket on every incoming message.
+    if (!forceRefresh && (metaCooldown.get(id) || 0) > Date.now()) return cached || null;
 
     // If the socket isn't ready, don't block message handling on metadata fetch.
     const wsOpen = sock?.ws
@@ -1845,23 +1868,35 @@ async function startBot(configInstance) {
       return cached || null;
     }
 
-    try {
-      // Timeout so unstable connections don't stall the whole handler.
-      const metadata = await Promise.race([
-        sock.groupMetadata(id),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("Metadata timeout")), 5000),
-        ),
-      ]);
-      groupMetadataCache.set(id, metadata);
-      return metadata;
-    } catch (e) {
-      console.error(
-        `❌ Failed to fetch metadata for ${id}:`,
-        e.message,
-      );
-      return cached || null;
-    }
+    // 💡 In-flight dedupe: after a reconnect the backlog replay fires many
+    // concurrent misses for the SAME group — coalesce them into one fetch.
+    if (!forceRefresh && metaInflight.has(id)) return metaInflight.get(id);
+
+    const doFetch = (async () => {
+      try {
+        // Timeout so unstable connections don't stall the whole handler.
+        const metadata = await Promise.race([
+          sock.groupMetadata(id),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error("Metadata timeout")), 5000),
+          ),
+        ]);
+        groupMetadataCache.set(id, metadata);
+        metaCooldown.delete(id);
+        return metadata;
+      } catch (e) {
+        console.error(
+          `❌ Failed to fetch metadata for ${id}:`,
+          e.message,
+        );
+        metaCooldown.set(id, Date.now() + META_COOLDOWN_MS);
+        return cached || null;
+      } finally {
+        metaInflight.delete(id);
+      }
+    })();
+    if (!forceRefresh) metaInflight.set(id, doFetch);
+    return doFetch;
   }
   const commandCooldowns = new Map();
   let stockMarketInterval = null; // Prevent stock market interval leak on reconnect
@@ -5035,7 +5070,7 @@ What to do:
 
     // Create a completely silent logger - this stops ALL Baileys logging
     const logger = P({
-      level: "silent",
+      level: process.env.BAILEYS_LOG_LEVEL || "silent",
     });
 
     // Global sock reference
@@ -7951,10 +7986,10 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
             creds: state.creds,
             keys: makeCacheableSignalKeyStore(
               state.keys,
-              P({ level: "silent" }),
+              P({ level: process.env.BAILEYS_LOG_LEVEL || "silent" }),
             ),
           },
-          logger: P({ level: "silent" }),
+          logger: P({ level: process.env.BAILEYS_LOG_LEVEL || "silent" }),
           syncFullHistory: false,       // skip loading old message history on boot
           shouldSyncHistoryMessage: () => false, // ⚡ SKIP downloading/decrypting history sync messages
           // 💡 POLISH 2026-07-17: markOnlineOnConnect=false - Baileys 7.x was
@@ -8396,6 +8431,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
               // socket explicitly so the existing close handler reconnects.
               global.waWatchSocks = global.waWatchSocks || new Map();
               global.waWatchSocks.set(BOT_ID, sock);
+              global.waWatchLastForce = global.waWatchLastForce || {}; // per-bot forced-reconnect rate limiter
               global.waLastInbound = global.waLastInbound || {};
               if (!global.waLastInbound[BOT_ID]) global.waLastInbound[BOT_ID] = Date.now();
               if (!global.waWatchdogTimer) {
@@ -8417,7 +8453,35 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                           global.waLastInbound[bid] = now; // no probe storm while closing
                           try { s.end(new Error('watchdog: dead socket (no close event)')); } catch (e) {}
                         } else {
-                          global.waLastInbound[bid] = now; // socket alive, just quiet
+                          // 💡 2026-12-05 FIX (Lapis deaf-day incident): API-alive ≠
+                          // delivery-alive. A socket can answer pings AND IQ probes
+                          // while WhatsApp has silently STOPPED streaming messages
+                          // to it — the old code reset the silence clock here, so
+                          // the bot stayed deaf ~50 min until the server 500'd the
+                          // zombie. Now: if a sibling bot on this box received
+                          // traffic within the last 5 min while THIS bot has been
+                          // silent 3+ min, the stream is dead → force a reconnect
+                          // to pull a fresh delivery stream (rate-limited 4 min).
+                          let peerLastIn = 0;
+                          for (const [ob] of global.waWatchSocks) {
+                            if (ob === bid) continue;
+                            const pl = global.waLastInbound[ob] || 0;
+                            if (pl > peerLastIn) peerLastIn = pl;
+                          }
+                          const peerActive = peerLastIn > 0 && peerLastIn > now - 300000;
+                          if (peerActive) {
+                            const lastForce = global.waWatchLastForce[bid] || 0;
+                            if (now - lastForce > 240000) {
+                              console.log(`🛡️ [${bid}] WATCHDOG: delivery-starved (peer active ${Math.round((now - peerLastIn) / 1000)}s ago, us silent ${Math.round(silentFor / 1000)}s, API alive) — forcing reconnect to restore the message stream`);
+                              global.waWatchLastForce[bid] = now;
+                              global.waLastInbound[bid] = now;
+                              try { s.end(new Error('watchdog: delivery starvation (API alive, no stream)')); } catch (e) {}
+                            } else {
+                              global.waLastInbound[bid] = now; // just reconnected; give it time
+                            }
+                          } else {
+                            global.waLastInbound[bid] = now; // socket alive, genuinely quiet
+                          }
                         }
                       } catch (e) { /* per-bot isolation */ }
                     }

@@ -103,6 +103,7 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         BOT_INSTANCE: 'Lapis',
+        BAILEYS_LOG_LEVEL: 'warn', // 2026-12-05 deaf-day forensics: keep Baileys warnings visible on Lapis
         GLOBAL_SCHEDULERS: '0',
         START_DELAY_MS: '0',
         PORT: 3004,

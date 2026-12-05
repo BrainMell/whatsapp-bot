@@ -22,8 +22,21 @@
 //   xmas-frame       - OWNER 2026-12-05 (Mellow): Christmas frame + Santa hat
 //                      overlay on static card art (christmas theme). Parent
 //                      fails open to the original buffer on any error.
+//   card-static-prepare - ROUND 2 (2026-12-05): supersedes xmas-frame. ALWAYS
+//                      flattens alpha PNGs to opaque JPEG (WhatsApp Dec-2025
+//                      client update renders transparent PNGs on dark
+//                      surfaces = "cards look weird"); with opts.xmas it
+//                      adds the frame + internet Santa-hat asset on top.
 // ============================================
 'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+// Christmas hat asset (OWNER 2026-12-05: internet asset, hat ON TOP of the
+// frame). Downloaded from pngimg.com (RGBA, 500x408). Lives in the repo so
+// both boxes get it via git pull: assets/xmas/santa_hat.png
+const HAT_ASSET_PATH = path.join(__dirname, '..', '..', 'assets', 'xmas', 'santa_hat.png');
 
 let sharp = null;
 try {
@@ -187,13 +200,22 @@ async function opNormalize(buf, opts = {}) {
   return { buf: out, mime: 'image/jpeg', width: om.width, height: om.height, flattened: true, cropped, sourceFormat: meta.format };
 }
 
-// ── xmas-frame (OWNER 2026-12-05 Mellow) ─────────────────────────────────
-// Static card art gets a subtle Christmas frame (red band + white inner line
-// + corner snow) and a Santa hat hanging on the top-right corner. Everything
-// is drawn as ONE svg overlay sized to the image, so the frame scales with
-// any card (portrait/square/banner). Output keeps alpha when the input had
-// it (png), else jpeg q90 — WhatsApp re-encodes anyway.
-async function opXmasFrame(buf) {
+// ── card-static-prepare (OWNER 2026-12-05 Mellow, round 2) ───────────────
+// One pipeline for every STATIC card image, applied whether or not the
+// Christmas theme is on:
+//   1. FLATTEN onto white → opaque JPEG. WHY: WhatsApp's Dec-2025 client
+//      update changed how images are presented in chat — alpha PNGs render
+//      composited onto dark surfaces and the bubble sizes off the declared
+//      dims (cards looked "weird" in both the blurred preview and the full
+//      view). Opaque JPEG restores the classic look for thumbnail + image.
+//   2. If xmas: draw the stretch-safe SVG band frame (red band + white inner
+//      line + corner snow/berries/holly), then composite a REAL Santa-hat
+//      asset ON TOP of the frame at the top-right corner (owner asked for
+//      internet assets, hat on top of the frame). Hat asset:
+//      assets/xmas/santa_hat.png (pngimg.com, RGBA). If the asset is
+//      missing the SVG-drawn fallback hat is used instead.
+// Output is ALWAYS opaque JPEG q92 — no alpha ever leaves this worker.
+async function opCardStaticPrepare(buf, opts = {}) {
   if (!Buffer.isBuffer(buf)) throw new Error('no-buffer');
   if (looksLikeSvg(buf)) throw new Error('svg-unsupported');
   const meta = await sharp(buf, { failOn: 'error', ...LIMITS }).metadata();
@@ -203,17 +225,24 @@ async function opXmasFrame(buf) {
   const S = Math.min(W, H);
   if (S < 80) throw new Error('too-small'); // decorations would smear
 
+  const base = sharp(buf, { failOn: 'error', ...LIMITS })
+    .flatten({ background: '#ffffff' })   // kill ALL transparency
+    .removeAlpha();
+
+  if (!opts.xmas) {
+    // Theme off: still flatten (the WhatsApp alpha-render fix applies 24/7).
+    const out = await base.jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer();
+    return { buf: out, flattened: true, xmas: false };
+  }
+
   const bw = Math.max(5, Math.round(S * 0.026));            // frame band
   const iw = Math.max(2, Math.round(bw * 0.4));             // inner white line
   const inset = Math.round(bw * 0.7);
   const corner = Math.round(S * 0.05);                      // snow cluster radius zone
 
-  // Santa hat: brim bar + red cap + pom, hanging off the top-right corner.
-  const hatW = Math.min(Math.round(W * 0.34), Math.round(S * 0.62));
-  const hatH = Math.round(hatW * 0.6);
-  const hatX = W - hatW - Math.round(W * 0.02);
-  const hatY = Math.round(bw * 2); // fully on-canvas: no flat-clipped dome top
-
+  // NOTE: hat is composited from the asset AFTER the svg — keep the svg
+  // hat geometry out of this overlay (asset hat replaces the drawn one;
+  // the drawn one remains as fallback when the asset file is missing).
   const svg = `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
   <rect x="${inset}" y="${inset}" width="${W - 2 * inset}" height="${H - 2 * inset}" fill="none"
         stroke="#b71c1c" stroke-width="${bw}" rx="${Math.round(S * 0.045)}" opacity="0.92"/>
@@ -230,31 +259,52 @@ async function opXmasFrame(buf) {
   <!-- holly leaves near bottom-left -->
   <ellipse cx="${corner * 1.7}" cy="${H - corner * 1.5}" rx="${Math.max(3, S * 0.014)}" ry="${Math.max(2, S * 0.007)}" fill="#2e7d32" opacity="0.95" transform="rotate(-30 ${corner * 1.7} ${H - corner * 1.5})"/>
   <ellipse cx="${corner * 1.2}" cy="${H - corner * 1.85}" rx="${Math.max(3, S * 0.013)}" ry="${Math.max(2, S * 0.006)}" fill="#2e7d32" opacity="0.95" transform="rotate(25 ${corner * 1.2} ${H - corner * 1.85})"/>
-  <!-- SANTA HAT top-right -->
-  <g>
-    <!-- cap -->
-    <path d="M ${hatX + hatW * 0.10} ${hatY + hatH * 0.60}
-             C ${hatX + hatW * 0.06} ${hatY + hatH * 0.14}, ${hatX + hatW * 0.42} ${hatY - hatH * 0.12}, ${hatX + hatW * 0.80} ${hatY + hatH * 0.12}
-             C ${hatX + hatW * 0.97} ${hatY + hatH * 0.24}, ${hatX + hatW * 0.98} ${hatY + hatH * 0.46}, ${hatX + hatW * 0.93} ${hatY + hatH * 0.60} Z"
-          fill="#c62828"/>
-    <!-- cap shading -->
-    <path d="M ${hatX + hatW * 0.28} ${hatY + hatH * 0.28}
-             C ${hatX + hatW * 0.45} ${hatY + hatH * 0.10}, ${hatX + hatW * 0.62} ${hatY + hatH * 0.12}, ${hatX + hatW * 0.78} ${hatY + hatH * 0.26}"
-          fill="none" stroke="#e53935" stroke-width="${Math.max(2, hatW * 0.03)}" opacity="0.8"/>
-    <!-- white fur brim -->
-    <rect x="${hatX}" y="${hatY + hatH * 0.56}" width="${hatW * 0.98}" height="${hatH * 0.24}" rx="${hatH * 0.12}"
-          fill="#fafafa" stroke="#dcdcdc" stroke-width="${Math.max(1, hatW * 0.006)}"/>
-    <!-- pom: droops below the brim's right end like a floppy tip -->
-    <circle cx="${hatX + hatW * 0.97}" cy="${hatY + hatH * 0.80}" r="${Math.max(3, hatH * 0.16)}"
-            fill="#fafafa" stroke="#dcdcdc" stroke-width="${Math.max(1, hatW * 0.006)}"/>
-  </g>
 </svg>`;
 
-  const out = await sharp(buf, { failOn: 'error', ...LIMITS })
-    .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
-    .toFormat(meta.hasAlpha ? 'png' : 'jpeg', meta.hasAlpha ? {} : { quality: 90 })
+  const composites = [{ input: Buffer.from(svg), top: 0, left: 0 }];
+
+  // ── SANTA HAT (internet asset) — layered ON TOP of the frame ────────────
+  let hatBuf = null;
+  try { hatBuf = await sharp(HAT_ASSET_PATH, { failOn: 'none' }).png().toBuffer(); } catch { hatBuf = null; }
+  if (hatBuf) {
+    const hatW = Math.min(Math.round(W * 0.30), Math.round(S * 0.55));
+    const hatH = Math.round(hatW * 0.82); // asset is 500x408 → ratio 0.816
+    // mirrored so the pom dangles off the OUTER bottom-right and the cap
+    // sweeps up-left across the corner, then a light clockwise tilt
+    const hatPng = await sharp(hatBuf, { failOn: 'none' })
+      .resize(hatW, hatH, { fit: 'fill' })
+      .flop()
+      .rotate(14, { background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer();
+    const hm = await sharp(hatPng).metadata();
+    const hx = Math.max(0, W - hm.width - Math.round(W * 0.012));
+    const hy = Math.max(0, Math.round(W * 0.012));
+    composites.push({ input: hatPng, top: hy, left: hx });
+  } else {
+    // Fallback: the old drawn hat (asset file missing/corrupt).
+    const hatW = Math.min(Math.round(W * 0.34), Math.round(S * 0.62));
+    const hatH = Math.round(hatW * 0.6);
+    const hatX = W - hatW - Math.round(W * 0.02);
+    const hatY = Math.round(bw * 2);
+    const hatSvg = Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+  <path d="M ${hatX + hatW * 0.10} ${hatY + hatH * 0.60}
+           C ${hatX + hatW * 0.06} ${hatY + hatH * 0.14}, ${hatX + hatW * 0.42} ${hatY - hatH * 0.12}, ${hatX + hatW * 0.80} ${hatY + hatH * 0.12}
+           C ${hatX + hatW * 0.97} ${hatY + hatH * 0.24}, ${hatX + hatW * 0.98} ${hatY + hatH * 0.46}, ${hatX + hatW * 0.93} ${hatY + hatH * 0.60} Z"
+        fill="#c62828"/>
+  <rect x="${hatX}" y="${hatY + hatH * 0.56}" width="${hatW * 0.98}" height="${hatH * 0.24}" rx="${hatH * 0.12}"
+        fill="#fafafa" stroke="#dcdcdc" stroke-width="${Math.max(1, hatW * 0.006)}"/>
+  <circle cx="${hatX + hatW * 0.97}" cy="${hatY + hatH * 0.80}" r="${Math.max(3, hatH * 0.16)}"
+          fill="#fafafa" stroke="#dcdcdc" stroke-width="${Math.max(1, hatW * 0.006)}"/>
+</svg>`);
+    composites.push({ input: hatSvg, top: 0, left: 0 });
+  }
+
+  const out = await base
+    .composite(composites)
+    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
     .toBuffer();
-  return { buf: out };
+  return { buf: out, flattened: true, xmas: true };
 }
 
 async function opAstickerFrames(buf) {
@@ -301,7 +351,8 @@ process.on('message', async (msg) => {
     else if (msg.op === 'shrink') result = await opShrink(msg.buf, msg.opts || {});
     else if (msg.op === 'normalize') result = await opNormalize(msg.buf, msg.opts || {});
     else if (msg.op === 'asticker-frames') result = await opAstickerFrames(msg.buf);
-    else if (msg.op === 'xmas-frame') result = await opXmasFrame(msg.buf);
+    else if (msg.op === 'card-static-prepare') result = await opCardStaticPrepare(msg.buf, msg.opts || {});
+    else if (msg.op === 'xmas-frame') result = await opCardStaticPrepare(msg.buf, { xmas: true }); // legacy alias
     else throw new Error('unknown-op:' + msg.op);
     clearTimeout(watchdog);
     try { process.send({ id: msg.id, ok: true, result, ms: Date.now() - t0 }); } catch { /* parent gone */ }
