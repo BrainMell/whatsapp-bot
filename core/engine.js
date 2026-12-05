@@ -8468,6 +8468,19 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                             const pl = global.waLastInbound[ob] || 0;
                             if (pl > peerLastIn) peerLastIn = pl;
                           }
+                          // Siblings run in OTHER pm2 processes — in-process globals
+                          // can't see them (this bit us live on 2026-12-05: Lapis was
+                          // the ONLY entry in its own map, so peerLastIn stayed 0 and
+                          // the starve detector never fired). Read the shared stamps.
+                          try {
+                            const SysModel = require('./models/System');
+                            const shared = await SysModel.find({ key: { $regex: '^wa_inbound_' } }).select('key value').lean();
+                            for (const d of shared) {
+                              if (d.key === 'wa_inbound_' + bid) continue;
+                              const v = Number(d.value) || 0;
+                              if (v > peerLastIn) peerLastIn = v;
+                            }
+                          } catch (_) { /* Mongo hiccup → treat as no-peer this tick */ }
                           const peerActive = peerLastIn > 0 && peerLastIn > now - 300000;
                           if (peerActive) {
                             const lastForce = global.waWatchLastForce[bid] || 0;
@@ -9436,6 +9449,17 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
               // ✅ Real message - reset zombie silence timer
               recordUpsert(BOT_ID);
               global.waLastInbound[BOT_ID] = Date.now(); // 🛡️ watchdog liveness clock (real messages only — see note at handler top)
+              // 🛡️ 2026-12-05: share the inbound stamp fleet-wide. Bots are
+              // SEPARATE pm2 processes — in-process globals can't see siblings,
+              // so the delivery-starvation watchdog reads these shared keys
+              // (wa_inbound_<BOT>) to know whether ANY sibling is receiving
+              // traffic. Throttled to 1 write / 15s per bot.
+              try {
+                if (!global._waInboundSharedAt || Date.now() - global._waInboundSharedAt > 15000) {
+                  global._waInboundSharedAt = Date.now();
+                  system.set('wa_inbound_' + BOT_ID, Date.now()).catch(() => {});
+                }
+              } catch (_) {}
 
               // 🧪 FX .was capture (owner research 2026-10-14): fire-and-forget
               // sniff for incoming lottie/.was stickers. Passive by default —
