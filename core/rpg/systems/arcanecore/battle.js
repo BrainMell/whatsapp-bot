@@ -142,6 +142,7 @@ async function paintCores(ctx, anchors, players, s, opts = {}) {
     const W = opts.W || (ctx.canvas && ctx.canvas.width) || 1024;
     const act = opts.act || null;
     const phase = currentPhase();
+    const sy = Number.isFinite(opts.sy) && opts.sy > 0 ? opts.sy : s;
     for (const a of anchors || []) {
       if (!a || a.side !== 'player') continue;
       const u = (players || [])[a.index];
@@ -153,9 +154,9 @@ async function paintCores(ctx, anchors, players, s, opts = {}) {
       if (!res) continue;
       const unit = {
         cx: Number(a.x) * s,
-        feetY: Number(a.feetY) * s,
+        feetY: Number(a.feetY) * sy,
         w: Math.max(24, Number(a.w) || 60) * s,
-        h: Math.max(40, Number(a.h) || 120) * s,
+        h: Math.max(40, Number(a.h) || 120) * sy,
       };
       if (!Number.isFinite(unit.cx) || !Number.isFinite(unit.feetY)) continue;
       const side = opts.side != null ? opts.side : (unit.cx < W / 2 ? -1 : 1);
