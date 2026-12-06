@@ -75,9 +75,9 @@ async function displayBlacksmith(sock, chatId, userId) {
         msg += `━━━━━━━━━━━━━━━━━━━━\n`;
         msg += `🛠️ *Repair All Cost:* ${getZENI()}${totalCost.toLocaleString()}\n\n`;
         msg += `💡 *How to repair:* \n`;
-        msg += `- Repair single slot: \`${getPrefix()}repair <slot_name>\` or \`${getPrefix()}repair <#>\`\n`;
-        msg += `  Example: \`${getPrefix()}repair main_hand\` or \`${getPrefix()}repair 1\`\n`;
-        msg += `- Repair all items: \`${getPrefix()}repair all\`\n`;
+        msg += `- Repair single slot: \`${getPrefix()} repair <slot_name>\` or \`${getPrefix()} repair <#>\`\n`;
+        msg += `  Example: \`${getPrefix()} repair main_hand\` or \`${getPrefix()} repair 1\`\n`;
+        msg += `- Repair all items: \`${getPrefix()} repair all\`\n`;
     }
 
     // 💡 LORE DROP: blacksmith voice on the menu view (10%) - its own
@@ -90,7 +90,7 @@ async function displayBlacksmith(sock, chatId, userId) {
     try {
         const c = await smithCard(userId, {
             head: 'FORGE READY',
-            lines: [`Wallet: ${getZENI()}${(user.wallet || 0).toLocaleString()}`, `Repair with \`${getPrefix()}repair <slot|#>\``],
+            lines: [`Wallet: ${getZENI()}${(user.wallet || 0).toLocaleString()}`, `Repair with \`${getPrefix()} repair <slot|#>\``],
         }, 'browse');
         if (_cardOk(c)) {
             await sock.sendMessage(chatId, { image: c.buffer, caption: forgeTxt });
@@ -107,7 +107,7 @@ async function displayBlacksmith(sock, chatId, userId) {
  */
 async function repair(sock, chatId, userId, target) {
     if (!target) {
-        return await sock.sendMessage(chatId, { text: `❌ Usage: \`${getPrefix()}repair <slot_name/index>\` or \`${getPrefix()}repair all\`` });
+        return await sock.sendMessage(chatId, { text: `❌ Usage: \`${getPrefix()} repair <slot_name/index>\` or \`${getPrefix()} repair all\`` });
     }
     
     const equipment = inventorySystem.getEquipment(userId);
@@ -199,7 +199,7 @@ async function repair(sock, chatId, userId, target) {
     }
     
     if (!selectedSlot || !selectedItem) {
-        return await sock.sendMessage(chatId, { text: `❌ Item/Slot not found! Please check \`${getPrefix()}blacksmith\` for active slots.` });
+        return await sock.sendMessage(chatId, { text: `❌ Item/Slot not found! Please check \`${getPrefix()} blacksmith\` for active slots.` });
     }
     
     const cost = durabilitySystem.getRepairCost(selectedItem);
@@ -245,7 +245,7 @@ async function repair(sock, chatId, userId, target) {
  */
 async function inspectItem(sock, chatId, userId, target) {
     if (!target) {
-        return await sock.sendMessage(chatId, { text: `❌ Usage: \`${getPrefix()}inspect <#bag_index>\` or \`${getPrefix()}inspect <equipped_slot>\`` });
+        return await sock.sendMessage(chatId, { text: `❌ Usage: \`${getPrefix()} inspect <#bag_index>\` or \`${getPrefix()} inspect <equipped_slot>\`` });
     }
     
     const inventory = inventorySystem.formatInventory(userId);

@@ -3710,9 +3710,9 @@ async function startBot(configInstance) {
         const settingsM = getGroupSettings(chatId);
         let msg = `⚙️ *MODE*\n\n`;
         msg += `📰 Updates feed (this chat): ${settingsM.animeNews ? '✅ ON' : '❌ OFF'}\n\n`;
-        msg += `• \`${p}mode updates on|off\` - feed for this chat\n`;
-        msg += `• \`${p}mode updates all\` - enable everywhere + broadcast (owner)\n`;
-        msg += `• \`${p}mode updates status\` - per-group summary`;
+        msg += `• \`${p} mode updates on|off\` - feed for this chat\n`;
+        msg += `• \`${p} mode updates all\` - enable everywhere + broadcast (owner)\n`;
+        msg += `• \`${p} mode updates status\` - per-group summary`;
         return msg;
       }
 
@@ -3751,10 +3751,10 @@ async function startBot(configInstance) {
             if (cfg.animeNews) onCount++;
           }
         }
-        return `📰 *Updates feed:* ${onCount}/${total} groups enabled.\n_Use \`${p}mode updates all\` (owner) or \`${p}mode updates on/off\`._`;
+        return `📰 *Updates feed:* ${onCount}/${total} groups enabled.\n_Use \`${p} mode updates all\` (owner) or \`${p} mode updates on/off\`._`;
       }
 
-      return `⚙️ *MODE*\n\n• \`${p}mode\` - status\n• \`${p}mode updates on|off\` - feed for this chat\n• \`${p}mode updates all\` - enable everywhere + broadcast (owner)\n• \`${p}mode updates status\` - per-group summary`;
+      return `⚙️ *MODE*\n\n• \`${p} mode\` - status\n• \`${p} mode updates on|off\` - feed for this chat\n• \`${p} mode updates all\` - enable everywhere + broadcast (owner)\n• \`${p} mode updates status\` - per-group summary`;
     }
 
     function getGroupSettings(chatId) {
@@ -13387,7 +13387,7 @@ _💡 Reply with another number from your search list!_`.trim();
                         try {
                           const img = await passiveCards.renderCollectionImage(senderJid);
                           const lo = passiveCards.getLoadout(senderJid), slots = passiveCards.slotsFor(senderJid);
-                          await sock.sendMessage(chatId, { image: img, caption: BOT_MARKER + `🃏 *Passive Cards* — equipped ${lo.length}/${slots}\n_${prefix}passive equip <#|name> · ${prefix}passive unequip <slot|name> · ${prefix}passive info <#|name>_` }, { quoted: m });
+                          await sock.sendMessage(chatId, { image: img, caption: BOT_MARKER + `🃏 *Passive Cards* — equipped ${lo.length}/${slots}\n_${prefix} passive equip <#|name> · ${prefix} passive unequip <slot|name> · ${prefix} passive info <#|name>_` }, { quoted: m });
                           return;
                         } catch (imgErr) { console.warn('[Passive] collection image failed:', imgErr && imgErr.message); out = passiveCards.buildText(senderJid, prefix); }
                       }
@@ -25332,7 +25332,7 @@ const broadcastHelpers = require('./rpg/systems/shared/broadcastHelpers');
                           const progression = require('./rpg/systems/characters/progression');
                           const user = economy.getUser(senderJid);
                           if (!user) {
-                            return sock.sendMessage(chatId, { text: BOT_MARKER + '❌ You need to register first! Type `.j register <nickname>`.' });
+                            return sock.sendMessage(chatId, { text: BOT_MARKER + `❌ You need to register first! Type \`${botConfig.getPrefix()} register <nickname>\`.` });
                           }
                           const userClassObj = economy.getUserClass(senderJid);
                           const classIdForAbyss = userClassObj?.id || user.class || 'FIGHTER';
@@ -25359,7 +25359,7 @@ const broadcastHelpers = require('./rpg/systems/shared/broadcastHelpers');
                               await guildAdventure.startAbyssCoopCombat(sock, chatId, senderJid, run.currentEnemy, run, 1);
                             } catch (combatErr) {
                               console.error('[Abyss] coop combat failed to start:', combatErr.message);
-                              return sock.sendMessage(chatId, { text: BOT_MARKER + '⚠️ Co-op run started but combat failed to initialize. Use `.j abyss resume` to retry.' });
+                              return sock.sendMessage(chatId, { text: BOT_MARKER + `⚠️ Co-op run started but combat failed to initialize. Use \`${botConfig.getPrefix()} abyss resume\` to retry.` });
                             }
                           }
                           return;
@@ -25373,7 +25373,7 @@ const broadcastHelpers = require('./rpg/systems/shared/broadcastHelpers');
                           const economy = require('./rpg/systems/economy/economy');
                           const user = economy.getUser(senderJid);
                           if (!user) {
-                            return sock.sendMessage(chatId, { text: BOT_MARKER + '❌ You need to register first! Type `.j register <nickname>`.' });
+                            return sock.sendMessage(chatId, { text: BOT_MARKER + `❌ You need to register first! Type \`${botConfig.getPrefix()} register <nickname>\`.` });
                           }
                           const result = await abyssSystem.joinCoopRun(senderJid);
                           if (!result.success) {
@@ -30809,7 +30809,7 @@ ${senderName} said y'all should know:
                     // registration to the hands-on walkthrough.
                     if (result.success) {
                       // 🎬 First-time registration cinematic (fire-and-forget, once per player, silent on any failure).
-                      try { await sock.sendMessage(chatId, { text: BOT_MARKER + `🔮 Ready to step into the RPG? Send *${botConfig.getPrefix()}awaken* to awaken your Core and choose your first summon.` }); } catch (e) { /* non-fatal */ }
+                      try { await sock.sendMessage(chatId, { text: BOT_MARKER + `🔮 Ready to step into the RPG? Send *${botConfig.getPrefix()} awaken* to awaken your Core and choose your first summon.` }); } catch (e) { /* non-fatal */ }
                       try {
                         const isDM = typeof chatId === 'string' && !chatId.endsWith('@g.us');
                         const tutLine = require('./rpg/systems/meta/tutorial').offerLine(botConfig.getPrefix());

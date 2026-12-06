@@ -1012,7 +1012,7 @@ async function handleAdmin(sock, chatId, senderJid, args, m, BOT_MARKER, prefix,
 
         economy.saveUser(target);
         return await sock.sendMessage(chatId, {
-            text: BOT_MARKER + `☠️ *FULL LIFE RESET*\n\n👤 @${economy.getDisplayName(target)}\n📊 Before: ${_before}\n🌱 After: Lv1 · F rank · no class · 1,000 Zeni · zero history · not awakened\n\n_Level, rank, class, skills, items, money, quests, history and AWAKEN status (Core, soul passive, summons, relics) are all gone — they re-run ${prefix}awaken from scratch. Cards, runes, identity, social memory, guild and homestead kept._`,
+            text: BOT_MARKER + `☠️ *FULL LIFE RESET*\n\n👤 @${economy.getDisplayName(target)}\n📊 Before: ${_before}\n🌱 After: Lv1 · F rank · no class · 1,000 Zeni · zero history · not awakened\n\n_Level, rank, class, skills, items, money, quests, history and AWAKEN status (Core, soul passive, summons, relics) are all gone — they re-run ${prefix} awaken from scratch. Cards, runes, identity, social memory, guild and homestead kept._`,
             mentions: [target]
         });
     }

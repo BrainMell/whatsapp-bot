@@ -325,7 +325,7 @@ async function showNew(sock, chatId, argStr) {
   const regPending = ((regblock && regblock.cards) || []).filter(c => !idx[c.id]).map(c => ({ ...c, __src: 'regular' }));
   const all = [...eventPending, ...regPending];
   if (!all.length) {
-    await sock.sendMessage(chatId, { text: '📭 No mined cards on file yet.\n\nThe miner publishes here after its first full cycle (Box 1, `wa-miner`). Check `.j mentoring` for its status.' });
+    await sock.sendMessage(chatId, { text: '📭 No mined cards on file yet.\n\nThe miner publishes here after its first full cycle (Box 1, `wa-miner`). Check `' + botConfig.getPrefix() + ' mentoring` for its status.' });
     return;
   }
   const sorted = [...all].sort((a, b) =>
@@ -337,7 +337,7 @@ async function showNew(sock, chatId, argStr) {
   const shown = sorted.slice(0, n);
   const L = [`🆕 *${all.length}* mined cards not live here yet (showing ${shown.length}):`, ''];
   L.push(...shown.map(cardLine));
-  if (all.length > shown.length) L.push('', `_...and ${all.length - shown.length} more — \`${botConfig.getPrefix()}mentoring new ${Math.min(all.length, 10)}\`_`);
+  if (all.length > shown.length) L.push('', `_...and ${all.length - shown.length} more — \`${botConfig.getPrefix()} mentoring new ${Math.min(all.length, 10)}\`_`);
   await sock.sendMessage(chatId, { text: L.join('\n') });
 
   // media previews for the first few (animated cards get the real gif treatment)
@@ -349,7 +349,7 @@ async function showNew(sock, chatId, argStr) {
 
 // ── subcommand: find ────────────────────────────────────────────────────────
 async function find(sock, chatId, q) {
-  if (!q) { await sock.sendMessage(chatId, { text: 'Usage: `.j mentoring find <name|id|event|maker>`' }); return; }
+  if (!q) { await sock.sendMessage(chatId, { text: 'Usage: `' + botConfig.getPrefix() + ' mentoring find <name|id|event|maker>`' }); return; }
   const eventblock = await getSystemValue('shoob_miner_eventblock');
   const regblock = await getSystemValue('shoob_miner_regblock');
   const minedEvents = (eventblock && Array.isArray(eventblock.cards) && eventblock.cards.length) ? eventblock.cards : null;
@@ -370,7 +370,7 @@ async function find(sock, chatId, q) {
 
 // ── subcommand: preview one card ────────────────────────────────────────────
 async function preview(sock, chatId, q) {
-  if (!q) { await sock.sendMessage(chatId, { text: 'Usage: `.j mentoring preview <E-id|tier-id|name>`' }); return; }
+  if (!q) { await sock.sendMessage(chatId, { text: 'Usage: `' + botConfig.getPrefix() + ' mentoring preview <E-id|tier-id|name>`' }); return; }
   const eventblock = await getSystemValue('shoob_miner_eventblock');
   const regblock = await getSystemValue('shoob_miner_regblock');
   const minedEvents = (eventblock && Array.isArray(eventblock.cards) && eventblock.cards.length) ? eventblock.cards : null;
@@ -446,7 +446,7 @@ async function listIds(sock, chatId, q) {
       })
     : byNewest;
   if (!filtered.length) {
-    await sock.sendMessage(chatId, { text: `🔍 No ids match *${words.join(' ') || q}* in ${pool.length} ${label} cards.\nTry \`${botConfig.getPrefix()}mentoring ids${scope === 'reg' ? ' reg' : ''} halloween\`, a name, a maker, or a bare count like \`${botConfig.getPrefix()}mentoring ids${scope === 'reg' ? ' reg' : ''} 50\`.` });
+    await sock.sendMessage(chatId, { text: `🔍 No ids match *${words.join(' ') || q}* in ${pool.length} ${label} cards.\nTry \`${botConfig.getPrefix()} mentoring ids${scope === 'reg' ? ' reg' : ''} halloween\`, a name, a maker, or a bare count like \`${botConfig.getPrefix()} mentoring ids${scope === 'reg' ? ' reg' : ''} 50\`.` });
     return;
   }
 
@@ -456,7 +456,7 @@ async function listIds(sock, chatId, q) {
     `   ${label}: ${pool.length} cards · id range \`${lo}\` → \`${hi}\``, ''];
   L.push(...shown.map(cardLine));
   if (filtered.length > shown.length) {
-    L.push('', `_…${filtered.length - shown.length} more — \`${botConfig.getPrefix()}mentoring ids${scope === 'reg' ? ' reg' : ''} ${words.join(' ')} ${Math.min(filtered.length, 50)}\` (max 50 per view)_`);
+    L.push('', `_…${filtered.length - shown.length} more — \`${botConfig.getPrefix()} mentoring ids${scope === 'reg' ? ' reg' : ''} ${words.join(' ')} ${Math.min(filtered.length, 50)}\` (max 50 per view)_`);
   }
   await sock.sendMessage(chatId, { text: L.join('\n') });
 }
@@ -544,7 +544,7 @@ async function promote(sock, chatId) {
     cardSystem.loadCardsDB();
     loaded = `${(inst().ALL_CARDS || []).length} cards / ${(inst().EVENT_CARDS || []).length} event`;
   } catch (e) {
-    await sock.sendMessage(chatId, { text: `⚠️ File swapped but hot reload failed: ${e.message}\nFix with \`${botConfig.getPrefix()}g reloadcards\` or a restart. Backup: ${path.basename(backup)}` });
+    await sock.sendMessage(chatId, { text: `⚠️ File swapped but hot reload failed: ${e.message}\nFix with \`${botConfig.getPrefix()} g reloadcards\` or a restart. Backup: ${path.basename(backup)}` });
     return;
   }
 

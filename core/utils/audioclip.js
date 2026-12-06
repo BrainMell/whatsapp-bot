@@ -147,12 +147,12 @@ async function handleClipCommand(sock, chatId, senderJid, args, m, BOT_MARKER, p
         '✂️ *AUDIO CLIP - cut & cite any section*',
         '',
         `*Reply to an audio/voice note with:*`,
-        `\`${pfx}clip <start> <end>\` - keep that section`,
-        `\`${pfx}clip <end>\` - from the beginning to <end>`,
-        `\`${pfx}clip info\` - show the audio's length`,
+        `\`${pfx} clip <start> <end>\` - keep that section`,
+        `\`${pfx} clip <end>\` - from the beginning to <end>`,
+        `\`${pfx} clip info\` - show the audio's length`,
         '',
         `*Timestamps:* \`0:15\` · \`1:30\` · \`1:30.5\` · \`1:02:30\` · \`90s\` · \`2m30s\``,
-        `*Example:* reply to a song with \`${pfx}clip 1:10 1:25\` → 15s chorus.`,
+        `*Example:* reply to a song with \`${pfx} clip 1:10 1:25\` → 15s chorus.`,
       ].join('\n'),
     }, { quoted: m });
   }

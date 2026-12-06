@@ -1235,7 +1235,7 @@ function useItem(userId, rawItemId, targetSlot = null) {
     if (itemId.startsWith('repair_kit')) {
         if (!targetSlot) {
             const prefix = require('../../../../botConfig').getPrefix();
-            return { success: false, message: `❌ Please specify which slot to repair!\nExample: \`${prefix}use ${itemId} main_hand\` or \`${prefix}use <#bag_index> main_hand\`` };
+            return { success: false, message: `❌ Please specify which slot to repair!\nExample: \`${prefix} use ${itemId} main_hand\` or \`${prefix} use <#bag_index> main_hand\`` };
         }
         
         const equipment = getEquipment(userId);

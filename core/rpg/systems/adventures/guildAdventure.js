@@ -8015,7 +8015,7 @@ async function resumeSoloCombat(sock, chatId, senderJid) {
   const age = Date.now() - new Date(snap.updatedAt).getTime();
   if (age > SOLO_SNAPSHOT_STALE_MS) {
     await clearSoloSnapshot(senderJid);
-    return { success: false, message: '⌛ That fight is too old to resume (over 2 hours stale). Start a fresh quest with `.j solo <rank>`.' };
+    return { success: false, message: `⌛ That fight is too old to resume (over 2 hours stale). Start a fresh quest with \`${botConfig.getPrefix()} solo <rank>\`.` };
   }
 
   const user = economy.getUser(senderJid);
@@ -8346,7 +8346,7 @@ async function resumeGroupCombat(sock, chatId, senderJid) {
     return { success: false, message: '❌ Failed to look up the last party fight: ' + e.message };
   }
   if (!snap) {
-    return { success: false, message: `❌ No interrupted group fight found in this chat.\n_Only fights cut by a restart leave a resume point. Solo fights resume with \`.j solo resume\`._` };
+    return { success: false, message: `❌ No interrupted group fight found in this chat.\n_Only fights cut by a restart leave a resume point. Solo fights resume with \`${botConfig.getPrefix()} solo resume\`._` };
   }
   if (snap.botId && snap.botId !== botScope()) {
     return { success: false, message: `❌ That interrupted fight belongs to another bot (${snap.botId}). Resume it there.` };
@@ -8354,7 +8354,7 @@ async function resumeGroupCombat(sock, chatId, senderJid) {
   const age = Date.now() - new Date(snap.updatedAt).getTime();
   if (age > GROUP_SNAPSHOT_STALE_MS) {
     await clearGroupSnapshot(chatId);
-    return { success: false, message: '⌛ That fight is too old to resume (over 2 hours stale). Start a fresh quest with `.j quest <rank>`.' };
+    return { success: false, message: `⌛ That fight is too old to resume (over 2 hours stale). Start a fresh quest with \`${botConfig.getPrefix()} quest <rank>\`.` };
   }
   if (!Array.isArray(snap.players) || snap.players.length === 0) {
     await clearGroupSnapshot(chatId);

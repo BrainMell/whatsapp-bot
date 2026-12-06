@@ -21,6 +21,7 @@
 const path = require('path');
 const fs = require('fs');
 const { fillTextMixed } = require('../shared/emojiFont');   // 2026-10-20: gear glyph color bitmap (owner 'use colors not hex code')
+const botConfig = require('../../../../botConfig');
 
 let _canvas = null;
 function getCanvas() {
@@ -467,8 +468,8 @@ async function renderAbilityInspectCard(payload) {
       ctx.font = '15px "IM Fell Italic"';
       ctx.fillStyle = C.muted;
       const hint = payload.skillIdHint
-        ? `socket a rune:  .j rune socket <rune> ${payload.skillIdHint}`
-        : 'socket a rune:  .j rune socket <rune> <skillId>';
+        ? `socket a rune:  ${botConfig.getPrefix()} rune socket <rune> ${payload.skillIdHint}`
+        : `socket a rune:  ${botConfig.getPrefix()} rune socket <rune> <skillId>`;
       ctx.fillText(hint, W / 2, H - 40);
 
       return cv.toBuffer('image/jpeg', { quality: 0.92 });
@@ -574,12 +575,12 @@ async function renderRuneListCard(payload) {
       ctx.textAlign = 'center';
       ctx.font = '14px "IM Fell Italic"';
       ctx.fillStyle = C.muted;
-      ctx.fillText(`Lesser ◆ Normal ◆ Greater ◆ Abyssal   —   socket: .j rune socket <rune> <skillId>`, W / 2, H - 44);
+      ctx.fillText(`Lesser ◆ Normal ◆ Greater ◆ Abyssal   —   socket: ${botConfig.getPrefix()} rune socket <rune> <skillId>`, W / 2, H - 44);
       const nx = (payload.page || 1) < (payload.totalPages || 1) ? (payload.page || 1) + 1 : null;
       if (nx) {
         ctx.font = '14px Cinzel';
         ctx.fillStyle = C.gold;
-        ctx.fillText(`next page:  .j rune list ${nx}`, W / 2, H - 66);
+        ctx.fillText(`next page:  ${botConfig.getPrefix()} rune list ${nx}`, W / 2, H - 66);
       }
 
       return cv.toBuffer('image/jpeg', { quality: 0.92 });
@@ -683,7 +684,7 @@ async function renderRuneSocketsCard(payload) {
       ctx.font = '15px "IM Fell Italic"';
       ctx.fillStyle = C.muted;
       const extra = payload.omitted > 0 ? `  ·  +${payload.omitted} more skills with sockets` : '';
-      ctx.fillText(`inspect a skill:  .j abilities <number | id | name>${extra}`, W / 2, H - 44);
+      ctx.fillText(`inspect a skill:  ${botConfig.getPrefix()} abilities <number | id | name>${extra}`, W / 2, H - 44);
 
       return cv.toBuffer('image/jpeg', { quality: 0.92 });
     });

@@ -1242,8 +1242,8 @@ async function useItem(sock, chatId, senderJid, target) {
             const info = lootSystem.getItemInfo(k);
             return info.type === 'POTION' || info.type === 'CONSUMABLE';
         });
-        let tip = consumables.length > 0 ? `Items you can use: ${consumables.join(', ')}` : `You don't have any usable consumables. (Use \`${getPrefix()}use repair_kit_basic <slot>\` to repair gear in the field!)`;
-        let msg = `🧪 USE ITEM\n\n*Usage:* \`${getPrefix()}use <#bag_index> [slot]\`\n*Example:* \`${getPrefix()}use 1 main_hand\`\n\n💡 *Tip:* _${tip}_`;
+        let tip = consumables.length > 0 ? `Items you can use: ${consumables.join(', ')}` : `You don't have any usable consumables. (Use \`${getPrefix()} use repair_kit_basic <slot>\` to repair gear in the field!)`;
+        let msg = `🧪 USE ITEM\n\n*Usage:* \`${getPrefix()} use <#bag_index> [slot]\`\n*Example:* \`${getPrefix()} use 1 main_hand\`\n\n💡 *Tip:* _${tip}_`;
         return await sock.sendMessage(chatId, { text: msg });
     }
     const parts = target.toLowerCase().trim().split(/\s+/);
@@ -1299,7 +1299,7 @@ async function enhanceItem(sock, chatId, senderJid, input) {
     const stoneKeyword = parts[1] ? parts[1].toLowerCase() : null;
 
     if (!indexArg) {
-        return await sock.sendMessage(chatId, { text: `❌ Usage: \`${getPrefix()}enhance <#bag_index> [mythic|legendary|rare|minor]\`\nExample: \`${getPrefix()}enhance 1 mythic\`\n\n💡 If no stone type is specified, the best available stone is used automatically.` });
+        return await sock.sendMessage(chatId, { text: `❌ Usage: \`${getPrefix()} enhance <#bag_index> [mythic|legendary|rare|minor]\`\nExample: \`${getPrefix()} enhance 1 mythic\`\n\n💡 If no stone type is specified, the best available stone is used automatically.` });
     }
 
     const inventory = inventorySystem.formatInventory(senderJid);

@@ -470,7 +470,7 @@ async function joinCoopRun(memberJid, ctx = {}) {
   const existing = await AbyssRun.findOne(activeRunFilter(memberJid));
   if (existing) {
     if (existing.isCoop && existing.hostJid !== memberJid) {
-      return { success: false, message: '❌ You are already in a co-op party. Leave with `.j abyss retreat` first.' };
+      return { success: false, message: `❌ You are already in a co-op party. Leave with \`${P()} abyss retreat\` first.` };
     }
     return { success: false, message: `❌ You already have an active Abyss run on floor ${existing.currentFloor}.` };
   }

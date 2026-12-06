@@ -60,7 +60,7 @@ function createPassiveCardSystem(economy) {
     for (let i = 0; i < slots; i++) { const c = PASSIVE_CATALOG[lo[i]]; t += c ? `  [${i + 1}] ${c.icon} ${c.name} — ${c.desc}\n` : `  [${i + 1}] — empty slot —\n`; }
     const syn = activeSynergies(jid); if (syn.length) t += '\n✨ *Synergy:* ' + syn.map((s) => s.text).join(' ') + '\n';
     t += '\n*Collection*\n' + own.map((c, i) => describe(c, i + 1) + (lo.includes(c.id) ? '  ✅' : '')).join('\n');
-    t += `\n\n_${p}passive equip <n|name> · ${p}passive unequip <slot|name>_`; return t;
+    t += `\n\n_${p} passive equip <n|name> · ${p} passive unequip <slot|name>_`; return t;
   }
   function collectionInfo(jid) { const u = userFor(jid) || {}; return { owned: sortOwned(jid), loadout: getLoadout(jid), slots: slotsFor(jid), maxSlots: MAX_SLOTS, rankForSlot, rank: String(u.adventurerRank || 'F').toUpperCase(), name: u.name || u.username || '', synergies: activeSynergies(jid) }; }
   async function renderCollectionImage(jid) { return require('./cardRenderer').renderCollection(collectionInfo(jid)); }

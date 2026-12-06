@@ -3,6 +3,7 @@
 const { CFG } = require('./config');
 const { CARD_CATALOG } = require('../../summonCards/catalog');
 const { mulberry32, hashStr } = require('./mapgen');
+const botConfig = require('../../../../../botConfig');
 
 const dayKey = (now) => Math.floor(now / 86400e3); const weekKey = (now) => Math.floor(now / (7 * 86400e3));
 function stock(now = Date.now()) {
@@ -14,12 +15,12 @@ function stock(now = Date.now()) {
 function render(owned = [], gems = 0, now = Date.now()) {
     const L = [`🃏 *SUMMON SHOP* — you have 💎 ${gems} ${CFG.GEM_NAME}`]; let last = '';
     for (const s of stock(now)) { if (s.rarity !== last) { last = s.rarity; L.push(`\n*${s.rarity}*`); } L.push(`• ${s.name} — 💎${s.price}${owned.includes(s.id) ? ' ✅ owned' : ''}`); }
-    L.push('\nBuy: `.j gemshop buy <card>`  (rares rotate daily, legendary weekly)'); return L.join('\n');
+    L.push(`\nBuy: \`${botConfig.getPrefix()} gemshop buy <card>\`  (rares rotate daily, legendary weekly)`); return L.join('\n');
 }
 function buy({ economy, summons, jid, card, now = Date.now() }) {
     const user = economy.getUser(jid); if (!user) return { ok: false, msg: 'Register first.' };
     const id = summons.normalizeCardId ? summons.normalizeCardId(card) : String(card || '').toLowerCase();
-    const item = stock(now).find((s) => s.id === id); if (!item) return { ok: false, msg: 'That card is not in stock today. See `.j gemshop`.' };
+    const item = stock(now).find((s) => s.id === id); if (!item) return { ok: false, msg: `That card is not in stock today. See \`${botConfig.getPrefix()} gemshop\`.` };
     if ((user.summonCards || []).some((c) => String(c.cardId).toLowerCase() === id)) return { ok: false, msg: `You already own ${item.name}.` };
     if ((user.gems || 0) < item.price) return { ok: false, msg: `Need 💎${item.price} (you have ${user.gems || 0}).` };
     const r = summons.acquireCard(jid, id, 'gem_shop', 'gem_shop'); if (!r || !r.success) return { ok: false, msg: (r && r.message) || 'Purchase failed.' };

@@ -1,6 +1,7 @@
 'use strict';
 
 const { CARD_CATALOG, CARD_ALIASES, RARITY } = require('./catalog');
+const botConfig = require('../../../../botConfig');
 // Moderator grants are the only enabled acquisition path. Future sources stay
 // explicitly disabled until their own progression/economy design is approved.
 const MODERATOR_GRANTS_ENABLED = true;
@@ -260,7 +261,7 @@ function createSummonCardSystem(economy) {
         index = enemies.findIndex((e) => e && !e.isDead && Number(e.stats && e.stats.hp) > 0);   // default: first living enemy
       }
       if (!Number.isInteger(index) || index < 0 || index >= enemies.length) {
-        return { ok: false, message: '❌ Choose a valid enemy target. Example: .j combat summon ' + cardId + ' 1' };
+        return { ok: false, message: `❌ Choose a valid enemy target. Example: ${botConfig.getPrefix()} combat summon ${cardId} 1` };
       }
       const target = enemies[index];
       if (!target || target.isDead || !(Number(target.stats && target.stats.hp) > 0)) {
