@@ -3767,7 +3767,7 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
         }
       }
       const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer' });
-      return await getInst().sock_ref.sendMessage(chatId, { image: Buffer.from(res.data), caption });
+      return await sendCardMedia(getInst().sock_ref, chatId, Buffer.from(res.data), caption);   // grid-style card canvas
     } catch (e) { return reply(caption); }
   }
 
@@ -5273,7 +5273,7 @@ async function cmdCDeck(senderJid, reply, chatId, args = []) {
           }
         }
         const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer' });
-        return await getInst().sock_ref.sendMessage(chatId, { image: Buffer.from(res.data), caption });
+        return await sendCardMedia(getInst().sock_ref, chatId, Buffer.from(res.data), caption);   // grid-style card canvas
       } catch (e) { return reply(caption); }
     }
   }
@@ -6307,7 +6307,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
             }
           }
           const res = await axios.get(directCard.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
-          return await getInst().sock_ref.sendMessage(chatId, { image: Buffer.from(res.data), caption });
+          return await sendCardMedia(getInst().sock_ref, chatId, Buffer.from(res.data), caption);   // grid-style card canvas
         } catch (e) {
           return reply(caption);
         }
