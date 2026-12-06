@@ -257,11 +257,19 @@ async function broadcastSpinWin({ chatId, senderJid, cap, mp4 }) {
   if (!targets.length) return;
   for (const gid of targets) {
     try {
-      const meta = await sock.groupMetadata(gid);
-      const members = (meta && meta.participants ? meta.participants : [])
-        .map((p) => p.id).filter(Boolean);
-      const mentions = Array.from(new Set([senderJid, ...members]));
-      const payload = { mentions };
+      let mentions;
+      try {
+        const meta = await sock.groupMetadata(gid);
+        const members = (meta && meta.participants ? meta.participants : [])
+          .map((p) => p.id).filter(Boolean);
+        mentions = Array.from(new Set([senderJid, ...members]));
+      } catch (metaErr) {
+        // 2026-12-06: lid-form group JIDs reject the group-metadata query
+        // ("missing <group> node") — deliver the announcement without the
+        // silent tag rather than dropping the group entirely.
+        console.log(`[spin] event win broadcast: no group metadata for ${gid} (${metaErr && metaErr.message}) — sending without silent tag`);
+      }
+      const payload = mentions ? { mentions } : {};
       if (mp4) {
         payload.video = mp4;
         payload.gifPlayback = true;
@@ -271,7 +279,7 @@ async function broadcastSpinWin({ chatId, senderJid, cap, mp4 }) {
         payload.text = cap;
       }
       await sock.sendMessage(gid, payload);
-      console.log(`[spin] event win broadcast -> ${gid} (${mentions.length} silent mentions${mp4 ? ', wheel clip' : ', text-only'})`);
+      console.log(`[spin] event win broadcast -> ${gid} (${mentions ? mentions.length + ' silent mentions' : 'no tag'}${mp4 ? ', wheel clip' : ', text-only'})`);
       await new Promise((r) => setTimeout(r, 800));
     } catch (e) {
       console.error(`[spin] event win broadcast failed for ${gid}:`, e && e.message);
@@ -310,14 +318,19 @@ async function spinWinBootCatchup() {
     const targets = Array.from(inst.activeGroups || []).filter(Boolean);
     for (const gid of targets) {
       try {
-        const meta = await sock.groupMetadata(gid);
-        const members = (meta && meta.participants ? meta.participants : []).map((p) => p.id).filter(Boolean);
-        const mentions = Array.from(new Set([q.jid, ...members]));
-        const payload = { mentions };
+        let mentions;
+        try {
+          const meta = await sock.groupMetadata(gid);
+          const members = (meta && meta.participants ? meta.participants : []).map((p) => p.id).filter(Boolean);
+          mentions = Array.from(new Set([q.jid, ...members]));
+        } catch (metaErr) {
+          console.log(`[spin] catch-up: no group metadata for ${gid} (${metaErr && metaErr.message}) — sending without silent tag`);
+        }
+        const payload = mentions ? { mentions } : {};
         if (mp4) { payload.video = mp4; payload.gifPlayback = true; payload.mimetype = 'video/mp4'; payload.caption = cap; }
         else payload.text = cap;
         await sock.sendMessage(gid, payload);
-        console.log(`[spin] catch-up win broadcast -> ${gid} (${mentions.length} silent mentions${mp4 ? ', wheel clip' : ', text-only'})`);
+        console.log(`[spin] catch-up win broadcast -> ${gid} (${mentions ? mentions.length + ' silent mentions' : 'no tag'}${mp4 ? ', wheel clip' : ', text-only'})`);
         await new Promise((r) => setTimeout(r, 800));
       } catch (e) {
         console.error(`[spin] catch-up broadcast failed for ${gid}:`, e && e.message);
