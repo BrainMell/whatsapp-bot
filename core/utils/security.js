@@ -17,6 +17,10 @@ module.exports = {
             // Only work in group chats
             if (!chatId.endsWith('@g.us')) return;
 
+            // 💡 MASTER GC GATE (2026-12-06): `<prefix> bot off` blacklists
+            // this group - the bot must not delete/warn/kick there at all.
+            try { if (!require('./gcGate').isGcEnabled(chatId)) return; } catch (_) {}
+
             // Get group settings
             const settings = groupSettings.get(chatId);
             if (!settings || !settings.antilink) return;

@@ -348,6 +348,9 @@ async function maybeDispose(eventId) {
 // one send to every destination; returns true when at least one landed.
 // majors (isCard) degrade to plain text when the card render fails (Phase 2 #5).
 async function sendToGroup(sock, dests, text, isCard) {
+    // 💡 MASTER GC GATE (2026-12-06): the war feed must skip groups
+    // blacklisted via `<prefix> bot off`.
+    try { const { isGcEnabled } = require('../../../utils/gcGate'); dests = (dests || []).filter((d) => isGcEnabled(d)); } catch (_) {}
     let any = false;
     for (const dest of dests) {
         try {

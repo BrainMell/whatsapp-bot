@@ -1268,6 +1268,14 @@ function resolveForceCard(forceCardId, forceTier) {
 }
 
 async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, targetGroup = null, opts = {}) {
+  // 💡 MASTER GC GATE (2026-12-06): a group blacklisted via `<prefix> bot off`
+  // must never receive automatic spawns. The per-group timers keep running
+  // (cheap) and simply skip disabled groups; `.s bot on` resumes spawns on
+  // the next tick without any state surgery.
+  try {
+    const { isGcEnabled } = require('../../../utils/gcGate');
+    if (targetGroup && !isGcEnabled(targetGroup)) return;
+  } catch (_) { /* gate module missing - behave as before */ }
   const spinGuaranteed = !!opts.spinGuaranteed;
   const inst  = getInst();
   if (!inst.sock_ref || !targetGroup) return;
@@ -8199,7 +8207,13 @@ async function cmdMoveCards(senderJid, reply, args = [], m = {}, chatId = '') {
 }
 
 module.exports = {
-  getActiveGroupIds: () => Array.from((getInst().activeGroups) || []).filter(Boolean),
+  // 💡 MASTER GC GATE (2026-12-06): exclude groups blacklisted via
+  // `<prefix> bot off` so auto-senders built on this list (xmas radio
+  // etc.) stay silent there.
+  getActiveGroupIds: () => Array.from((getInst().activeGroups) || []).filter((g) => {
+    if (!g) return false;
+    try { return require('../../../utils/gcGate').isGcEnabled(g); } catch (_) { return true; }
+  }),
   getBoundSock: () => getInst().sock_ref,
   init, handleCommand, doSpawn, CardStat, UserCard, CardMarket, CardDeck, instances,
   bindSocket,

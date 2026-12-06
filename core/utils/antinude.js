@@ -361,6 +361,9 @@ async function handleAntinude(sock, m, settings, addWarning, getWarningCount, ct
   try {
     if (!settings || !settings.antinude) return false;
     if (!ctx || !ctx.chatId || !ctx.chatId.endsWith("@g.us")) return false;
+    // 💡 MASTER GC GATE (2026-12-06): blacklisted groups (`<prefix> bot off`)
+    // get no antinude scans, deletes or notices.
+    try { if (!require('./gcGate').isGcEnabled(ctx.chatId)) return false; } catch (_) {}
     if (m.key?.fromMe) return false;
 
     const media = extractImageMedia(m);

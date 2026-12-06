@@ -145,6 +145,9 @@ function extractText(m) {
  * @returns {Promise<boolean>} true if the bot acted
  */
 async function act(sock, chatId, m, senderJid, verdict, helpers) {
+  // 💡 MASTER GC GATE (2026-12-06): no antibot delete/warn/kick in groups
+  // blacklisted via `<prefix> bot off`.
+  try { if (!require('./gcGate').isGcEnabled(chatId)) return; } catch (_) {}
   const { settings, addWarning, getWarningCount, resetWarnings, displayName, isBotAdmin } = helpers;
   const action = settings.antibotAction || 'warn';
 

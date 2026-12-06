@@ -104,6 +104,14 @@ async function revokeGroupStatus(sock, groupJid, messageKey, dependencies = {}) 
     return { ok: false, method: null, error: "missing group, socket or message id" };
   }
 
+  // 💡 MASTER GC GATE (2026-12-06): group-status revokes are bot actions -
+  // never perform them in groups blacklisted via `<prefix> bot off`.
+  try {
+    if (!require('./gcGate').isGcEnabled(groupJid)) {
+      return { ok: false, method: null, error: "group disabled (master GC gate)" };
+    }
+  } catch (_) {}
+
   const generateMessageID = dependencies.generateMessageID || require("@whiskeysockets/baileys").generateMessageID;
   const randomBytes = dependencies.randomBytes || require("crypto").randomBytes;
   const logger = dependencies.logger || console;
