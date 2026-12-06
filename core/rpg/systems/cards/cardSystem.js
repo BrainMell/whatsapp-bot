@@ -2369,7 +2369,7 @@ async function cmdCardsTier(senderJid, reply, chatId) {
     }
 
     if (gifBuffer) {
-      return await inst.sock_ref.sendMessage(chatId, { image: gifBuffer, caption: finalMsg });
+      return await inst.sock_ref.sendMessage(chatId, { image: await cardStaticPrepare(gifBuffer, chatId), caption: finalMsg });
     }
   }
 
@@ -2571,7 +2571,7 @@ async function cmdColl(senderJid, reply, chatId, args = []) {
         const isVideo = pickContentType && pickContentType.includes('video');
         console.log(`🃏 [cmdColl] sending picks collage (${isVideo ? 'video' : 'image'})`);
         if (isVideo) return await inst.sock_ref.sendMessage(chatId, { video: pickBuf, gifPlayback: true, caption: cap });
-        return await inst.sock_ref.sendMessage(chatId, { image: pickBuf, caption: cap });
+        return await inst.sock_ref.sendMessage(chatId, { image: await cardStaticPrepare(pickBuf, chatId), caption: cap });
       }
       console.log(`🃏 [cmdColl] picks collage render failed - text fallback`);
       return reply(cap); // renderer down — text list still carries Location + Id
@@ -2709,10 +2709,10 @@ async function cmdColl(senderJid, reply, chatId, args = []) {
         if (isVideo) {
           return await inst.sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption: fullText });
         }
-        return await inst.sock_ref.sendMessage(chatId, { image: gifBuffer, caption: fullText });
+        return await inst.sock_ref.sendMessage(chatId, { image: await cardStaticPrepare(gifBuffer, chatId), caption: fullText });
       }
       console.log(`🃏 [cmdColl] sending image with caption`);
-      return await inst.sock_ref.sendMessage(chatId, { image: gifBuffer, caption: fullText });
+      return await inst.sock_ref.sendMessage(chatId, { image: await cardStaticPrepare(gifBuffer, chatId), caption: fullText });
     }
   }
 
@@ -2831,9 +2831,9 @@ async function cmdDeck(senderJid, reply, chatId, args = []) {
           if (isVideo) {
             return await inst.sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption: msg });
           }
-          return await inst.sock_ref.sendMessage(chatId, { image: gifBuffer, caption: msg });
+          return await inst.sock_ref.sendMessage(chatId, { image: await cardStaticPrepare(gifBuffer, chatId), caption: msg });
         }
-        return await inst.sock_ref.sendMessage(chatId, { image: gifBuffer, caption: msg });
+        return await inst.sock_ref.sendMessage(chatId, { image: await cardStaticPrepare(gifBuffer, chatId), caption: msg });
     }
   }
 
@@ -5231,7 +5231,7 @@ async function cmdCDeck(senderJid, reply, chatId, args = []) {
       if (isVideo) {
         return await inst.sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption: msg });
       }
-      return await inst.sock_ref.sendMessage(chatId, { image: gifBuffer, caption: msg });
+      return await inst.sock_ref.sendMessage(chatId, { image: await cardStaticPrepare(gifBuffer, chatId), caption: msg });
     }
   }
 
