@@ -240,6 +240,45 @@ const MAIN_DECK_SIZE = 12;
 
 const instances = new Map();
 
+// 2026-12-06 (owner: "when someone gets an event card, update the 3 or is it 4
+// gcs we did whatever the Xmas something in ... add an animation with the card
+// too, tag all silently, don't add any text telling people you tagged, basically
+// show someone won the card with an animation to go along with it"): every
+// wheel win of an EVENT card (Tier 5 / Tier 6 / legendary pull) is broadcast to
+// the OTHER card-active groups. Each target gets the same wheel clip + result
+// caption, and every group member rides in the mentions array — the silent tag:
+// everyone gets pinged while the caption text itself never shows tag wording.
+// The winner's own group is skipped — it already saw the live clip + result.
+async function broadcastSpinWin({ chatId, senderJid, cap, mp4 }) {
+  const inst = getInst();
+  const sock = inst.sock_ref;
+  if (!sock || typeof sock.groupMetadata !== 'function') return;
+  const targets = Array.from(inst.activeGroups || []).filter((gid) => gid && gid !== chatId);
+  if (!targets.length) return;
+  for (const gid of targets) {
+    try {
+      const meta = await sock.groupMetadata(gid);
+      const members = (meta && meta.participants ? meta.participants : [])
+        .map((p) => p.id).filter(Boolean);
+      const mentions = Array.from(new Set([senderJid, ...members]));
+      const payload = { mentions };
+      if (mp4) {
+        payload.video = mp4;
+        payload.gifPlayback = true;
+        payload.mimetype = 'video/mp4';
+        payload.caption = cap;
+      } else {
+        payload.text = cap;
+      }
+      await sock.sendMessage(gid, payload);
+      console.log(`[spin] event win broadcast -> ${gid} (${mentions.length} silent mentions${mp4 ? ', wheel clip' : ', text-only'})`);
+      await new Promise((r) => setTimeout(r, 800));
+    } catch (e) {
+      console.error(`[spin] event win broadcast failed for ${gid}:`, e && e.message);
+    }
+  }
+}
+
 function getInst() {
   const id = botConfig.getBotId();
   if (!instances.has(id)) {
@@ -5818,6 +5857,12 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
         }
       }
       await reply(cap, { mentions: [senderJid] });
+      // 2026-12-06: fire-and-forget cross-GC announcement for event-card wins —
+      // wheel clip + caption, silent all-tag (see broadcastSpinWin above).
+      if (res.card) {
+        broadcastSpinWin({ chatId, senderJid, cap, mp4 })
+          .catch((e) => console.error('[spin] win broadcast error:', e && e.message));
+      }
       return true;
     }
 
