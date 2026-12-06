@@ -262,6 +262,28 @@ async function opBubbleFit(buf, opts = {}) {
   return { buf: out, changed: true, width: w2, height: h };
 }
 
+// 🃏 CARD CANVAS (2026-12-05, owner: the collection grid has "the wide portrait dimensions I wanted for the cards"): a single card is
+// presented on the SAME kind of canvas the Go collection grid uses - fixed 1010 px wide, h/w 1.18 (inside WhatsApp's no-crop limit,
+// see docs/WHATSAPP_IMAGE_SIZING.md), the grid's dark background - with the card centred and as large as fits. Transparent art
+// (cut-outs, capes) sits on the dark canvas instead of the white/blur it used to get. Only portrait art is re-framed; landscape
+// images are left alone.
+async function opCardCanvas(buf, opts = {}) {
+  const CW = Number(opts.width) > 0 ? Number(opts.width) : 1010;
+  const ratio = Number(opts.ratio) > 0 ? Number(opts.ratio) : 1.18;
+  const CH = Math.floor(CW * ratio), PAD = Math.round(CW * 0.03);
+  const meta = await sharp(buf, { failOn: 'error', ...LIMITS }).metadata();
+  const w = meta.width || 0, h = meta.height || 0;
+  if (!w || !h || h / w < 1.0) return { buf: null, changed: false };
+  const art = await sharp(buf, { failOn: 'error', ...LIMITS })
+    .resize({ width: CW - 2 * PAD, height: CH - 2 * PAD, fit: 'inside', kernel: 'lanczos3' })
+    .ensureAlpha().png().toBuffer();
+  const am = await sharp(art).metadata();
+  const out = await sharp({ create: { width: CW, height: CH, channels: 3, background: { r: 15, g: 16, b: 23 } } })
+    .composite([{ input: art, left: Math.round((CW - am.width) / 2), top: Math.round((CH - am.height) / 2) }])
+    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer();
+  return { buf: out, changed: true, width: CW, height: CH };
+}
+
 async function opCardStaticPrepare(buf, opts = {}) {
   if (!Buffer.isBuffer(buf)) throw new Error('no-buffer');
   if (looksLikeSvg(buf)) throw new Error('svg-unsupported');
@@ -462,6 +484,7 @@ process.on('message', async (msg) => {
     else if (msg.op === 'shrink') result = await opShrink(msg.buf, msg.opts || {});
     else if (msg.op === 'normalize') result = await opNormalize(msg.buf, msg.opts || {});
     else if (msg.op === 'asticker-frames') result = await opAstickerFrames(msg.buf);
+    else if (msg.op === 'card-canvas') result = await opCardCanvas(msg.buf, msg.opts || {});
     else if (msg.op === 'bubble-fit') result = await opBubbleFit(msg.buf, msg.opts || {});
     else if (msg.op === 'card-static-prepare') result = await opCardStaticPrepare(msg.buf, msg.opts || {});
     else if (msg.op === 'xmas-frame') result = await opCardStaticPrepare(msg.buf, { xmas: true }); // legacy alias

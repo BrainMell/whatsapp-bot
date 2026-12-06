@@ -2232,6 +2232,20 @@ async function cardStaticPrepare(buf, chatId) {
     // card is sent EXACTLY as its art is - same pixels, same aspect, same transparency, no flatten, no padding. The previous
     // flatten + 5:4 blur-pad shrank every portrait card to ~60% width. CARD_NATIVE=flat restores the old flatten-only behaviour.
     const flat = process.env.CARD_NATIVE === 'flat';
+    // 🃏 grid-style canvas (default; CARD_CANVAS=0 = send the raw art): same fixed width / ratio / dark background as the collection grid
+    if (process.env.CARD_CANVAS !== '0') {
+      try {
+        const ck = 'cv:' + require('crypto').createHash('sha1').update(buf).digest('hex');
+        let cb = _cardPrepCache.get(ck);
+        if (!cb) {
+          const cres = await sharpChild.runJob('card-canvas', buf, {});
+          cb = (cres && cres.changed && cres.buf) ? Buffer.from(cres.buf) : buf;
+          if (_cardPrepCache.size > 120) _cardPrepCache.clear();
+          _cardPrepCache.set(ck, cb);
+        }
+        buf = cb;
+      } catch (e) { /* fall through with the raw art */ }
+    }
     if (!christmas.on(chatId) && (!flat || !pngHasAlpha(buf))) return buf;
     const crypto = require('crypto');
     const sha = crypto.createHash('sha1').update(buf).digest('hex');

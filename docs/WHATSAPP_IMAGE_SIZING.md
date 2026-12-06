@@ -43,3 +43,15 @@ Caveat: if the cap is proportional to screen **height**, shorter 16:9 phones cro
 
 ## 6. To make the layouts fully native instead of padded
 Render grids at about 1.15 h/w in Go (for example 4 x 3 cards of 240 x 330 with a slimmer header) so no bars are needed.
+
+## 7. Why the collection grid looked right and single cards did not
+| | Collection / tier grid | Single card (`.coll N`, `.info`, claim, spawn) |
+|---|---|---|
+| Who builds the image | Go (`collection_grid.go`): every card is centre-cropped (`imaging.Fill`) into a 240 x 360 cell and laid out on one canvas | Node downloads the raw source art (`axios.get(card.imageUrl)`) and sends it |
+| Pixel size | always **1010 px wide** (1010 x 1342 for 3 rows) | whatever the source is, any width and ratio |
+| Background | one dark colour (15,16,23), tier-coloured borders | none: transparent PNG art, or white after the old flatten, or blur after the old 5:4 pad |
+| Ratio | 1.33 (and now padded to 1.18, never cropped) | ~1.3-1.5, unpredictable, so it crops whenever the caption is wide |
+| Old processing | none after Go | flatten to white + JPEG + 5:4 landscape blur pad (card shrank to ~62% of the bubble) |
+| Animated / tier 6 / S | grid uses the first frame | sent as an MP4 `gifPlayback` video: a different pipeline and different dimensions |
+
+So the grid always arrived as one big, dark, predictable canvas, and single cards arrived as arbitrary art. Fix: single static cards are now framed on the **same kind of canvas** (`card-canvas` worker op): 1010 px wide, h/w 1.18, the grid's dark background, card centred and scaled to fit (transparent art such as capes sits on the dark canvas). Portrait art only; landscape art is untouched. `CARD_CANVAS=0` sends the raw art instead.
