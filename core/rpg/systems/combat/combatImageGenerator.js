@@ -31,9 +31,9 @@ function coreSpriteFor(src) {
         if (!jid || typeof jid !== 'string' || !jid.includes('@')) return null;
         const battle = require('../arcanecore/battle');
         const sb = battle.spriteBuffer(jid, battle.currentPhase());
-        if (!sb || !sb.png) return null;
+        if (!sb || !sb.png) { if (process.env.ARCANE_DIAG === '1') console.log('[CoreDiag] go sprite empty for', jid); return null; }
         return { sprite: sb.png.toString('base64'), glow: Array.isArray(sb.glow) ? sb.glow.slice(0, 3) : null };
-    } catch (e) { return null; }
+    } catch (e) { if (process.env.ARCANE_DIAG === '1') console.log('[CoreDiag] go sprite failed:', e && e.message); return null; }
 }
 
 function buildPayload(players, enemies, options = {}) {

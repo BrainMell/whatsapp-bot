@@ -3129,6 +3129,10 @@ function _calculateDamageCore(
     try {
       const passiveMult = getClassPassiveDamageMult(attacker, target, isAbility, { solo: _isSoloFighter(attacker, chatId) });
       if (passiveMult !== 1) damage = Math.floor(damage * passiveMult);
+      try {
+        const soulMult = attacker.jid ? require('../arcanecore').classAffinityMult(attacker.jid, attacker.class && attacker.class.id) : 1;
+        if (soulMult !== 1) damage = Math.floor(damage * soulMult);
+      } catch (e) {}
       // One-shot kill bonus (consumed on use)
       if (attacker.passiveKillBonus && attacker.passiveKillBonus > 1) {
         damage = Math.floor(damage * attacker.passiveKillBonus);

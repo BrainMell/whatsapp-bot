@@ -158,12 +158,12 @@ async function paintCores(ctx, anchors, players, s, opts = {}) {
     for (const a of anchors || []) {
       if (!a || a.side !== 'player') continue;
       const u = (players || [])[a.index];
-      if (!eligible(u)) continue;
+      if (!eligible(u)) { if (process.env.ARCANE_DIAG === '1') console.log('[CoreDiag] skipped ineligible unit', u && u.name); continue; }
       const jid = unitJid(u);
-      if (!jid) continue;
+      if (!jid) { if (process.env.ARCANE_DIAG === '1') console.log('[CoreDiag] no jid on unit', u && u.name); continue; }
       let res;
       try { res = await spriteFor(jid, phase); } catch (e) { res = null; }
-      if (!res) continue;
+      if (!res) { if (process.env.ARCANE_DIAG === '1') console.log('[CoreDiag] no sprite for', jid); continue; }
       const unit = {
         cx: Number(a.x) * s,
         feetY: Number(a.feetY) * sy,

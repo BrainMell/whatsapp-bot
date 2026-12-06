@@ -204,6 +204,46 @@ async function viewCore(sock, chatId, jid, marker = '', prefix = '', quoted) {
 }
 
 
+const BAR = (w) => { const n = Math.max(0, Math.min(8, Math.round((w - 0.6) / 1.0 * 8))); return '█'.repeat(n) + '░'.repeat(8 - n); };
+
+function soulText(snap, user, prefix) {
+  const classAff = require('./classAffinity');
+  const { core, stage } = snap;
+  const q = String(prefix || '').trim() + ' ';
+  const w = core.affinity.weights;
+  const lines = [`🔮 *${core.name}*`, `${core.rarityLabel} · ${stage.name}`, '', `🔷 *Shape:* ${cap(core.geometry)}  ·  💎 *Material:* ${cap(core.material)}  ·  ⚡ *Energy:* ${cap(core.energy)}`, '', '*Affinities*'];
+  const ranked = Object.entries(w).sort((a, b) => b[1] - a[1]);
+  for (const [d, v] of ranked) lines.push(`${BAR(v)} ${cap(d)} ${v}${v >= 1.4 ? ' ✦' : ''}`);
+  const rank = classAff.rank(core);
+  const fmt = (c) => `${c.icon} ${c.name} (${c.score})`;
+  const attuned = rank.filter((c) => c.fit === 'attuned');
+  const kin = rank.filter((c) => c.fit === 'kin');
+  lines.push('', `*Attuned classes* (+${Math.round((classAff.ATTUNED_BONUS - 1) * 100)}% damage)`, attuned.length ? attuned.slice(0, 8).map(fmt).join('\n') : '_none_');
+  if (kin.length) lines.push('', `*Kindred classes* (+${Math.round((classAff.KIN_BONUS - 1) * 100)}% damage)`, kin.slice(0, 6).map(fmt).join('\n'));
+  const cur = user && user.class ? rank.find((c) => c.id === String(user.class).toUpperCase()) : null;
+  lines.push('', cur ? `Your class *${cur.name}*: ${cur.fit === 'attuned' ? '✦ attuned' : cur.fit === 'kin' ? 'kindred' : 'no bonus'}` : 'Your class: starter (affinity bonuses apply to evolved and ascended classes)');
+  lines.push('_It is only a bonus. You can follow any class you like._', `_${q}core · ${q}soul_`);
+  return lines.join('\n');
+}
+
+async function viewSoul(sock, chatId, jid, marker = '', prefix = '', quoted) {
+  const user = economyApi().getUser(jid);
+  if (!user) { await sock.sendMessage(chatId, { text: marker + '❌ Register first to receive your Core.' }, quoted ? { quoted } : undefined); return; }
+  ensureCore(user);
+  const snap = snapshot(user);
+  const text = marker + soulText(snap, user, prefix);
+  try { const media = await renderMedia(snap); await sendMedia(sock, chatId, media, text, quoted); }
+  catch (e) { await sock.sendMessage(chatId, { text }, quoted ? { quoted } : undefined); }
+}
+
+function classAffinityMult(jid, classId) {
+  try {
+    const user = economyApi().getUser(jid);
+    if (!user || !user.core || !user.core.seed) return 1;
+    return require('./classAffinity').multFor(generator.generateCore(user.core.seed), classId || user.class);
+  } catch (e) { return 1; }
+}
+
 // Reveal used by the awakening flow: Core media + soul passive + starter summon offer in one message.
 async function revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, grantedPassive, offerBlock) {
   const mediaP = renderFormationMedia(snap).catch((e) => { console.warn('[ArcaneCore] formation render failed:', e && e.message ? e.message : e); return null; });
@@ -273,6 +313,8 @@ module.exports = {
   describe,
   revealOnRegistration,
   revealWithText,
+  viewSoul,
+  classAffinityMult,
   awaken: (deps, ...a) => require('./awakening').awaken(deps, ...a),
   checkUnlocks: (deps, jid) => require('./awakening').checkUnlocks(deps, jid),
   unlockText: (...a) => require('./awakening').unlockText(...a),

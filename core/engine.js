@@ -13343,6 +13343,11 @@ _💡 Reply with another number from your search list!_`.trim();
                       return;
                     }
 
+                    if (primaryCmd === "soul" || primaryCmd === "affinity") {
+                      await require('./rpg/systems/arcanecore').viewSoul(sock, chatId, senderJid, BOT_MARKER, botConfig.getPrefix());
+                      return;
+                    }
+
                     if (primaryCmd === "core" || primaryCmd === "sigils") {
                       await require('./rpg/systems/arcanecore').viewCore(sock, chatId, senderJid, BOT_MARKER, botConfig.getPrefix());
                       return;
