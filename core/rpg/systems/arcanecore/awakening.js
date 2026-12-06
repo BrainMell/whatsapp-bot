@@ -83,6 +83,7 @@ function checkUnlocks(deps, jid) {
 }
 
 function unlockText(events, prefix) {
+  prefix = sp(prefix);
   const lines = [];
   for (const e of events) {
     if (e.type === 'passive') lines.push(`🃏 *Passive unlocked:* ${e.card.icon} *${e.card.name}* [${e.card.rarity}] — ${e.card.desc}${e.equipped ? '' : `\n   _(slots full — ${prefix}passive equip ${e.card.id})_`}`);
@@ -126,10 +127,13 @@ function grantStarterSkill(user) {
   return null;
 }
 
-const nextSteps = (prefix, c, sk) => `${c ? `${c.icon} *Class:* ${c.name} — see it with *${prefix}profile*\n` : ''}${sk ? `⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name} — view with *${prefix}skills*\n` : ''}\n🏰 *Ready for your first dungeon?* Send *${prefix}dungeon* to open the dungeon menu, then *${prefix}dungeon f* to start a solo F-rank run.`;
+const sp = (p) => String(p || '').trim() + ' ';
+const nameLine = (id, i) => { const c = CARD_CATALOG[id]; return `${i + 1}. ${c.icon} *${c.name}*`; };
+const nextSteps = (prefix, c, sk) => { prefix = sp(prefix); return `${c ? `${c.icon} *Class:* ${c.name} — see it with *${prefix}profile*\n` : ''}${sk ? `⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name} — view with *${prefix}skills*\n` : ''}\n🏰 *Ready for your first dungeon?* Send *${prefix}solo f* to start a solo F-rank run.`; };
 
 /** .j awaken [pick] */
 async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
+  prefix = sp(prefix);
   const send = (text) => sock.sendMessage(chatId, { text: marker + text }, quoted ? { quoted } : undefined);
   const user = deps.economy.getUser(jid);
   if (!user) return send(`❌ Create your account first with *${prefix}register <nickname>*, then come back to awaken.`);
@@ -154,9 +158,10 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
     st.offer = ids.length ? { ids, kind: 'starter' } : null; deps.economy.scheduleSave(jid);
     const head = `${c.icon} You take up the path of the *${c.name}*.${sk ? `\n⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name}` : ''}`;
     if (!ids.length) return send(`${head}\n\n${nextSteps(prefix, null, null)}`);
-    const body = `${head}\n\n🐾 *A summon answers the call. Choose one to bind to you:*\n${ids.map(summonLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._`;
-    if (await offerImage(sock, chatId, marker, quoted, ids, body)) return;
-    return send(body);
+    await send(head);
+    const cap = `🐾 *Choose your summon:*\n${ids.map(nameLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._`;
+    if (await offerImage(sock, chatId, marker, quoted, ids, cap)) return;
+    return send(`${cap}\n\n${ids.map(summonLine).join('\n')}`);
   }
   if (offer && offer.kind === 'class') return send(`⚔️ *Choose your starter class:*\n\n${starterClasses().map(classLine).join('\n\n')}\n\n_Reply with ${prefix}awaken <number or name>._`);
   if (offer && pick) {
@@ -175,7 +180,11 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
     if (offer.kind === 'starter') return send(nextSteps(prefix, cls, null));
     return;
   }
-  if (offer) return send(`🐾 *Choose your ${offer.kind === 'starter' ? 'starter ' : ''}summon:*\n\n${offer.ids.map(summonLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._`);
+  if (offer) {
+    const cap = `🐾 *Choose your ${offer.kind === 'starter' ? 'starter ' : ''}summon:*\n${offer.ids.map(nameLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._`;
+    if (await offerImage(sock, chatId, marker, quoted, offer.ids, cap)) return;
+    return send(`${cap}\n\n${offer.ids.map(summonLine).join('\n')}`);
+  }
   if (st.awakened) return send(`🔮 You are already awakened. *${prefix}core* shows your Core and *${prefix}passive* your passives. New summons and passives arrive as your Core evolves.`);
 
   // ── first awakening ──
@@ -190,8 +199,12 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
   deps.economy.scheduleSave(jid);
   const block = chooseClass
     ? ['⚔️ *Choose your starter class:*', '', starterClasses().map(classLine).join('\n\n'), '', `_Reply with ${prefix}awaken <number or name>._`]
-    : (ids.length ? ['🐾 *A summon answers the call. Choose one to bind to you:*', ...ids.map(summonLine), '', `_Reply with ${prefix}awaken <number or name>._`] : []);
+    : [];
   try { await deps.arcane.revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, gp, block); } catch (e) { console.warn('[Awakening] reveal failed:', e && e.message ? e.message : e); }
+  if (!chooseClass && ids.length) {
+    const cap = `🐾 *Choose your summon:*\n${ids.map(nameLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._`;
+    if (!(await offerImage(sock, chatId, marker, quoted, ids, cap))) await send(`${cap}\n\n${ids.map(summonLine).join('\n')}`);
+  }
   // catch up any stage rewards an existing player has already earned
   const ev = checkUnlocks(deps, jid);
   if (ev.length) await send(unlockText(ev, prefix));

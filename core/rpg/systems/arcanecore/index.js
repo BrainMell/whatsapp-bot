@@ -65,7 +65,7 @@ function describe(snap, prefix) {
   } else {
     lines.push('Fully evolved.');
   }
-  if (prefix) lines.push(`_${prefix}core · ${prefix}skills_`);
+  if (prefix) { const q = String(prefix).trim() + ' '; lines.push(`_${q}core · ${q}skills_`); }
   return lines.join('\n');
 }
 
@@ -216,10 +216,7 @@ async function revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, g
     '🔮 *Your soul takes shape...*',
     '',
     describe(snap, prefix),
-    '',
-    'In battle your Core hovers at your side and flares when you strike.',
   ];
-  if (grantedPassive) lines.push('', `🃏 Its ${String(snap.core.geometry)} shape bestows *${grantedPassive.card.icon} ${grantedPassive.card.name}* — ${grantedPassive.card.desc}`);
   if (offerBlock && offerBlock.length) lines.push('', ...offerBlock);
   const media = (await mediaP) || (await renderMedia(snap));
   await sendMedia(sock, chatId, media, marker + lines.join('\n'), quoted);

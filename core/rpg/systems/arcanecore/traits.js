@@ -67,7 +67,7 @@ function traitText(events, prefix) {
   const lines = [];
   for (const e of events) {
     lines.push(`✨ *${e.label}* — ${e.desc}`);
-    lines.push(`   _Earned: ${e.source}. It shows on your ${prefix}core and burns brighter in battle._`);
+    lines.push(`   _Earned: ${e.source}. It shows on your ${String(prefix).trim()} core and burns brighter in battle._`);
   }
   return lines.join('\n');
 }
