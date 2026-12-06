@@ -1481,6 +1481,31 @@ async function xmasDecorateGeneric(buf, chatId) {
   } catch (e) { return buf; }
 }
 
+// 📐 WHATSAPP BUBBLE FIT (see docs/WHATSAPP_IMAGE_SIZING.md): any outgoing image taller than WA_BUBBLE_MAX_HW (default 1.18 = height/width)
+// gets side bars so WhatsApp's centre-crop at its ~947px height cap never eats the header/footer. WA_BUBBLE_FIT=0 disables.
+const _bubbleFitCache = new Map();
+async function bubbleFitImage(buf) {
+  try {
+    if (process.env.WA_BUBBLE_FIT === '0' || !Buffer.isBuffer(buf) || buf.length < 2000) return buf;
+    const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
+    const isJpg = buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF;
+    if (!isPng && !isJpg) return buf;
+    const maxHW = Number(process.env.WA_BUBBLE_MAX_HW) > 0 ? Number(process.env.WA_BUBBLE_MAX_HW) : 1.18;
+    const d = require('./utils/mediaDims').fromSource(buf);
+    if (!d || d.width < 200 || d.height / d.width <= maxHW) return buf;
+    const key = require('crypto').createHash('sha1').update(buf).digest('hex') + ':' + maxHW;
+    if (_bubbleFitCache.has(key)) return _bubbleFitCache.get(key);
+    const res = await Promise.race([
+      require('./utils/sharpChild').runJob('bubble-fit', buf, { maxHW }),
+      new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]);
+    const out = res && res.changed && res.buf ? res.buf : buf;
+    if (_bubbleFitCache.size > 60) _bubbleFitCache.clear();
+    _bubbleFitCache.set(key, out);
+    return out;
+  } catch (e) { return buf; }
+}
+
 // ════════════ WHATSAPP THUMBNAIL SYSTEM (rebuilt 2026-09-14) ════════════
 // WhatsApp renders the sender-supplied `jpegThumbnail` as the blurred
 // media preview before the full image downloads. The old system injected
@@ -8446,7 +8471,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                   try {
                     if (content && Buffer.isBuffer(content.image) && !content.gifPlayback) {
                       const _before = content.image;
-                      content.image = await xmasDecorateGeneric(_before, chatId);
+                      content.image = await bubbleFitImage(await xmasDecorateGeneric(_before, chatId));
                       if (content.image !== _before) { delete content.jpegThumbnail; delete content.width; delete content.height; if (content.image[0] === 0x89) content.mimetype = 'image/png'; }   // new bytes -> thumbnail/dims/type must follow
                     }
                     if (content && !content.jpegThumbnail && content.image) {

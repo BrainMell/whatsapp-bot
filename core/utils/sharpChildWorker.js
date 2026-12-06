@@ -236,6 +236,32 @@ async function fitBubble(jpegBuf) {
     .toBuffer();
 }
 
+
+// 📐 BUBBLE FIT (2026-12-05, measured from owner screenshots on a 1080x2408 Android phone): WhatsApp stretches a chat image to the
+// BUBBLE width (bubble width follows the widest caption line, max ~0.73 of screen width) but caps the displayed HEIGHT at ~947px
+// (~0.39 of screen height) and centre-CROPS anything taller. So the safe shape is height/width <= cap / maxBubbleWidth ~= 1.19.
+// Taller images get side bars (never blur, never shrink to landscape) so the whole picture survives at any caption width.
+async function opBubbleFit(buf, opts = {}) {
+  const maxHW = Number(opts.maxHW) > 0 ? Number(opts.maxHW) : 1.18;
+  const meta = await sharp(buf, { failOn: 'error', ...LIMITS }).metadata();
+  const w = meta.width || 0, h = meta.height || 0;
+  if (!w || !h || h / w <= maxHW) return { buf: null, changed: false };
+  const w2 = Math.ceil(h / maxHW), left = Math.floor((w2 - w) / 2), right = w2 - w - left;
+  // bars take the picture's own edge colour when its corners are opaque (RGBA PNGs from the Go renderer usually are), and stay
+  // transparent only for genuinely transparent art (card cut-outs)
+  const px = [];
+  for (const [cx, cy] of [[0, 0], [w - 4, 0], [0, h - 4], [w - 4, h - 4]]) {
+    const q = await sharp(buf, { failOn: 'error', ...LIMITS }).extract({ left: Math.max(0, cx), top: Math.max(0, cy), width: Math.min(4, w), height: Math.min(4, h) }).resize(1, 1, { fit: 'fill' }).ensureAlpha().raw().toBuffer();
+    px.push(q[0], q[1], q[2], q[3]);
+  }
+  const opaque = px[3] > 250 && px[7] > 250 && px[11] > 250 && px[15] > 250;
+  let bg = { r: 0, g: 0, b: 0, alpha: 0 };
+  if (opaque) bg = { r: Math.round((px[0] + px[4] + px[8] + px[12]) / 4), g: Math.round((px[1] + px[5] + px[9] + px[13]) / 4), b: Math.round((px[2] + px[6] + px[10] + px[14]) / 4), alpha: 1 };
+  const img = sharp(buf, { failOn: 'error', ...LIMITS }).extend({ top: 0, bottom: 0, left, right, background: bg });
+  const out = (meta.format === 'png' || meta.hasAlpha) && !(opaque && meta.format !== 'png') ? await img.png({ compressionLevel: 8 }).toBuffer() : await img.jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer();
+  return { buf: out, changed: true, width: w2, height: h };
+}
+
 async function opCardStaticPrepare(buf, opts = {}) {
   if (!Buffer.isBuffer(buf)) throw new Error('no-buffer');
   if (looksLikeSvg(buf)) throw new Error('svg-unsupported');
@@ -436,6 +462,7 @@ process.on('message', async (msg) => {
     else if (msg.op === 'shrink') result = await opShrink(msg.buf, msg.opts || {});
     else if (msg.op === 'normalize') result = await opNormalize(msg.buf, msg.opts || {});
     else if (msg.op === 'asticker-frames') result = await opAstickerFrames(msg.buf);
+    else if (msg.op === 'bubble-fit') result = await opBubbleFit(msg.buf, msg.opts || {});
     else if (msg.op === 'card-static-prepare') result = await opCardStaticPrepare(msg.buf, msg.opts || {});
     else if (msg.op === 'xmas-frame') result = await opCardStaticPrepare(msg.buf, { xmas: true }); // legacy alias
     else if (msg.op === 'pfp-xmas') result = await opPfpXmas(msg.buf, msg.opts || {});
