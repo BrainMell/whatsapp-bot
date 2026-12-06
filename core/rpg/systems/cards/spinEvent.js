@@ -25,10 +25,14 @@ const DEFAULTS = {
   dailySpins: 3,
   tokenTtlMs: 7 * 86400000,
   // OWNER 2026-12-05 (Mellow): spin tokens 5x harder to get (was 1/8).
-  dropChance: 1 / 40,
-  dropsPerGcDay: 8,
+  // OWNER 2026-12-06 rate rework (docs/XMAS_EVENT_RATES_PROPOSAL.md): tokens common, wins rare.
+  dropChance: 1 / 6,
+  dropsPerGcDay: 12,
   // OWNER 2026-12-05 (Mellow): flat share of spins that pay nothing.
-  nullChance: 0.6,
+  nullChance: 0.6,   // legacy key, no longer used by decide()
+  rateVer: 2,
+  eventEnd: Date.UTC(2026, 11, 31, 23, 59, 59),
+  t6Open: Date.UTC(2026, 11, 25, 0, 0, 0),
   legendaryWindows: [[Date.UTC(2026, 11, 15), Date.UTC(2026, 11, 19)], [Date.UTC(2026, 11, 27), Date.UTC(2026, 11, 31)]],
 };
 
@@ -45,7 +49,11 @@ let CFG = { ...DEFAULTS, cards: { '5': [...DEFAULTS.cards['5']], '6': [...DEFAUL
 async function loadCfg() {
   const o = await readDoc(CFG_KEY);
   const base = { ...DEFAULTS, cards: { '5': [...DEFAULTS.cards['5']], '6': [...DEFAULTS.cards['6']] } };
-  CFG = o ? { ...base, ...o, cards: { ...base.cards, ...(o.cards || {}) } } : base;
+  // rateVer 2 = prize-queue model. A config saved under the old model carries the old rates (1/40 drops, nullChance, forced spins):
+  // keep its card lists only and reset every rate to the new defaults once.
+  if (o && o.rateVer === 2) CFG = { ...base, ...o, cards: { ...base.cards, ...(o.cards || {}) } };
+  else { CFG = { ...base, cards: { ...base.cards, ...((o && o.cards) || {}) } }; try { await saveCfg(); } catch (e) { /* retry next load */ } }
+  CFG.eventEnd = base.eventEnd; CFG.t6Open = base.t6Open;
   return CFG;
 }
 
@@ -98,40 +106,76 @@ function scheduleLegendary(g) {
 
 const t5Left = (g) => CFG.cards['5'].filter((id) => !g.t5Won.includes(id) && !g.legWon.includes(id));
 const t6Left = (g) => CFG.cards['6'].filter((id) => !g.t6Won.includes(id));
-const t5Open = (g) => g.t5Won.length < CFG.capT5 && t5Left(g).length > 0;
+// The six T5 include the legendary-token pulls, so the wheel itself only owns capT5 - (number of legendary tokens).
+const wheelT5Cap = () => Math.max(0, CFG.capT5 - CFG.legendaryWindows.length);
+const t5Open = (g) => g.t5Won.length < wheelT5Cap() && t5Left(g).length > 0;
 const t6Open = (g) => g.t6Won.length < CFG.capT6 && t6Left(g).length > 0;
 const isDead = (g) => !t5Open(g) && !t6Open(g);
+const eventOver = (now = Date.now()) => now > CFG.eventEnd;
 
+const HOUR = 3600000;
 const pick = (arr, rng) => arr[Math.floor(rng() * arr.length)];
 
-function t5Chance(p) {
-  return Math.min(1, (CFG.t5Base + p.t5b) * (p.wonT5 ? CFG.t5AfterWinMult : 1));
+// 🎯 GLOBAL PRIZE QUEUE (rate rework 2026-12-06). Prizes are not rolled per spin: each remaining prize gets one hidden ARM time spread
+// across the remaining event (T5: equal slices; T6: random moment from Dec 25 00:00, never earlier). Only an armed prize can be won,
+// by a player who has not won anything yet; a prize still unwon at its deadline goes to the next eligible spin, so the event ends with
+// exactly the intended totals no matter how active the groups are.
+function buildSchedule(g, now = Date.now(), rng = Math.random) {
+  const sched = { ver: 2, t5: [], t6: null };
+  const left5 = Math.max(0, wheelT5Cap() - g.t5Won.length);
+  const a0 = now + 15 * 60000, b0 = Date.UTC(2026, 11, 31, 12, 0, 0);
+  if (left5 > 0 && b0 > a0) {
+    const sl = (b0 - a0) / left5;
+    for (let i = 0; i < left5; i++) {
+      const lo = a0 + i * sl, hi = lo + sl;
+      sched.t5.push({ arm: Math.floor(lo + rng() * sl * 0.85), dead: Math.min(Math.floor(hi + 12 * HOUR), Date.UTC(2026, 11, 31, 20, 0, 0)), won: false });
+    }
+  }
+  if (g.t6Won.length < CFG.capT6) {
+    const lo = Math.max(now + 15 * 60000, CFG.t6Open), hi = Date.UTC(2026, 11, 29, 23, 0, 0);
+    sched.t6 = { arm: Math.floor(lo + rng() * Math.max(1, hi - lo)), dead: Date.UTC(2026, 11, 31, 16, 0, 0), won: false };
+  }
+  return sched;
 }
 
-const t6Chance = (p) => Math.min(1, CFG.t6Base + p.t6b);
+function ensureSchedule(g) {
+  if (g.sched && g.sched.ver === 2) return false;
+  g.sched = buildSchedule(g);
+  return true;
+}
 
-function decide({ spinNo, p, g, rng = Math.random, legendary = false }) {
+// expected spins in the next 8 h, from the last 48 h of real spins (floor 0.3/h)
+function armedChance(g, now = Date.now()) {
+  const recent = (g.spinLog || []).filter((t) => now - t < 48 * HOUR).length;
+  const perHour = Math.max(0.3, recent / 48);
+  return Math.min(1, 1 / Math.max(3, perHour * 8));
+}
+
+const hasWon = (p) => !!(p.wonAny || p.wonT5);
+
+function decide({ spinNo, p, g, rng = Math.random, legendary = false, now = Date.now() }) {
   if (legendary) {
     const left = t5Left(g);
     return left.length ? { tier: '5', id: pick(left, rng), via: 'legendary' } : { tier: null, via: 'legendary' };
   }
-  if (spinNo === CFG.forceT6At && t6Open(g)) return { tier: '6', id: pick(t6Left(g), rng), via: 'forced' };
-  if (spinNo === CFG.forceT5At && t5Open(g)) return { tier: '5', id: pick(t5Left(g), rng), via: 'forced' };
-  // OWNER 2026-12-05 (Mellow): 60% of spins pay nothing, full stop — pity
-  // banked in t5b/t6b no longer lifts a spin out of the empty slots. The
-  // remaining 1 - nullChance is the win branch: T6 keeps its rare roll and
-  // T5 takes the rest while any T5 card remains, so the nothing-rate stays
-  // pinned at CFG.nullChance exactly while prizes are still open.
-  if (rng() < CFG.nullChance) return { tier: null, via: 'roll' };
-  if (t6Open(g) && rng() < t6Chance(p)) return { tier: '6', id: pick(t6Left(g), rng), via: 'roll' };
-  if (t5Open(g)) return { tier: '5', id: pick(t5Left(g), rng), via: 'roll' };
+  if (hasWon(p) || eventOver(now)) return { tier: null, via: 'ineligible' };        // 0% once a player holds an event card
+  const sc = g.sched;
+  if (!sc) return { tier: null, via: 'roll' };
+  const pa = armedChance(g, now);
+  if (sc.t6 && !sc.t6.won && now >= Math.max(sc.t6.arm, CFG.t6Open) && t6Open(g)) {
+    if (now >= sc.t6.dead || rng() < pa) { sc.t6.won = true; return { tier: '6', id: pick(t6Left(g), rng), via: now >= sc.t6.dead ? 'deadline' : 'armed' }; }
+  }
+  const slot = (sc.t5 || []).find((x) => !x.won && now >= x.arm);
+  if (slot && t5Open(g)) {
+    if (now >= slot.dead || rng() < pa) { slot.won = true; return { tier: '5', id: pick(t5Left(g), rng), via: now >= slot.dead ? 'deadline' : 'armed' }; }
+  }
   return { tier: null, via: 'roll' };
 }
 
 function applyOutcome(p, g, out, legendary) {
   if (legendary) {
     p.legendary -= 1;
-    if (out.id) g.legWon.push(out.id);
+    if (out.id) { g.legWon.push(out.id); p.wonAny = true; }
     return;
   }
   p.spins += 1;
@@ -139,9 +183,11 @@ function applyOutcome(p, g, out, legendary) {
     g.t5Won.push(out.id);
     p.t5b = 0;
     p.wonT5 = true;
+    p.wonAny = true;
     p.t6b += CFG.t6Loss;
   } else if (out.tier === '6') {
     g.t6Won.push(out.id);
+    p.wonAny = true;
     p.t6b = 0;
     p.t5b += p.wonT5 ? CFG.t5LossAfterWin : CFG.t5Loss;
   } else {
@@ -159,6 +205,7 @@ async function onClaim({ senderJid, chatId, prefix, guaranteed = false }) {
     await loadCfg();
     const g = normG(await readDoc(G_KEY));
     let dirty = scheduleLegendary(g);
+    if (ensureSchedule(g)) dirty = true;
     const p = normP(await readDoc(pKey(senderJid)));
     let pDirty = false;
     let msg = '';
@@ -166,6 +213,7 @@ async function onClaim({ senderJid, chatId, prefix, guaranteed = false }) {
     const now = Date.now();
     const day = today();
     const d = g.drops[chatId] && g.drops[chatId].day === day ? g.drops[chatId] : { day, n: 0 };
+    if (eventOver(now)) return { msg: '', kinds: [] };
     if (guaranteed || (d.n < CFG.dropsPerGcDay && Math.random() < CFG.dropChance)) {
       d.n += 1;
       g.drops[chatId] = d;
@@ -175,7 +223,7 @@ async function onClaim({ senderJid, chatId, prefix, guaranteed = false }) {
       kinds.push('spin');
       msg += `\n\n🔴 *SPIN TOKEN!* A red token dropped for you (${liveTokens(p, now).length} held, expires in 7 days)\n_Use it with \`${prefix} spin\`_`;
     }
-    const li = g.leg.findIndex((t, i) => !g.legGiven[i] && now >= t);
+    const li = hasWon(p) ? -1 : g.leg.findIndex((t, i) => !g.legGiven[i] && now >= t);   // a winner can't win again, so the rainbow token waits for someone who hasn't
     if (li >= 0) {
       g.legGiven[li] = true;
       p.legendary += 1;
@@ -202,15 +250,18 @@ async function spin({ senderJid, name, cardOf, grant, prefix }) {
     await loadCfg();
     const g = normG(await readDoc(G_KEY));
     scheduleLegendary(g);
+    ensureSchedule(g);
     const p = normP(await readDoc(pKey(senderJid)));
     const now = Date.now();
     const day = today();
+    if (eventOver(now)) return { text: `🎄 *The Christmas event has ended*\n\n_Thank you for playing! The wheel closed on December 31._` };
     if (p.day !== day) {
       p.day = day;
       p.used = 0;
     }
     p.tokens = liveTokens(p, now);
-    const legendary = p.legendary > 0;
+    const legendary = p.legendary > 0 && !hasWon(p);
+    if (p.legendary > 0 && hasWon(p) && !p.tokens.length) return { text: `🌈 *Legendary token held*\n\n_You already hold an event card, and each player can win only one. You can still use red tokens to spin for fun._` };
     if (!legendary) {
       if (!p.tokens.length) {
         return { text: `🔴 *No spin token*\n\n_Spin tokens drop rarely while claiming cards during the event, and they expire after 7 days._` };
@@ -246,6 +297,7 @@ async function spin({ senderJid, name, cardOf, grant, prefix }) {
       p.tokens.shift();
       p.used += 1;
     }
+    if (!legendary) { g.spinLog = [...(g.spinLog || []).filter((t) => now - t < 48 * HOUR), now]; }
     applyOutcome(p, g, out, legendary);
     await writeDoc(pKey(senderJid), p);
     await writeDoc(G_KEY, g);
@@ -353,8 +405,10 @@ async function stats() {
   const g = normG(await readDoc(G_KEY));
   const c = (await readDoc(C_KEY)) || { n: 0 };
   const sched = g.leg.length ? g.leg.map((t, i) => `${new Date(t).toISOString().slice(0, 16).replace('T', ' ')}Z ${g.legGiven[i] ? '✅ given' : '⏳ pending'}`).join('\n   ') : '(not scheduled yet)';
-  const next = [CFG.forceT5At, CFG.forceT6At].map((n) => (c.n < n ? `spin ${n} in ${n - c.n}` : `spin ${n} passed`)).join(' · ');
-  return `🎰 *SPIN EVENT*\n━━━━━━━━━━━━━━━\n🔢 Spins so far: *${c.n}*\n🎯 ${next}\n🏆 T5 won: *${g.t5Won.length}/${CFG.capT5}* (${g.t5Won.join(', ') || '—'})\n👑 T6 won: *${g.t6Won.length}/${CFG.capT6}* (${g.t6Won.join(', ') || '—'})\n🌈 Legendary pulls: *${g.legWon.length}* (${g.legWon.join(', ') || '—'})\n📅 Legendary drops:\n   ${sched}\n💀 Wheel dead: *${isDead(g) ? 'yes' : 'no'}*\n🎲 Base rates: T5 ${pct(CFG.t5Base)} · T6 ${pct(CFG.t6Base)}`;
+  const fmt = (t) => new Date(t).toISOString().slice(5, 16).replace('T', ' ') + 'Z';
+  const sc = g.sched;
+  const next = sc ? `queue: T5 ${(sc.t5 || []).map((x) => (x.won ? '✅' : `arm ${fmt(x.arm)}`)).join(' · ') || '—'} | T6 ${sc.t6 ? (sc.t6.won ? '✅' : `arm ${fmt(sc.t6.arm)}`) : '—'} | ends ${fmt(CFG.eventEnd)}` : 'queue: (builds on first claim/spin)';
+  return `🎰 *SPIN EVENT*\n━━━━━━━━━━━━━━━\n🔢 Spins so far: *${c.n}*\n🎯 ${next}\n🏆 T5 won: *${g.t5Won.length + g.legWon.length}/${CFG.capT5}* (wheel ${g.t5Won.length}/${wheelT5Cap()} + legendary ${g.legWon.length}) (${g.t5Won.join(', ') || '—'})\n👑 T6 won: *${g.t6Won.length}/${CFG.capT6}* (${g.t6Won.join(', ') || '—'})\n🌈 Legendary pulls: *${g.legWon.length}* (${g.legWon.join(', ') || '—'})\n📅 Legendary drops:\n   ${sched}\n💀 Wheel dead: *${isDead(g) ? 'yes' : 'no'}*\n🎲 Base rates: T5 ${pct(CFG.t5Base)} · T6 ${pct(CFG.t6Base)}`;
 }
 
 async function give(jid, kind, n) {
