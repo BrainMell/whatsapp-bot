@@ -249,7 +249,10 @@ const instances = new Map();
 // caption, and every group member rides in the mentions array — the silent tag:
 // everyone gets pinged while the caption text itself never shows tag wording.
 // The winner's own group is skipped — it already saw the live clip + result.
-async function broadcastSpinWin({ chatId, senderJid, cap, mp4 }) {
+async function broadcastSpinWin({ chatId, senderJid, cap, mp4, card, winnerName, legendary }) {
+  // 🎉 the cross-GC announcement is a CELEBRATION clip (confetti, fireworks, the won card), not the spinning wheel again;
+  // the wheel clip stays as the fallback if the celebration can't render
+  try { if (card) mp4 = await require('./winCelebration').renderWinClip({ card, winnerName, legendary: !!legendary }) || mp4; } catch (e) { console.error('[spin] celebration render failed, using wheel clip:', e && e.message); }
   const inst = getInst();
   const sock = inst.sock_ref;
   if (!sock || typeof sock.groupMetadata !== 'function') return;
@@ -314,7 +317,8 @@ async function spinWinBootCatchup() {
     const head = q.legendary ? '🌈 *LEGENDARY UNLOCKED*' : (tier === '6' ? '🎰👑 *JACKPOT — TIER 6!*' : '🎰✨ *TIER 5 PULL!*');
     const cap = `${head}\n\n@${name} won *${card.cardName}*\n📺 _${card.animeName}_\n\n📦 _Fresh from the Krismasuu wheel_`;
     let mp4 = null;
-    try { mp4 = await spinEvent.render({ card, legendary: !!q.legendary }, CARD_INDEX()); } catch (e) { /* text-only fallback */ }
+    try { mp4 = await require('./winCelebration').renderWinClip({ card, winnerName: name, legendary: !!q.legendary }); } catch (e) { /* fall back to the wheel clip */ }
+    if (!mp4) { try { mp4 = await spinEvent.render({ card, legendary: !!q.legendary }, CARD_INDEX()); } catch (e) { /* text-only fallback */ } }
     const targets = Array.from(inst.activeGroups || []).filter(Boolean);
     for (const gid of targets) {
       try {
@@ -5924,7 +5928,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       // 2026-12-06: fire-and-forget cross-GC announcement for event-card wins —
       // wheel clip + caption, silent all-tag (see broadcastSpinWin above).
       if (res.card) {
-        broadcastSpinWin({ chatId, senderJid, cap, mp4 })
+        broadcastSpinWin({ chatId, senderJid, cap, mp4, card: res.card, winnerName: mine, legendary: res.legendary })
           .catch((e) => console.error('[spin] win broadcast error:', e && e.message));
       }
       return true;
@@ -6565,6 +6569,7 @@ function bindSocket(sock) {
 async function init(sock, admins = [], mods = [], owner = null) {
   const inst = getInst();
   inst.sock_ref  = sock;
+  try { require('./xmasRadio').start(); } catch (e) { console.error('[xmasRadio] start failed:', e && e.message); }
   inst.ownerJid  = owner;
 
   // 💡 SECURITY FIX: Removed hardcoded backdoor JID that was permanently
@@ -8194,6 +8199,8 @@ async function cmdMoveCards(senderJid, reply, args = [], m = {}, chatId = '') {
 }
 
 module.exports = {
+  getActiveGroupIds: () => Array.from((getInst().activeGroups) || []).filter(Boolean),
+  getBoundSock: () => getInst().sock_ref,
   init, handleCommand, doSpawn, CardStat, UserCard, CardMarket, CardDeck, instances,
   bindSocket,
   buildFcResultsMessage,
