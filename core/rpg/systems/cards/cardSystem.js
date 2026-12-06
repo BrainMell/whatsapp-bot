@@ -1192,7 +1192,7 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
     if (isAnimatedCard(card)) {
       const gifBuffer = await goService.convertCardImage(card.imageUrl);
       if (gifBuffer) {
-        await inst.sock_ref.sendMessage(targetGroup, { video: gifBuffer, gifPlayback: true, caption });
+        await inst.sock_ref.sendMessage(targetGroup, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
       } else {
         // 💡 FIX 2026-10-08: sniff the buffer - a raw .webm/.gif sent as
         // image/jpeg is unrenderable (blank card + "Mime type video/webm
@@ -2304,7 +2304,7 @@ async function sendCardMedia(sock, chatId, buffer, caption, mentions) {
       }
     }
     return await sock.sendMessage(chatId, {
-      video: mp4,
+      video: await animatedMedia.frameMp4(mp4),
       gifPlayback: true,
       mimetype: 'video/mp4',
       caption,
@@ -2570,7 +2570,7 @@ async function cmdColl(senderJid, reply, chatId, args = []) {
       if (pickBuf) {
         const isVideo = pickContentType && pickContentType.includes('video');
         console.log(`🃏 [cmdColl] sending picks collage (${isVideo ? 'video' : 'image'})`);
-        if (isVideo) return await inst.sock_ref.sendMessage(chatId, { video: pickBuf, gifPlayback: true, caption: cap });
+        if (isVideo) return await inst.sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(pickBuf), gifPlayback: true, caption: cap });
         return await inst.sock_ref.sendMessage(chatId, { image: await cardStaticPrepare(pickBuf, chatId), caption: cap });
       }
       console.log(`🃏 [cmdColl] picks collage render failed - text fallback`);
@@ -2602,7 +2602,7 @@ async function cmdColl(senderJid, reply, chatId, args = []) {
         if (isAnimatedCard(card)) {
           const gifBuffer = await goService.convertCardImage(card.imageUrl);
           if (gifBuffer) {
-            return await inst.sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption, mentions: [uc.userId] });
+            return await inst.sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption, mentions: [uc.userId] });
           }
         }
         // 💡 FIX 2026-10-08: magic-byte sniffed sender (GIF/WebM fallbacks
@@ -2707,7 +2707,7 @@ async function cmdColl(senderJid, reply, chatId, args = []) {
         const isVideo = hybridContentType && hybridContentType.includes('video');
         console.log(`🃏 [cmdColl] sending ${isVideo ? 'video' : 'image'} (hybrid) with caption`);
         if (isVideo) {
-          return await inst.sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption: fullText });
+          return await inst.sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption: fullText });
         }
         return await inst.sock_ref.sendMessage(chatId, { image: await cardStaticPrepare(gifBuffer, chatId), caption: fullText });
       }
@@ -2757,7 +2757,7 @@ async function cmdDeck(senderJid, reply, chatId, args = []) {
                 if (isAnimatedCard(card)) {
                     const gifBuffer = await goService.convertCardImage(card.imageUrl);
                     if (gifBuffer) {
-                        return await inst.sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption, mentions: [uc.userId] });
+                        return await inst.sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption, mentions: [uc.userId] });
                     }
                 }
                 // 💡 FIX 2026-10-08: magic-byte sniffed sender (GIF/WebM
@@ -2829,7 +2829,7 @@ async function cmdDeck(senderJid, reply, chatId, args = []) {
         if (useHybridAnim) {
           const isVideo = hybridContentType && hybridContentType.includes('video');
           if (isVideo) {
-            return await inst.sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption: msg });
+            return await inst.sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption: msg });
           }
           return await inst.sock_ref.sendMessage(chatId, { image: await cardStaticPrepare(gifBuffer, chatId), caption: msg });
         }
@@ -3203,7 +3203,7 @@ async function cmdBurn(senderJid, reply, chatId, args = []) {
     `→ ⟢ _Type_ \`${p} accept\` _to confirm or_ \`${p} decline\` _to cancel_`;
 
   if (gifBuffer) {
-    await inst.sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption });
+    await inst.sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
   } else {
     await reply(caption);
   }
@@ -3551,7 +3551,7 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
           if (isAnimatedCard(exactEventCard)) {
             const gifBuffer = await goService.convertCardImage(exactEventCard.imageUrl);
             if (gifBuffer) {
-              return await getInst().sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption });
+              return await getInst().sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
             }
           }
           // 💡 FIX 2026-10-08: sniffed sender (GIF/WebM fallbacks used to be
@@ -3609,7 +3609,7 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
       if (isAnimatedCard(exact)) {
         const gifBuffer = await goService.convertCardImage(exact.imageUrl);
         if (gifBuffer) {
-          return await getInst().sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption });
+          return await getInst().sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
         }
       }
       // 💡 FIX 2026-10-08: sniffed sender (GIF/WebM fallbacks used to be
@@ -3660,7 +3660,7 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
       if (isAnimatedCard(card)) {
         const gifBuffer = await goService.convertCardImage(card.imageUrl);
         if (gifBuffer) {
-          return await getInst().sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption });
+          return await getInst().sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
         }
       }
       const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer' });
@@ -5166,7 +5166,7 @@ async function cmdCDeck(senderJid, reply, chatId, args = []) {
         if (isAnimatedCard(card)) {
           const gifBuffer = await goService.convertCardImage(card.imageUrl);
           if (gifBuffer) {
-            return await getInst().sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption });
+            return await getInst().sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
           }
         }
         const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer' });
@@ -5229,7 +5229,7 @@ async function cmdCDeck(senderJid, reply, chatId, args = []) {
     if (gifBuffer) {
       const isVideo = useHybridAnim && hybridContentType && hybridContentType.includes('video');
       if (isVideo) {
-        return await inst.sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption: msg });
+        return await inst.sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption: msg });
       }
       return await inst.sock_ref.sendMessage(chatId, { image: await cardStaticPrepare(gifBuffer, chatId), caption: msg });
     }
@@ -6194,7 +6194,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
           if (isAnimatedCard(directCard)) {
             const gifBuffer = await goService.convertCardImage(directCard.imageUrl);
             if (gifBuffer) {
-              return await getInst().sock_ref.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption });
+              return await getInst().sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
             }
           }
           const res = await axios.get(directCard.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });

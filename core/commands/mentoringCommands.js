@@ -220,7 +220,7 @@ async function sendCardMedia(sock, chatId, card) {
     // fast path: converted mp4 already cached for this card id — no network
     const cached = cachedMp4(card);
     if (cached) {
-      await sock.sendMessage(chatId, { video: cached, gifPlayback: true, mimetype: 'video/mp4', caption });
+      await sock.sendMessage(chatId, { video: await require('../utils/animatedMedia').frameMp4(cached), gifPlayback: true, mimetype: 'video/mp4', caption });
       return true;
     }
     const buf = await fetchMediaBuffer(card.imageUrl);
@@ -232,7 +232,7 @@ async function sendCardMedia(sock, chatId, card) {
     if (mime === 'video/webm' || mime === 'image/gif' || mime === 'video/mp4') {
       const mp4 = await animatedToMp4(card, buf);
       if (mp4.length <= 16 * 1024 * 1024) {
-        await sock.sendMessage(chatId, { video: mp4, gifPlayback: true, mimetype: 'video/mp4', caption });
+        await sock.sendMessage(chatId, { video: await require('../utils/animatedMedia').frameMp4(mp4), gifPlayback: true, mimetype: 'video/mp4', caption });
         return true;
       }
       if (mime === 'image/gif') { // too big for video -> static image still beats a white box
@@ -245,7 +245,7 @@ async function sendCardMedia(sock, chatId, card) {
     if (mime === 'image/webp') {
       const gifBuffer = await goService.convertCardImage(card.imageUrl); // proven regular-card path
       if (gifBuffer) {
-        await sock.sendMessage(chatId, { video: gifBuffer, gifPlayback: true, caption });
+        await sock.sendMessage(chatId, { video: await require('../utils/animatedMedia').frameMp4(gifBuffer), gifPlayback: true, caption });
         return true;
       }
       await sock.sendMessage(chatId, { image: buf, caption }); // static webp fallback — visible, never white

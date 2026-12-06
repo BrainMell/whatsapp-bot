@@ -142,4 +142,55 @@ async function webmPoster(buf) {
   }
 }
 
-module.exports = { isWebm, isMp4, webmToMp4, webmPoster, stats, CACHE_DIR };
+const FRAME_W = parseInt(process.env.CARD_VIDEO_W || '720', 10);
+const FRAME_H = Math.round(FRAME_W * 1.18 / 2) * 2;
+const frameCache = new Map();
+
+function probeSize(srcPath) {
+  return new Promise((resolve) => {
+    execFile(process.env.FFPROBE_PATH || 'ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', srcPath], { timeout: 15000 }, (err, out) => {
+      if (err) return resolve(null);
+      const m = String(out).trim().match(/^(\d+),(\d+)/);
+      resolve(m ? { w: +m[1], h: +m[2] } : null);
+    });
+  });
+}
+
+async function frameMp4(buf) {
+  try {
+    if (process.env.CARD_CANVAS === '0' || !Buffer.isBuffer(buf) || !isMp4(buf)) return buf;
+    const sha = crypto.createHash('sha1').update(buf).digest('hex');
+    if (frameCache.has(sha)) return frameCache.get(sha);
+    const hit = cachedPath(`${sha}.framed.mp4`);
+    if (hit) { const b = fs.readFileSync(hit); frameCache.set(sha, b); return b; }
+    fs.mkdirSync(CACHE_DIR, { recursive: true });
+    const rnd = `${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+    const srcPath = path.join(CACHE_DIR, `${sha}.fsrc-${rnd}`);
+    const tmpPath = path.join(CACHE_DIR, `${sha}.framed-${rnd}.tmp`);
+    const outPath = path.join(CACHE_DIR, `${sha}.framed.mp4`);
+    fs.writeFileSync(srcPath, buf);
+    try {
+      const dim = await probeSize(srcPath);
+      if (dim && dim.h / dim.w < 1.0) { frameCache.set(sha, buf); return buf; }
+      const iw = Math.round(FRAME_W * 0.94 / 2) * 2;
+      const ih = Math.round(FRAME_H * 0.94 / 2) * 2;
+      const vf = `scale=${iw}:${ih}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${FRAME_W}:${FRAME_H}:(ow-iw)/2:(oh-ih)/2:color=0x0f1017,setsar=1,format=yuv420p`;
+      await runFfmpeg(['-y', '-i', srcPath, '-vf', vf, '-f', 'mp4', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', tmpPath], FFMPEG_TIMEOUT_MS);
+      if (!fs.statSync(tmpPath).size) throw new Error('empty framed file');
+      fs.renameSync(tmpPath, outPath);
+      const out = fs.readFileSync(outPath);
+      const res = out.length > MAX_OUTPUT_BYTES ? buf : out;
+      if (frameCache.size > 40) frameCache.clear();
+      frameCache.set(sha, res);
+      return res;
+    } finally {
+      try { fs.unlinkSync(srcPath); } catch {}
+      try { fs.unlinkSync(tmpPath); } catch {}
+    }
+  } catch (e) {
+    console.error('[animatedMedia] frame failed:', e.message);
+    return buf;
+  }
+}
+
+module.exports = { frameMp4, isWebm, isMp4, webmToMp4, webmPoster, stats, CACHE_DIR };
