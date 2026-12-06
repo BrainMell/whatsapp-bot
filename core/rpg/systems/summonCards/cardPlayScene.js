@@ -103,10 +103,15 @@ async function renderCardPlayScene(a) {
   const W = sceneOut.canvas.width, H = sceneOut.canvas.height, s = sceneOut.s, anchors = sceneOut.anchors || [];
   const el = ELEMENT_COLORS[card.element] || '#ffd36b';
   // A = scene without hand; B = scene with hand. Frames draw B and erase the played slot back to A.
-  const A = sceneOut.canvas, B = createCanvas(W, H), bc = B.getContext('2d'); bc.drawImage(A, 0, 0);
+  // Paint at delivery resolution: every canvas below is OW x OH (768 wide - the size ffmpeg downscaled the frames to
+  // anyway) and its 2d context carries a K x KY scale, so all geometry below stays in 1024-space while Skia
+  // rasterises 44% fewer pixels per frame and the raw pipe to ffmpeg shrinks by the same amount.
+  const K = Math.min(1, OUT_W / W), OW = Math.round(W * K), OH = Math.round((H * K) / 2) * 2, KY = OH / H;
+  const mk = (src) => { const cv = createCanvas(OW, OH), cx = cv.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(src, 0, 0, OW, OH); cx.imageSmoothingQuality = 'low'; cx.scale(K, KY); return [cv, cx]; };
+  const A = sceneOut.canvas, [B, bc] = mk(A);
   const __pids = hud.passiveIdsFor(players[pIdx]);
   const layout = hud.deckLayout(entries, s, 330, hud.DH - 96, hud.DW - 18, __pids);
-  const B1 = createCanvas(W, H), b1 = B1.getContext('2d'); b1.drawImage(A, 0, 0);
+  const [B1, b1] = mk(A);
   if (entries.length || __pids.length) await hud.drawDeckTray(bc, entries, s, 330, hud.DH - 96, hud.DW - 18, __pids);
   const hi0 = Math.max(0, entries.findIndex((e) => e.card && e.card.id === card.id));
   if (entries.length) await hud.drawDeckTray(b1, entries.map((e, i) => (i === hi0 ? { ...e, hidden: true } : e)), s, 330, hud.DH - 96, hud.DW - 18, __pids);
@@ -158,8 +163,8 @@ async function renderCardPlayScene(a) {
   const dmg = info.damage || 0, heal = info.healing || 0;
   const label = info.missed ? 'MISS' : (dmg > 0 ? '-' + dmg : (heal > 0 ? '+' + heal : String(card.abilityName || '').toUpperCase()));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cps-'));
-  const fc = createCanvas(W, H), c = fc.getContext('2d');
-  const enc = startEncoder(dir, W, H);
+  const fc = createCanvas(OW, OH), c = fc.getContext('2d');
+  const enc = startEncoder(dir, OW, OH);
 
   let lastRaw = null, ribbon = null, cardShadow = null;
   for (let f = 0; f < N; f++) {
@@ -169,8 +174,7 @@ async function renderCardPlayScene(a) {
     // screen shake on impact
     const impact = attack && !info.missed ? seg(t, 0.64, 0.72) * (1 - seg(t, 0.72, 0.84)) : 0;
     const shx = Math.sin(f * 7.3) * 7 * s * impact, shy = Math.cos(f * 5.1) * 5 * s * impact;
-    c.save(); c.clearRect(0, 0, W, H); c.translate(shx, shy);
-    c.drawImage(t > 0.05 ? B1 : B, 0, 0);
+    c.save(); c.clearRect(0, 0, W, H); c.drawImage(t > 0.05 ? B1 : B, shx * K, shy * KY); c.translate(shx, shy); c.scale(K, KY);
     if (A2 && attack) { // the target fell: fade its area over to the post-hit scene right after the impact
       const kD = seg(t, 0.74, 0.86);
       if (kD > 0) { const bw = ((targ.w || 120) * 1.5) * s, bh = ((targ.h || 160) * 1.5) * s; c.save(); c.globalAlpha = kD; c.beginPath(); c.rect(tp.x - bw / 2, tp.y - bh * 0.62, bw, bh); c.clip(); c.drawImage(A2, 0, 0); c.restore(); }
