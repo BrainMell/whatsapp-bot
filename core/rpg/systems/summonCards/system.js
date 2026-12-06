@@ -166,9 +166,32 @@ function createSummonCardSystem(economy) {
   }
 
   // 🎞️ the same card as a looping video: the summon plays its idle animation inside the art window (null -> caller uses the PNG)
+  const __vidMem = new Map();
+  const __vidFlight = new Map();
   async function renderSingleCardVideo(card, st = {}) {
-    try { return await require('./cardRenderer').renderCardIdleVideo(card, st, 1.5); }
-    catch (e) { console.warn('[SummonCards] single-card video failed:', e.message); return null; }
+    if (!card) return null;
+    let key;
+    try { key = require('crypto').createHash('sha1').update('v1|' + JSON.stringify(card) + '|' + JSON.stringify(st || {})).digest('hex'); } catch (e) { key = null; }
+    if (key && __vidMem.has(key)) { const b = __vidMem.get(key); __vidMem.delete(key); __vidMem.set(key, b); return b; }
+    const fsx = require('fs'), pathx = require('path'), osx = require('os');
+    const dir = pathx.join(process.env.CARDFX_CACHE_DIR || osx.tmpdir(), 'summon-idle-cache');
+    const file = key ? pathx.join(dir, key + '.mp4') : null;
+    if (file) { try { const b = fsx.readFileSync(file); if (b.length) { __vidMem.set(key, b); return b; } } catch (e) {} }
+    if (key && __vidFlight.has(key)) return __vidFlight.get(key);
+    const job = (async () => {
+      try {
+        const b = await require('./cardRenderer').renderCardIdleVideo(card, st, 1.5);
+        if (b && key) {
+          __vidMem.set(key, b);
+          while (__vidMem.size > 24) __vidMem.delete(__vidMem.keys().next().value);
+          try { fsx.mkdirSync(dir, { recursive: true }); fsx.writeFileSync(file + '.tmp', b); fsx.renameSync(file + '.tmp', file); } catch (e) {}
+        }
+        return b;
+      } catch (e) { console.warn('[SummonCards] single-card video failed:', e.message); return null; }
+      finally { if (key) __vidFlight.delete(key); }
+    })();
+    if (key) __vidFlight.set(key, job);
+    return job;
   }
 
   // Caption text for the standalone card: stats line + ability + hand position hint.
