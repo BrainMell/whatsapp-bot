@@ -91,6 +91,43 @@ function unlockText(events, prefix) {
   return lines.join('\n');
 }
 
+
+async function offerImage(sock, chatId, marker, quoted, ids, caption) {
+  try {
+    const entries = ids.map((id) => ({ card: CARD_CATALOG[id], ready: true, turnsLeft: 0, affordable: true }));
+    const png = await require('../summonCards/cardRenderer').renderHandPng(entries, { title: 'CHOOSE YOUR SUMMON', scale: 0.78 });
+    if (png) { await sock.sendMessage(chatId, { image: png, mimetype: 'image/png', caption: marker + caption }, quoted ? { quoted } : undefined); return true; }
+  } catch (e) { console.warn('[Awakening] offer image failed:', e && e.message ? e.message : e); }
+  return false;
+}
+
+async function chosenCardMedia(deps, sock, chatId, marker, quoted, card, caption) {
+  try {
+    const vid = await deps.summonCards.renderSingleCardVideo(card, {});
+    if (vid) { await sock.sendMessage(chatId, { video: vid, gifPlayback: true, mimetype: 'video/mp4', caption: marker + caption }, quoted ? { quoted } : undefined); return true; }
+    const png = await deps.summonCards.renderSingleCardImage(card, {});
+    if (png) { await sock.sendMessage(chatId, { image: png, mimetype: 'image/png', caption: marker + caption }, quoted ? { quoted } : undefined); return true; }
+  } catch (e) { console.warn('[Awakening] card media failed:', e && e.message ? e.message : e); }
+  return false;
+}
+
+function grantStarterSkill(user) {
+  try {
+    const st = require('../characters/skillTree');
+    const tree = (st.SKILL_TREES || st)[String(user.class || '').toUpperCase()];
+    if (!tree || !tree.trees) return null;
+    user.skills = user.skills || {};
+    for (const t of Object.values(tree.trees)) {
+      for (const [id, sk] of Object.entries(t.skills || {})) {
+        if (!sk.requires && Number(sk.tier || 1) === 1) { if (!user.skills[id]) user.skills[id] = 1; return { id, name: sk.name, icon: sk.icon }; }
+      }
+    }
+  } catch (e) { console.warn('[Awakening] starter skill failed:', e && e.message ? e.message : e); }
+  return null;
+}
+
+const nextSteps = (prefix, c, sk) => `${c ? `${c.icon} *Class:* ${c.name} — see it with *${prefix}profile*\n` : ''}${sk ? `⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name} — view with *${prefix}skills*\n` : ''}\n🏰 *Ready for your first dungeon?* Send *${prefix}dungeon* to open the dungeon menu, then *${prefix}dungeon f* to start a solo F-rank run.`;
+
 /** .j awaken [pick] */
 async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
   const send = (text) => sock.sendMessage(chatId, { text: marker + text }, quoted ? { quoted } : undefined);
@@ -112,9 +149,14 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
     const c = n ? list[n - 1] : list.find((x) => x.id.toLowerCase() === pick.toLowerCase() || x.name.toLowerCase() === pick.toLowerCase());
     if (!c) return send(`❌ Choose a class by number or name:\n\n${list.map(classLine).join('\n\n')}`);
     user.class = c.id; user.adventurerRank = user.adventurerRank || 'F';
+    const sk = grantStarterSkill(user);
     const ids = offerSummons(st.seed + '#starter', ['COMMON'], (id) => ownedSummon(user, id), 4);
     st.offer = ids.length ? { ids, kind: 'starter' } : null; deps.economy.scheduleSave(jid);
-    return send(`${c.icon} You take up the path of the *${c.name}*.${ids.length ? `\n\n🐾 *A summon answers the call. Choose one to bind to you:*\n${ids.map(summonLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._` : ''}`);
+    const head = `${c.icon} You take up the path of the *${c.name}*.${sk ? `\n⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name}` : ''}`;
+    if (!ids.length) return send(`${head}\n\n${nextSteps(prefix, null, null)}`);
+    const body = `${head}\n\n🐾 *A summon answers the call. Choose one to bind to you:*\n${ids.map(summonLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._`;
+    if (await offerImage(sock, chatId, marker, quoted, ids, body)) return;
+    return send(body);
   }
   if (offer && offer.kind === 'class') return send(`⚔️ *Choose your starter class:*\n\n${starterClasses().map(classLine).join('\n\n')}\n\n_Reply with ${prefix}awaken <number or name>._`);
   if (offer && pick) {
@@ -126,7 +168,12 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
     st.offer = null; st.summonsClaimed = (st.summonsClaimed || 0) + 1;
     if (offer.kind === 'stage') st.summonPicks = Math.max(0, (st.summonPicks || 1) - 1);
     deps.economy.scheduleSave(jid);
-    return send(`🐾 *${g.card.icon} ${g.card.name}* answers your Core's call.\n_Use it in battle with ${prefix}combat summon ${g.card.id}._${st.summonPicks > 0 ? `\n\nYou can call another: *${prefix}awaken*` : ''}`);
+    const cls = (() => { try { return classSys().getClassById(user.class); } catch (e) { return null; } })();
+    const cap = `🐾 *${g.card.icon} ${g.card.name}* answers your Core's call.\n_Use it in battle with ${prefix}combat summon ${g.card.id}._${st.summonPicks > 0 ? `\n\nYou can call another: *${prefix}awaken*` : ''}`;
+    const shown = await chosenCardMedia(deps, sock, chatId, marker, quoted, g.card, cap);
+    if (!shown) await send(cap);
+    if (offer.kind === 'starter') return send(nextSteps(prefix, cls, null));
+    return;
   }
   if (offer) return send(`🐾 *Choose your ${offer.kind === 'starter' ? 'starter ' : ''}summon:*\n\n${offer.ids.map(summonLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._`);
   if (st.awakened) return send(`🔮 You are already awakened. *${prefix}core* shows your Core and *${prefix}passive* your passives. New summons and passives arrive as your Core evolves.`);
