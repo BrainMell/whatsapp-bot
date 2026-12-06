@@ -279,6 +279,57 @@ async function broadcastSpinWin({ chatId, senderJid, cap, mp4 }) {
   }
 }
 
+// 2026-12-06 (owner: "make sure it sends for the last card the one [won]
+// earlier. it should send that once immediately on boot so that they know
+// someone has won something for now"): backlog catch-up for event-card wins
+// that happened while the live broadcast was not yet running. A queued
+// systems doc spin_win_catchup { jid, cardId, legendary } is announced to ALL
+// card-active groups (wheel clip + caption, silent all-tag) exactly once,
+// then the doc is deleted — the queue only ever carries backlog; normal wins
+// announce live via broadcastSpinWin and never queue.
+async function spinWinBootCatchup() {
+  try {
+    const doc = await System.findOne({ key: 'spin_win_catchup' }).lean();
+    const q = doc && doc.value;
+    if (!q || !q.jid || !q.cardId) return;
+    const inst = getInst();
+    const sock = inst.sock_ref;
+    if (!sock || typeof sock.groupMetadata !== 'function') return;
+    const card = CARD_INDEX()[q.cardId];
+    if (!card) {
+      console.error('[spin] catch-up: card missing from index:', q.cardId);
+      await System.deleteOne({ key: 'spin_win_catchup' });
+      return;
+    }
+    const name = economy.getDisplayName(q.jid);
+    const tier = card.tier;
+    const head = q.legendary ? '🌈 *LEGENDARY UNLOCKED*' : (tier === '6' ? '🎰👑 *JACKPOT — TIER 6!*' : '🎰✨ *TIER 5 PULL!*');
+    const cap = `${head}\n\n@${name} won *${card.cardName}*\n📺 _${card.animeName}_\n\n📦 _Fresh from the Krismasuu wheel_`;
+    let mp4 = null;
+    try { mp4 = await spinEvent.render({ card, legendary: !!q.legendary }, CARD_INDEX()); } catch (e) { /* text-only fallback */ }
+    const targets = Array.from(inst.activeGroups || []).filter(Boolean);
+    for (const gid of targets) {
+      try {
+        const meta = await sock.groupMetadata(gid);
+        const members = (meta && meta.participants ? meta.participants : []).map((p) => p.id).filter(Boolean);
+        const mentions = Array.from(new Set([q.jid, ...members]));
+        const payload = { mentions };
+        if (mp4) { payload.video = mp4; payload.gifPlayback = true; payload.mimetype = 'video/mp4'; payload.caption = cap; }
+        else payload.text = cap;
+        await sock.sendMessage(gid, payload);
+        console.log(`[spin] catch-up win broadcast -> ${gid} (${mentions.length} silent mentions${mp4 ? ', wheel clip' : ', text-only'})`);
+        await new Promise((r) => setTimeout(r, 800));
+      } catch (e) {
+        console.error(`[spin] catch-up broadcast failed for ${gid}:`, e && e.message);
+      }
+    }
+    await System.deleteOne({ key: 'spin_win_catchup' });
+    console.log('[spin] catch-up queue drained (fired once)');
+  } catch (e) {
+    console.error('[spin] catch-up error:', e && e.message);
+  }
+}
+
 function getInst() {
   const id = botConfig.getBotId();
   if (!instances.has(id)) {
@@ -6537,6 +6588,9 @@ async function init(sock, admins = [], mods = [], owner = null) {
   // restart so mid-window cards survive deploys.
   await loadActiveSpawns();
   console.log(`[CardSystem][${botConfig.getBotId()}] Initialized.`);
+  // 2026-12-06: backlog event-win catch-up (see spinWinBootCatchup) — fires
+  // once ~20s after boot if a win is queued, then drains itself. No queue, no-op.
+  setTimeout(() => spinWinBootCatchup().catch((e) => console.error('[spin] catch-up boot error:', e && e.message)), 20000);
 }
 
 // 💡 RESTART-SAFE SPAWNS (2026-10-08): rebuild in-memory activeSpawns from
