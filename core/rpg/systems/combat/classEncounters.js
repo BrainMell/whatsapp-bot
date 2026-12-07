@@ -1488,7 +1488,8 @@ function scaleBossStats(boss, partySize, difficulty, avgLevel = 1, avgPlayerSpee
     const regularHpMult = 1 + (rankIndex * regularHpFactor) + (rankIndex * rankIndex * regularHpQuadFactor);
     // 💡 Use 1500 as the baseline regular enemy HP (most templates are
     // 1000-2000). Boss should be at least 1.5× a regular enemy's HP.
-    const minBossHp = Math.floor(1500 * partyFactor * regularHpMult * 1.5);
+    const regularBaseHp = rankIndex <= 1.0 ? 500 : rankIndex <= 4.0 ? 900 : 1500;
+    const minBossHp = Math.floor(regularBaseHp * partyFactor * regularHpMult * 1.5);
     if (scaled.stats.hp < minBossHp) {
         scaled.stats.hp = minBossHp;
     }

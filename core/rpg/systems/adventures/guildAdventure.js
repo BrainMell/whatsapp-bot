@@ -13303,7 +13303,7 @@ async function _applyAbilityEffectCore(
         const target = targets[0];
         if (target) {
           applyDebuff(target, effData.stat, effData.value, effData.duration);
-          msg += `💀 ${target.name} receives -${effData.value}% ${effData.stat}!\n`;
+          msg += debuffLine(target.name, effData.stat, effData.value);
         }
       }
       else if (effId === "debuff_enemies") {
@@ -13770,7 +13770,7 @@ async function _applyAbilityEffectCore(
         const target = targets[0];
         if (target) {
           applyDebuff(target, effect.debuffType, effect.value, effect.duration);
-          msg += `💀 ${target.name} receives -${effect.value}% ${effect.debuffType}!\n`;
+          msg += debuffLine(target.name, effect.debuffType, effect.value);
         }
       } else if (effect.type === "debuff_enemies") {
         const opponentSide = player.isEnemy
@@ -14112,6 +14112,14 @@ function applyBuff(target, buffType, value, duration) {
     // same turn it was applied (would otherwise lose 1 turn of duration).
     justApplied: true,
   });
+}
+
+function debuffLine(name, stat, value) {
+  const st = String(stat || '');
+  if (/cooldown/i.test(st)) return `💀 ${name}'s skills are slowed!\n`;
+  if (/silence/i.test(st)) return `🔇 ${name} is silenced!\n`;
+  if (/energy/i.test(st)) return `💀 ${name} loses ${value}% energy!\n`;
+  return `💀 ${name} receives -${value}% ${st}!\n`;
 }
 
 function applyDebuff(target, debuffType, value, duration) {

@@ -667,7 +667,7 @@ function generateEndCaption(players, enemies, victory, rewards) {
     } else {
         let caption = `💀 *PARTY WIPED* 💀\n\n`;
         caption += `_The party falls into darkness..._\n\n`;
-        caption += `💀 ${players.map(p => p.name).join(', ')} have been defeated.\n`;
+        caption += `💀 ${players.map(p => p.name).join(', ')} ${players.length === 1 ? 'has' : 'have'} been defeated.\n`;
         return caption;
     }
 }

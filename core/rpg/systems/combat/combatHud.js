@@ -229,7 +229,9 @@ function capsule(c, x, y, w, h, pct, kind, label, s, rtl) {
  * "keep the one where the players is green and the enemies is red"). Green capsule on the player
  * roster, red on enemies, crimson on bosses. u.yOff lifts the bar above a status-badge row. */
 function drawUnitBar(c, a, u, s = 1) {
-  const w = Math.max(70, Math.min(120, (a.w || 90) * 0.9)) * s, h = (u.isBoss ? 11 : 8) * s, x = a.x * s - w / 2, y = (a.feetY - (a.h || 120)) * s - 16 * s - (Number(u.yOff) || 0) * s;
+  const w = Math.max(70, Math.min(120, (a.w || 90) * 0.9)) * s, h = (u.isBoss ? 11 : 8) * s, cw = (c.canvas && c.canvas.width) || DW * s;
+  const x = Math.max(4 * s, Math.min(cw - w - 4 * s, a.x * s - w / 2)), y = Math.max(18 * s, (a.feetY - (a.h || 120)) * s - 16 * s - (Number(u.yOff) || 0) * s);
+  const nameX = x + w / 2;
   capsuleThin(c, x, y, w, h, u.maxHp > 0 ? u.hp / u.maxHp : 0, u.isBoss ? '#c0392b' : (u.friendly ? '#3fae5a' : '#d2552e'), s);
   // 💀 fresh-wound segment (round 2 "Fix it": the reference clip's dead giveaway was "neither HP bar
   // visibly moves") — paint the chunk the current turn just carved out of THIS bar as a hatched hot
@@ -250,7 +252,7 @@ function drawUnitBar(c, a, u, s = 1) {
     rr(c, x - 1.6 * s, y - 1.6 * s, w + 3.2 * s, h + 3.2 * s, (h + 3.2 * s) / 2);
     c.save(); c.lineWidth = 2 * s; c.strokeStyle = 'rgba(255,255,255,0.75)'; c.shadowColor = 'rgba(255,255,255,0.8)'; c.shadowBlur = 6 * s; c.stroke(); c.restore();
   }
-  if (u.noName !== true) { c.font = `bold ${12 * s}px sans-serif`; c.textBaseline = 'bottom'; shadowText(c, String(u.name || ''), a.x * s, y - 2 * s, '#fbf4e2', 'center'); }  // round 2b: skipped when it would collide with the neighbouring bar's name
+  if (u.noName !== true) { c.font = `bold ${12 * s}px sans-serif`; c.textBaseline = 'bottom'; shadowText(c, String(u.name || ''), nameX, y - 2 * s, '#fbf4e2', 'center'); }  // round 2b: skipped when it would collide with the neighbouring bar's name
 }
 function capsuleThin(c, x, y, w, h, pct, col, s) {
   pct = Math.max(0, Math.min(1, pct)); rr(c, x, y, w, h, h / 2); c.fillStyle = 'rgba(12,8,4,0.85)'; c.fill();
