@@ -6138,11 +6138,33 @@ What to do:
     }
 
     // ✅ FIXED: Check if user is muted and auto-cleanup expired mutes
+    // 🔇 CROSS-FORMAT MUTE LOOKUP (2026-12-06, "muted users can still .s claim"): a mute is stored under whatever JID format the
+    // admin's mention produced (@lid or @s.whatsapp.net) but the user's messages can arrive in the OTHER format. getMuteKey only
+    // normalised one format, so the lookup missed, the message was neither deleted nor blocked, and card commands (.s claim) ran.
+    // Hard mute already used crossFormatSetMatch; soft mute now resolves LID<->phone the same way and checks every candidate key.
+    function muteKeyCandidates(userId, chatId) {
+      const keys = new Set([getMuteKey(userId, chatId)]);
+      try {
+        const { jidNormalizedUser } = require("@whiskeysockets/baileys");
+        const { resolveToPhone, resolveJid } = require('./utils/lidResolver');
+        let authPath = null;
+        try { authPath = botConfig.getAuthPath ? botConfig.getAuthPath() : null; } catch (_) {}
+        for (const alt of [resolveToPhone(userId, authPath), resolveJid(userId, authPath)]) {
+          if (alt) { try { keys.add(getMuteKey(jidNormalizedUser(alt), chatId)); } catch (_) { /* skip */ } }
+        }
+      } catch (_) { /* resolver unavailable: exact key only */ }
+      return Array.from(keys);
+    }
+    function findMuteKey(userId, chatId) {
+      for (const k of muteKeyCandidates(userId, chatId)) if (mutedUsers.has(k)) return k;
+      return null;
+    }
+
     function isMuted(userId, chatId) {
       // 👑 the marked GC owner can never be muted, even by a mute record that already existed
       if (isGcOwner(userId, chatId)) return false;
-      const key = getMuteKey(userId, chatId);
-      if (!mutedUsers.has(key)) return false;
+      const key = findMuteKey(userId, chatId);
+      if (!key) return false;
 
       const muteData = mutedUsers.get(key);
 
@@ -6184,16 +6206,15 @@ What to do:
 
     // ✅ FIXED: Unmute user with proper cleanup
     function unmuteUser(userId, chatId) {
-      const key = getMuteKey(userId, chatId);
-      mutedUsers.delete(key);
+      for (const key of muteKeyCandidates(userId, chatId)) mutedUsers.delete(key);   // every format the mute may sit under
       saveMutedUsers();
       console.log(`🔊 Unmuted ${userId} in ${chatId}`);
     }
 
     // Get remaining mute time
     function getMuteInfo(userId, chatId) {
-      const key = getMuteKey(userId, chatId);
-      if (!mutedUsers.has(key)) return null;
+      const key = findMuteKey(userId, chatId);
+      if (!key) return null;
       const data = mutedUsers.get(key);
       const remaining = data.until - Date.now();
       return remaining > 0 ? remaining : null;
