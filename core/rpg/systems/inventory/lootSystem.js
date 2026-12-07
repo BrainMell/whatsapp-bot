@@ -395,7 +395,7 @@ function rollDrop(lootTable, rarityBoost = 0) {
             let currentIdx = rarities.indexOf(finalRarity);
             if (rarityBoost > 0 && currentIdx < rarities.length - 1) {
                 // Each 8 points of rarityBoost pushes up 1 rarity tier
-                const tierBoost = Math.floor(rarityBoost / 8);
+                const tierBoost = Math.min(2, Math.floor(rarityBoost / 8));
                 finalRarity = rarities[Math.min(rarities.length - 1, currentIdx + tierBoost)];
             }
             
@@ -427,10 +427,20 @@ function rollDrop(lootTable, rarityBoost = 0) {
                 const targetIdx = tierRarities.indexOf(targetTier);
                 
                 // Try to pick equipment at or near target rarity
+                const rarityPickPool = tierRarities.filter((r, i) => i >= targetIdx - 1 && i <= targetIdx + 1 && (rarityWeights[r] || 0) > 0);
+                const rarityPickTotal = rarityPickPool.reduce((sum, r) => sum + rarityWeights[r], 0);
+                let pickedRarity = null;
+                if (rarityPickTotal > 0) {
+                    let rarityRoll = Math.random() * rarityPickTotal;
+                    for (const r of rarityPickPool) {
+                        rarityRoll -= rarityWeights[r];
+                        if (rarityRoll <= 0) { pickedRarity = r; break; }
+                    }
+                }
                 const preferredEquipment = Object.entries(ITEM_DATABASE).filter(([id, data]) => {
                     if (data.type !== 'EQUIPMENT') return false;
-                    const eqIdx = tierRarities.indexOf(data.rarity || 'COMMON');
-                    return eqIdx >= Math.max(0, targetIdx - 1);
+                    if (!pickedRarity) return tierRarities.indexOf(data.rarity || 'COMMON') >= Math.max(0, targetIdx - 1);
+                    return (data.rarity || 'COMMON') === pickedRarity;
                 });
                 const equipmentList = preferredEquipment.length > 0 
                     ? preferredEquipment 

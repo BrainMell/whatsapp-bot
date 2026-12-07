@@ -728,7 +728,8 @@ async function displayCharacter(sock, chatId, senderJid, senderName, targetJid =
         msg += `Need:\n`;
         msg += `  Level ${req.level}\n`;
         msg += `  ${req.questsCompleted} Quests\n`;
-        msg += `  ${(req.gp || 0).toLocaleString()} GP\n`;
+        const gateMission = classSystem.getGateMissionForRank(rank);
+        if (gateMission) msg += `  ${gateMission.icon} ${gateMission.name}\n`;
     } else {
         msg += `━━━━━━━━━━━━━━━\n`;
         msg += `✨ *MAX RANK ACHIEVED!* ✨\n`;

@@ -10861,7 +10861,8 @@ async function handleNonCombatEncounter(sock, encounter, sessionKey) {
   msg += `The party must decide what to do:\n\n`;
 
   encounter.choices.forEach((choice, i) => {
-    msg += `${i + 1}. ${choice.text} (${choice.stat} Check)\n`;
+    const checkTag = choice.stat && !/check\)/i.test(choice.text) ? ` (${String(choice.stat).toUpperCase()} Check)` : '';
+    msg += `${i + 1}. ${choice.text}${checkTag}\n`;
   });
 
   msg += `\n💬 Type: \`${botConfig.getPrefix()} vote <#>\` to choose!`;

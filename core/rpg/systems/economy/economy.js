@@ -2422,7 +2422,8 @@ async function updateAdventurerRank(userId) {
     }
 
     // Mission completed (or no mission required) → promote!
-    user.adventurerRank = calculatedRank;
+    const promotedRank = rankOrder[oldIdx + 1];
+    user.adventurerRank = promotedRank;
     // 💡 FIX #50: Use saveUser (immediate MongoDB write) instead of
     // scheduleSave (debounced 500ms). If the bot restarts before the
     // debounced save fires, the rank promotion is lost.
@@ -2461,11 +2462,19 @@ async function updateAdventurerRank(userId) {
       console.error('[economy] L7 guild perk GP award failed:', e.message);
     }
 
-    const rankData = classSystem.ADVENTURER_RANKS[calculatedRank];
+    let finalRank = promotedRank;
+    if (newIdx > oldIdx + 1) {
+      const further = await updateAdventurerRank(userId);
+      if (further && further.ranked_up) {
+        finalRank = further.new_rank;
+        guildBonusGP += further.guild_bonus_gp || 0;
+      }
+    }
+    const rankData = classSystem.ADVENTURER_RANKS[finalRank];
     return {
       ranked_up: true,
       old_rank: oldRank,
-      new_rank: calculatedRank,
+      new_rank: finalRank,
       rank_data: rankData,
       guild_bonus_gp: guildBonusGP
     };
@@ -2513,9 +2522,9 @@ function getRankMissionStatus(userId) {
 
   // Check progress
   const playerStats = {
-    questsWon: user.stats?.questsWon || user.questsWon || 0,
+    questsWon: Math.max(user.stats?.questsWon || 0, user.questsWon || 0),
     bossesDefeated: user.stats?.bossesDefeated || 0,
-    pvpWins: user.pvpWins || 0,
+    pvpWins: Math.max(user.stats?.pvpWins || 0, user.pvpWins || 0),
     dragonsKilled: user.stats?.dragonsKilled || 0,
     itemsCrafted: user.stats?.itemsCrafted || 0,
     itemsEquipped: user.stats?.itemsEquipped || 0,
@@ -2557,9 +2566,9 @@ async function claimRankMission(userId) {
 
   // Verify all objectives are actually met
   const playerStats = {
-    questsWon: user.stats?.questsWon || user.questsWon || 0,
+    questsWon: Math.max(user.stats?.questsWon || 0, user.questsWon || 0),
     bossesDefeated: user.stats?.bossesDefeated || 0,
-    pvpWins: user.pvpWins || 0,
+    pvpWins: Math.max(user.stats?.pvpWins || 0, user.pvpWins || 0),
     dragonsKilled: user.stats?.dragonsKilled || 0,
     itemsCrafted: user.stats?.itemsCrafted || 0,
     itemsEquipped: user.stats?.itemsEquipped || 0,
