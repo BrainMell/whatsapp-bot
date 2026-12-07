@@ -9542,6 +9542,29 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
               // dozens of cycles in 90s). Nothing downstream may ever
               // process our own transmissions; every feature guard below
               // already excludes fromMe, so skipping at the door is safe.
+              // 🔇 HARD MUTE AT THE DOOR (2026-12-06, owner: hard mute must delete EVERYTHING, view-once included - it was not):
+              // view-once media/audio often arrives first as an undecrypted placeholder (no m.message) or as a replay, and the
+              // `!m.message` / dedup returns below dropped it before the hard-mute delete further down ever ran. Check here, before
+              // any other guard, for every message item from a hard-muted sender in a group; retry the delete because a view-once
+              // message cannot always be revoked the instant it lands. REGULAR mute is untouched (it keeps its existing behaviour).
+              try {
+                const _hmChat = m.key && m.key.remoteJid;
+                if (_hmChat && _hmChat.endsWith('@g.us') && !m.key.fromMe && !(m.message && m.message.protocolMessage)) {
+                  const _hmWho = m.key.participant || m.participant;
+                  if (_hmWho && isHardMuted(_hmWho) && !isGcOwner(_hmWho, _hmChat)) {
+                    const _hmKey = { remoteJid: _hmChat, id: m.key.id, fromMe: false, participant: _hmWho };
+                    const _hmKind = m.message ? Object.keys(m.message)[0] : 'undecrypted-placeholder';
+                    const _hmTry = async (tag) => {
+                      try { await sock.sendMessage(_hmChat, { delete: _hmKey }); console.log(`🔇 [Hardmute:door] ${tag} delete sent | ${_hmWho} in ${_hmChat} | type=${_hmKind}`); }
+                      catch (e) { console.log(`🔇 [Hardmute:door] ${tag} delete FAILED | ${_hmWho} in ${_hmChat} | type=${_hmKind} | ${e && e.message}`); }
+                    };
+                    await _hmTry('now');
+                    setTimeout(() => { _hmTry('retry+4s'); }, 4000);
+                    setTimeout(() => { _hmTry('retry+20s'); }, 20000);
+                    return;
+                  }
+                }
+              } catch (_hmErr) { /* never break the pipeline */ }
               if (m.key.fromMe) return;
               if (!m.message) return;
 
