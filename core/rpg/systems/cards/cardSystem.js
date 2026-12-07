@@ -46,6 +46,10 @@ const CardDeck   = require('../../../models/CardDeck');
 // up of his so that you can place it back"): every Super RC wipe now snapshots
 // the full collection into cardBackups BEFORE deleting — restorable via .j unsrc.
 const CardBackup = require('../../../models/CardBackup');
+// 🧾 2026-12-07: permanent deletion audit — one row per deleted card, no TTL
+// (owner: "players losing cards magically for months" — deletions were
+// untraceable before, making loss reports impossible to verify).
+const CardAuditLog = require('../../../models/CardAuditLog');
 // 💡 RESTART-SAFE SPAWNS (2026-10-08): persist unclaimed spawns so a bot
 // restart/deploy no longer erases them ("cards randomly disappearing").
 const CardSpawn  = require('../../../models/CardSpawn');
@@ -104,6 +108,24 @@ async function cardOwnerVariants(jid) {
 async function ownerOf(jid) {
   const v = await cardOwnerVariants(jid);
   return v.length === 1 ? { userId: jid } : { userId: { $in: v } };
+}
+
+// 🧾 CARD AUDIT (2026-12-07): permanent one-row-per-deletion trail (no TTL).
+// Must NEVER throw — auditing rides on top of the gameplay path it observes.
+async function cardAudit(action, doc, extra = {}) {
+  try {
+    if (!doc && !extra.note) return;
+    await CardAuditLog.create({
+      botId: botConfig.getBotId(),
+      action,
+      cardId: (doc && doc.cardId) || null,
+      copyNumber: doc && typeof doc.copyNumber === 'number' ? doc.copyNumber : null,
+      userId: (doc && doc.userId) || null,
+      actorJid: extra.actor || null,
+      chatId: extra.chatId || null,
+      note: extra.note || null,
+    });
+  } catch (e) { console.log('[CardSystem] cardAudit write failed (non-fatal):', e.message); }
 }
 
 // 💡 FIX 2026-10-24 (owner: "the Coll number in .j fc is wrong sometimes, recurring"):
@@ -3346,6 +3368,7 @@ async function cmdAccept(senderJid, reply, chatId) {
       return true;
     }
     await UserCard.findByIdAndDelete(pending.ucId);
+    await cardAudit('burn', stillMine, { actor: senderJid, chatId });
     inst.pendingBurns.delete(key);
     // 🔥 2026-10-08: replay the burn animation as the card actually goes up in
     // flames (the Go service caches the render per card URL, so this is
@@ -4353,6 +4376,7 @@ async function cmdRc(senderJid, reply, args = [], isCardMod = false, m = {}) {
   }
 
   await UserCard.findByIdAndDelete(targetUc._id);
+  await cardAudit('regulation_rc', targetUc, { actor: senderJid, chatId: m && m.key && m.key.remoteJid });
 
   return reply(`🗑️  *REGULATION REMOVAL*\n\n👤 ⟢ *Target:* _@${economy.getDisplayName(targetJid)}_\n🃏 ⟢ *Card:* _${card.cardName}_ (Tier ${card.tier})\n📍 ⟢ *Was in:* _${location}_\n\n⚠️ ⟢ _Card has been permanently deleted._`, { mentions: [targetJid] }), true;
 }
@@ -4400,6 +4424,7 @@ async function cmdErc(senderJid, reply, args = [], isCardMod = false, m = {}) {
   }
 
   await UserCard.findByIdAndDelete(targetUc._id);
+  await cardAudit('regulation_erc', targetUc, { actor: senderJid, chatId: m && m.key && m.key.remoteJid });
 
   return reply(`🗑️  *EVENT REGULATION REMOVAL*\n\n👤 ⟢ *Target:* _@${economy.getDisplayName(targetJid)}_\n🃏 ⟢ *Card:* _${card.cardName}_ (${targetUc.cardId})\n\n⚠️ ⟢ _Event card has been permanently deleted._`, { mentions: [targetJid] }), true;
 }
@@ -4991,6 +5016,7 @@ async function cmdMerge(senderJid, reply, args = []) {
       const own = await ownerOf(senderJid);
       const gone = await UserCard.findOneAndDelete({ _id: fodder._id, ...own });
       if (!gone) return reply(`🧬  *ALREADY MERGED*\n\n🔢 ⟢ _That copy is gone — nothing was changed_`);
+      await cardAudit('merge_fodder', gone, { actor: senderJid });
       const cur = target.stars || 0;
       if (cur < STAR_MAX) {
         const upd = await UserCard.findOneAndUpdate({ _id: target._id, ...own, stars: cur }, { $inc: { stars: 1 } }, { new: true });
@@ -5004,6 +5030,7 @@ async function cmdMerge(senderJid, reply, args = []) {
       if (!promo) { await UserCard.create({ userId: gone.userId, cardId: gone.cardId, copyNumber: gone.copyNumber }); return reply(`❌  *PROMOTION UNAVAILABLE*\n\n📍 ⟢ _No T5 card is available right now — nothing was merged_`); }
       const del = await UserCard.findOneAndDelete({ _id: target._id, ...own, stars: cur });
       if (!del) { await UserCard.create({ userId: gone.userId, cardId: gone.cardId, copyNumber: gone.copyNumber }); return reply(`🧬  *MERGE RETRY*\n\n📍 ⟢ _Your cards changed mid-merge — nothing was lost, try again_`); }
+      await cardAudit('merge_ascension', del, { actor: senderJid });
       let n; try { n = await grantCardCopy(del.userId, promo.card); } catch (e) { await UserCard.create({ userId: del.userId, cardId: del.cardId, copyNumber: del.copyNumber, stars: cur }); await UserCard.create({ userId: gone.userId, cardId: gone.cardId, copyNumber: gone.copyNumber }); throw e; }
       const how = promo.scope === 'character' ? `the T5 of the same character` : promo.scope === 'anime' ? `a T5 from *${promo.card.animeName}* (this character has no T5)` : `a random T5 (this anime has none)`;
       return reply(`🌟  *ASCENSION!*  🌟\n\n🃏 ⟢ _${card.cardName}_ ★★★★ *T4* → *T5*\n🏷️ ⟢ *You received:* _${promo.card.cardName}_\n📺 ⟢ _${promo.card.animeName}_\n📋 ⟢ _Copy #${n}_  •  ${how}\n\n🆔 ⟢ _${promo.card.id}_`);
@@ -5018,6 +5045,7 @@ async function cmdMerge(senderJid, reply, args = []) {
     // findByIdAndDelete no-ops) while BOTH calls paid 500 Zeni.
     const deleted = await UserCard.findOneAndDelete({ _id: toDelete._id, ...(await ownerOf(senderJid)) });
     if (!deleted) return reply(`🧬  *ALREADY MERGED*\n\n🔢 ⟢ _That copy is gone — nothing was charged_`);
+    await cardAudit('merge_zeni', deleted, { actor: senderJid });
     const reward = 500;
     economy.addMoney(senderJid, reward);
     return reply(`🧬  *MERGE SUCCESSFUL!*\n\n🃏 ⟢ *Card:* _${card?.cardName || query}_\n🔢 ⟢ *Merged:* _2 copies → 1_\n\n💰 ⟢ *Reward:* ${ZENI()}${reward.toLocaleString()} Zeni`);
@@ -5049,6 +5077,7 @@ async function cmdMergeAll(senderJid, reply) {
           // 💡 AUDIT FIX 2026-11-01: pay only for copies the delete actually removed
           const __del = await UserCard.findOneAndDelete({ _id: list[i]._id });
           if (!__del) continue;
+          await cardAudit('mergeall_zeni', __del, { actor: senderJid });
           totalMerged++;
           totalReward += 500;
         }
@@ -7465,6 +7494,7 @@ async function cmdSuperRc(senderJid, reply, args = [], m = {}) {
   // Delete all decks, then all cards (across every identity form).
   await CardDeck.deleteMany(ownerFilter);
   const deleted = await UserCard.deleteMany(ownerFilter);
+  await cardAudit('super_rc_wipe', null, { actor: senderJid, chatId: m && m.key && m.key.remoteJid, note: `wiped ${deleted.deletedCount} cards from ${mentioned} (variants: ${variants.join(', ')}) | BACKUP ${backupId} (${backupRows.length} rows)` });
 
   console.log(`[CardSystem][${botConfig.getBotId()}] SUPER RC by ${senderJid}: wiped ${deleted.deletedCount} cards from ${mentioned} (variants: ${variants.join(', ')}) | BACKUP ${backupId} (${backupRows.length} rows) — restore with .j unsrc`);
   return reply(
