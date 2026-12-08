@@ -340,7 +340,7 @@ async function drawHitReaction(c, layers, anchors, act, s) {
   const healAmt = Math.floor(Number(act.heal) || 0);
   const label = miss ? 'MISS' : (heal ? '+' + healAmt : (dmg > 0 ? String(dmg) : ''));
   if (label) {
-    const fy = an.feetY * s - h - 46 * s, size = (crit ? 46 : miss ? 40 : act.ult ? 44 : 38) * s;
+    const size = (crit ? 46 : miss ? 40 : act.ult ? 44 : 38) * s, fy = Math.max(size * 1.15, an.feetY * s - h - 92 * s);
     c.save(); c.translate(cx + dir * 6 * s, fy); c.rotate(crit ? -0.05 : 0); c.font = `bold ${size}px HudCinzel, serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 6 * s; c.strokeStyle = '#1b0f05';
     c.strokeText(label, 0, 0); c.fillStyle = miss ? '#e6e2d6' : (heal ? '#8ff0ad' : (crit ? '#ffd24a' : '#ff8a70')); c.fillText(label, 0, 0);
     if (crit && !miss && !heal) { c.font = `bold ${13 * s}px HudCinzel, serif`; c.lineWidth = 4 * s; c.strokeText('CRITICAL', 0, -size * 0.72); c.fillStyle = '#fff2b0'; c.fillText('CRITICAL', 0, -size * 0.72); }

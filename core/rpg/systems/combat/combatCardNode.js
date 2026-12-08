@@ -18,6 +18,7 @@ async function paintChrome(c, s, o) {
     await hud.preload();
     const layers = o.layers || {}, players = o.players || [], enemies = o.enemies || [], hide = o.hide || new Set();
     const anchors = Array.isArray(layers.anchors) ? layers.anchors : [];
+    const placed = [];
     for (const a of anchors) {
       if (a.side !== 'player' && a.side !== 'enemy') continue;
       if (a.side === 'enemy' && hide.has(Math.floor(Number(a.index) || 0))) continue;
@@ -26,7 +27,15 @@ async function paintChrome(c, s, o) {
       const hp = Number(u.currentHP ?? (u.stats && u.stats.hp) ?? 0); if (hp <= 0) continue;
       const maxHp = Number(u.maxHp ?? (u.stats && u.stats.maxHp) ?? 0);
       const fxCount = Array.isArray(u.statusEffects) ? u.statusEffects.filter((e) => e && e.icon).length : 0;
-      hud.drawUnitBar(c, a, { name: u.name, hp, maxHp, isBoss: u.isBoss, friendly: a.side === 'player', yOff: fxCount ? 26 : 0 }, s);
+      const bw = Math.max(70, Math.min(120, (a.w || 90) * 0.9));
+      let yOff = fxCount ? 26 : 0;
+      for (let k = 0; k < 4; k++) {
+        const clash = placed.some((q) => Math.abs(q.cx - a.x) < (q.bw + bw) / 2 + 4 && Math.abs(q.y - ((a.feetY - (a.h || 120)) - yOff)) < 24);
+        if (!clash) break;
+        yOff += 24;
+      }
+      placed.push({ cx: a.x, bw, y: (a.feetY - (a.h || 120)) - yOff });
+      hud.drawUnitBar(c, a, { name: u.name, hp, maxHp, isBoss: u.isBoss, friendly: a.side === 'player', yOff }, s);
     }
     const rank = String(o.rank || 'F').toUpperCase();
     hud.drawRankBanner(c, o.floor > 0 ? 'FLOOR ' + o.floor : rank + ' RANK', s);
@@ -95,6 +104,7 @@ async function renderNodeCard(players, enemies, options, api) {
   }
   __rows.sort((p, q) => (p.a.side === q.a.side ? p.a.x - q.a.x : p.a.side === 'player' ? -1 : 1));
   const __nameEnd = { player: -1e9, enemy: -1e9 };
+  const __placed = [];
   for (const { a, u } of __rows) {
     const hp = Number(u.currentHP ?? (u.stats && u.stats.hp) ?? 0);
     const maxHp = Number(u.maxHp ?? (u.stats && u.stats.maxHp) ?? 0);
@@ -106,7 +116,15 @@ async function renderNodeCard(players, enemies, options, api) {
     const nameW = c.measureText(String(u.name || '')).width;
     const noName = a.x * s - nameW / 2 < __nameEnd[a.side] - 2 * s;   // any kiss = skip
     __nameEnd[a.side] = Math.max(__nameEnd[a.side], a.x * s + nameW / 2);
-    hud.drawUnitBar(c, a, { name: u.name, hp, maxHp, isBoss: u.isBoss, friendly: a.side === 'player', yOff: fxCount ? 26 : 0,
+    const bw2 = Math.max(70, Math.min(120, (a.w || 90) * 0.9));
+    let yOff2 = fxCount ? 26 : 0;
+    for (let k = 0; k < 4; k++) {
+      const clash = __placed.some((q) => Math.abs(q.cx - a.x) < (q.bw + bw2) / 2 + 4 && Math.abs(q.y - ((a.feetY - (a.h || 120)) - yOff2)) < 24);
+      if (!clash) break;
+      yOff2 += 24;
+    }
+    __placed.push({ cx: a.x, bw: bw2, y: (a.feetY - (a.h || 120)) - yOff2 });
+    hud.drawUnitBar(c, a, { name: u.name, hp, maxHp, isBoss: u.isBoss, friendly: a.side === 'player', yOff: yOff2,
       justLost: isT ? realDmg : 0, hitFlash: !!isAoEV, noName }, s);
   }
   // unit status visuals over the sprites: shield bubble (absorb) + floating status badges.

@@ -2662,7 +2662,7 @@ async function presentRuinsBattleTo(eventId, roomKey, playerJid) {
   try {
     const scene = await require('../guildwar/battleScene').renderBattleImage(st, {
       phase: 'TURN',
-      turnInfo: { actor, turnNumber: st.round },
+      turnInfo: { actor, turnNumber: _roundNumber(st) },
       povJid: playerJid,
       freshPlan: true,
     });
@@ -2918,6 +2918,13 @@ function rollD20() {
 // hooks here ONCE: player->enemy hits run onOutgoing (damage mods, crit/miss/combo/lifesteal), enemy->player hits run
 // onIncoming (deflect, shield, lethal save, reflect, reduction). Cards cost no turn. Kill switch: PASSIVE_CARDS=0.
 // PvE/dungeons/abyss only for now (owner/ChatGPT plan: balance in PvE before PvP).
+function _roundNumber(state) {
+  if (!state) return 0;
+  const actors = (state.players || []).filter((p) => p && !p.isDead).length + (state.enemies || []).filter((e) => e && !e.isDead && !(e.stats && e.stats.hp <= 0)).length;
+  const n = Math.max(1, actors);
+  return Math.max(1, Math.floor(Math.max(0, (state.turnCount || 1) - 1) / n) + 1);
+}
+
 function calculateDamage(attacker, target, power, type = "physical", element = "PHYSICAL", chatId = null, isAbility = false) {
   const res = _calculateDamageCore(attacker, target, power, type, element, chatId, isAbility);
   if (process.env.PASSIVE_CARDS === '0' || !res || !attacker || !target || !chatId) return res;
@@ -3327,6 +3334,10 @@ function _calculateDamageCore(
       if (damage < minDmg) damage = minDmg;
     }
     
+    const _hitCapHp = target.stats.maxHp || target.stats.hp;
+    const _hitCap = Math.floor(_hitCapHp * (attacker.isBoss ? 0.7 : 0.5));
+    if (_hitCap > 0 && damage > _hitCap) damage = _hitCap;
+
     // One-shot protection (Sturdy): if the hit deals >= maxHp OR would kill from full health
     if (damage >= target.stats.hp && target.stats.hp >= target.stats.maxHp * 0.9) {
       const hpLeft = Math.floor(Math.random() * 9) + 2; // leaves 2 to 10 HP
@@ -5732,7 +5743,7 @@ async function performAction(sock, player, action, sessionKey) {
   const icon = player.class?.icon || "👤";
   let resultMsg = `${icon} ${player.name}: `;
   let turnInfo = {
-    turnNumber: state.turnCount,
+    turnNumber: _roundNumber(state),
     actor: player,
     action: { name: "Basic Attack" },
     target: null,
@@ -6675,7 +6686,7 @@ async function performEnemyAction(sock, enemy, sessionKey) {
         target: null,
         damage: 0,
         effects: [],
-        turnNumber: state?.turnCount || 0,
+        turnNumber: _roundNumber(state),
       };
 
       // --- CHARGE ACTION (P2 Fix: boss ultimate telegraph) ---
@@ -9014,9 +9025,20 @@ async function endCombat(sock, victory, sessionKey, expectedGen) {
   // (a healthy chunk of the curve, never the whole thing in one fight):
   const XP_CAP_BY_RANK = {
     F: 300, E: 800, D: 1800, C: 4000, B: 8000, A: 15000,
-    S: 28000, SS: 42000, SSS: 60000, DRAGON: 80000, GOD: 80000,
+    S: 18000, SS: 20000, SSS: 30000, DRAGON: 40000, GOD: 40000,
   };
-  const xpCap = XP_CAP_BY_RANK[(state.dungeonRank || 'F').toUpperCase()] ?? 5000;
+  const _capRanks = ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'GOD'];
+  const _dIdx = _capRanks.indexOf((state.dungeonRank || 'F').toUpperCase());
+  let _capKey = (state.dungeonRank || 'F').toUpperCase();
+  if (_dIdx >= 0 && playerCount > 1) {
+    let _minIdx = _dIdx;
+    for (const _p of rewardPlayers) {
+      const _i = _capRanks.indexOf(String(_p.adventurerRank || 'F').toUpperCase());
+      if (_i >= 0 && _i < _minIdx) _minIdx = _i;
+    }
+    _capKey = _capRanks[Math.min(_dIdx, _minIdx + 2)];
+  }
+  const xpCap = XP_CAP_BY_RANK[_capKey] ?? 5000;
   if (xpPerPlayer > xpCap) xpPerPlayer = xpCap;
   // 💡 TICKET #b5087a: solo Scout Pathfinder XP bonus (see helper above).
   if (playerCount === 1 && alivePlayers.length === 1) {
@@ -9567,6 +9589,19 @@ const initAdventure = async (
     const capCheck = economy.checkDailyQuestCap(senderJid);
     if (!capCheck.allowed) {
       return { success: false, msg: capCheck.message };
+    }
+  }
+
+  if (!solo && senderJid && !rankData.isSpecial) {
+    const _pr = ["F", "E", "D", "C", "B", "A", "S", "SS", "SSS", "GOD"];
+    const _pu = economy.getUser(senderJid);
+    const _pRank = _pu?.adventurerRank || "F";
+    const _pMax = _pr.indexOf(_pRank) + 2;
+    if (_pr.indexOf(upperRank) > _pMax) {
+      return {
+        success: false,
+        msg: `⚠️ Your Adventurer Rank is *${_pRank}*. Groups can take you up to *${_pr[Math.min(_pMax, _pr.length - 1)]}-Rank* dungeons.\n\n💡 Rank up to enter higher dungeons!`,
+      };
     }
   }
 

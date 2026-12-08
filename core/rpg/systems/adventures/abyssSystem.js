@@ -755,8 +755,8 @@ function generateFloorEnemy(floor, ctx = {}) {
     name = bossId.replace(/_/g, ' ');
     // Boss base stats - scaled hard
     baseStats = {
-      hp: 2000 * mult,
-      maxHp: 2000 * mult,
+      hp: Math.floor(1200 * mult),
+      maxHp: Math.floor(1200 * mult),
       atk: Math.floor(80 * mult),
       def: Math.floor(30 * mult),
       spd: Math.floor(20 * mult),
