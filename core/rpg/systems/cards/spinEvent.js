@@ -355,11 +355,11 @@ function renderSpin(cards, ids, targetId, nullN) {
 }
 
 function renderChest(card, cards) {
-  return cached({ v: 2, kind: 'chest', id: card.id, url: card.imageUrl }, () => wheel.chestClip({ card }));
+  return cached({ v: 3, kind: 'chest', id: card.id, url: card.imageUrl }, () => wheel.chestClip({ card }));
 }
 
 function renderToken(kind) {
-  return cached({ v: 2, kind: 'token', which: kind }, () => wheel.tokenClip({ kind }));
+  return cached({ v: kind === 'legendary' ? 3 : 2, kind: 'token', which: kind }, () => wheel.tokenClip({ kind }));
 }
 
 let warming = false;

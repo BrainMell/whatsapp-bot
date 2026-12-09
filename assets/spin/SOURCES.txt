@@ -1,1 +1,2 @@
 crown.png: Kenney Board Game Icons (crown_b), CC0 1.0, https://kenney.nl/assets/board-game-icons via github.com/Papyszoo/CC0-Public-Domain-Sprites
+legend_token.png, chest/f00-f11.jpg: owner-supplied art (2026-12-09) for the legendary token and chest opening

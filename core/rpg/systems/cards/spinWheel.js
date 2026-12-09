@@ -520,113 +520,17 @@ async function spinClip({ cardIds, cards, target, slotCount }) {
   return { buf: await encode(frames, { W: S, H: S, FPS, crf: 26, prefix: 'spin', ...ENC }), complete };
 }
 
+let legendMod = null;
+const legend = () => legendMod || (legendMod = require('./spinLegend').build({ S, FPS, createCanvas, loadImage, clamp, easeOut, back, backdrop, makeStars, title, burst, drawBurst, cardFace, encode, ENC, TAU }));
+
 async function chestClip({ card }) {
   const art = await fetchArt(card);
-  const stars = makeStars(70, 3);
-  const sparks = burst(21, 70, 300, 1.8);
-  const coins = burst(31, 36, 220, 2.2);
-  const cv = createCanvas(S, S);
-  const c = cv.getContext('2d');
-  const total = 100;
-  const frames = function* () {
-    for (let f = 0; f < total; f++) {
-      const t = f / FPS;
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      c.globalAlpha = 1;
-      backdrop(c, t, stars, (t * 60) % 360);
-      const open = clamp((f - 28) / 16);
-      const rise = clamp((f - 46) / 34);
-      const shake = f < 28 ? Math.sin(f * 2.2) * (2 + f / 4) : 0;
-      if (open > 0) {
-        c.save();
-        c.translate(S / 2, S / 2 + 118);
-        c.rotate(t * 0.55);
-        for (let i = 0; i < 20; i++) {
-          c.rotate(TAU / 20);
-          c.fillStyle = rainbow(t, i * 18);
-          c.globalAlpha = 0.34 * open;
-          c.beginPath();
-          c.moveTo(0, 0);
-          c.lineTo(760, -58);
-          c.lineTo(760, 58);
-          c.closePath();
-          c.fill();
-        }
-        c.restore();
-        c.globalAlpha = 1;
-        for (let r = 0; r < 3; r++) {
-          const k = ((t - 1.2 + r * 0.35) % 1.05) / 1.05;
-          if (k < 0 || t < 1.2) continue;
-          c.strokeStyle = rainbow(t, r * 70);
-          c.globalAlpha = (1 - k) * 0.7;
-          c.lineWidth = 6;
-          c.beginPath();
-          c.arc(S / 2, S / 2 + 118, 40 + k * 300, 0, TAU);
-          c.stroke();
-        }
-        c.globalAlpha = 1;
-      }
-      c.save();
-      c.translate(S / 2 + shake, S / 2 + 122);
-      const body = c.createLinearGradient(0, 0, 0, 112);
-      body.addColorStop(0, '#9a5e25');
-      body.addColorStop(1, '#5a3410');
-      c.fillStyle = body;
-      rrect(c, -112, 0, 224, 112, 12);
-      c.fill();
-      c.lineWidth = 6;
-      c.strokeStyle = '#f5b301';
-      c.stroke();
-      c.fillStyle = '#f5b301';
-      c.fillRect(-112, 40, 224, 8);
-      c.fillRect(-16, 22, 32, 40);
-      if (open > 0) {
-        const gl = c.createRadialGradient(0, 0, 4, 0, 0, 150);
-        gl.addColorStop(0, `rgba(255,255,255,${0.9 * open})`);
-        gl.addColorStop(1, 'rgba(255,255,255,0)');
-        c.fillStyle = gl;
-        c.fillRect(-150, -80, 300, 160);
-      }
-      c.restore();
-      if (rise > 0 && card) {
-        const cw = 196;
-        const ch = 274;
-        const y = S / 2 + 114 - (rise * (ch * 0.92 + 78)) + Math.sin(t * 3) * 3 * rise;
-        const flip = clamp((rise - 0.55) / 0.35);
-        c.save();
-        c.translate(S / 2, y);
-        c.scale(Math.max(0.01, Math.abs(Math.cos((1 - flip) * Math.PI / 2))), 1);
-        cardFace(c, cw, ch, art, rainbow(t, 90), card, 50);
-        c.restore();
-      }
-      c.save();
-      c.translate(S / 2 - 112 + shake, S / 2 + 122);
-      c.rotate(-open * 1.95);
-      c.fillStyle = '#b06f2a';
-      rrect(c, 0, -48, 224, 48, 12);
-      c.fill();
-      c.lineWidth = 6;
-      c.strokeStyle = '#f5b301';
-      c.stroke();
-      c.restore();
-      if (f >= 36) {
-        drawBurst(c, sparks, S / 2, S / 2 + 100, (f - 36) / FPS, null);
-        drawBurst(c, coins, S / 2, S / 2 + 110, (f - 40) / FPS, ['#f5b301', '#fff3b0', '#ff9f1c']);
-      }
-      c.globalAlpha = clamp((f - 6) / 10);
-      title(c, 'LEGENDARY TOKEN', 60, 38, rainbow(t, 0, 72), '#05030a');
-      c.globalAlpha = clamp((f - 70) / 12);
-      title(c, 'TIER 5 UNLOCKED', 106, 28, '#ffffff', '#05030a');
-      title(c, String(card ? card.cardName : '').slice(0, 26), S - 40, 30, '#ffffff', '#05030a');
-      c.globalAlpha = 1;
-      yield cv.toBuffer('raw');
-    }
-  };
-  return { buf: await encode(frames, { W: S, H: S, FPS, crf: 26, prefix: 'legend', ...ENC }), complete: !!art };
+  return legend().chestClip({ card, art });
 }
 
 async function tokenClip({ kind }) {
   const legendary = kind === 'legendary';
+  if (legendary) return legend().tokenClip();
   const stars = makeStars(50, 17);
   const sparks = burst(41, 40, 200, 1.6);
   const cv = createCanvas(S, S);
