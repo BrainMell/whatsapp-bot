@@ -68,121 +68,172 @@ function tokenWindowAt(entry, now) {
 
 const palette = ['#f472b6', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa'];
 
-function clip(names, winnerIdx, order) {
-  const S = 560;
-  const FPS = 20;
-  const n = names.length;
-  const CX = S / 2;
-  const CY = 300;
-  const R = 190;
+const S = 560;
+const FPS = 20;
+const CX = S / 2;
+const CY = 300;
+const R = 190;
+const ENC = { W: S, H: S, FPS, crf: 26, prefix: 'tussle', preset: 'ultrafast', timeoutMs: 120000 };
+
+function bg(c, sub) {
+  const g = c.createLinearGradient(0, 0, 0, S);
+  g.addColorStop(0, '#0b0620');
+  g.addColorStop(1, '#1b0f3a');
+  c.fillStyle = g;
+  c.fillRect(0, 0, S, S);
+  c.textAlign = 'center';
+  c.fillStyle = '#e9d5ff';
+  c.font = 'bold 38px sans-serif';
+  c.fillText('THE REAPING', CX, 52);
+  c.fillStyle = '#a78bfa';
+  c.font = '20px sans-serif';
+  c.fillText(sub, CX, 82);
+}
+
+function ring(c) {
+  const rg = c.createRadialGradient(CX, CY, R * 0.2, CX, CY, R + 20);
+  rg.addColorStop(0, 'rgba(124,58,237,0.35)');
+  rg.addColorStop(1, 'rgba(124,58,237,0.05)');
+  c.fillStyle = rg;
+  c.beginPath();
+  c.arc(CX, CY, R + 20, 0, Math.PI * 2);
+  c.fill();
+  c.lineWidth = 6;
+  c.strokeStyle = '#c084fc';
+  c.stroke();
+}
+
+function disc(c, x, y, sc, al, color, name, label, gold) {
+  c.save();
+  c.globalAlpha = al;
+  const rd = 36 * sc;
+  c.fillStyle = color;
+  c.beginPath();
+  c.arc(x, y, rd, 0, Math.PI * 2);
+  c.fill();
+  c.lineWidth = 4;
+  c.strokeStyle = gold ? '#fde68a' : 'rgba(255,255,255,0.8)';
+  c.stroke();
+  c.fillStyle = '#0b0620';
+  c.font = `bold ${Math.round(34 * sc)}px sans-serif`;
+  c.textBaseline = 'middle';
+  c.fillText(String(name).replace(/^@/, '').charAt(0).toUpperCase() || '?', x, y + 2);
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = '#fff';
+  c.font = `bold ${Math.round(18 * sc)}px sans-serif`;
+  c.fillText(String(label).slice(0, 12), x, y + rd + 20);
+  c.restore();
+}
+
+function roundClip(names, aliveIdx, outIdx, round, total) {
+  const n = aliveIdx.length;
   const intro = Math.round(1.2 * FPS);
-  const per = Math.round(1.1 * FPS);
-  const out = order.filter((i) => i !== winnerIdx);
-  const total = intro + per * out.length + Math.round(2 * FPS);
-  const outAt = {};
-  out.forEach((i, k) => { outAt[i] = intro + per * (k + 1) - Math.round(0.35 * FPS); });
-  const ph = names.map((_, i) => (i / n) * Math.PI * 2);
-  const sp = names.map((_, i) => 0.7 + ((i * 37) % 10) / 14);
+  const shove = Math.round(1.1 * FPS);
+  const hold = Math.round(0.9 * FPS);
+  const frameN = intro + shove + hold;
+  const outAt = intro + shove - Math.round(0.35 * FPS);
+  const ph = aliveIdx.map((_, k) => (k / n) * Math.PI * 2);
+  const sp = aliveIdx.map((i) => 0.7 + ((i * 37) % 10) / 14);
   const frames = function* () {
     const cv = createCanvas(S, S);
     const c = cv.getContext('2d');
-    for (let f = 0; f < total; f++) {
+    for (let f = 0; f < frameN; f++) {
       const t = f / FPS;
-      const g = c.createLinearGradient(0, 0, 0, S);
-      g.addColorStop(0, '#0b0620');
-      g.addColorStop(1, '#1b0f3a');
-      c.fillStyle = g;
-      c.fillRect(0, 0, S, S);
-      c.textAlign = 'center';
-      c.fillStyle = '#e9d5ff';
-      c.font = 'bold 38px sans-serif';
-      c.fillText('THE REAPING', CX, 52);
-      c.fillStyle = '#a78bfa';
-      c.font = '20px sans-serif';
-      c.fillText(f < intro ? 'the tussle begins...' : (f >= total - Math.round(2 * FPS) ? 'last one standing' : 'pushed out of the ring'), CX, 82);
-      const rg = c.createRadialGradient(CX, CY, R * 0.2, CX, CY, R + 20);
-      rg.addColorStop(0, 'rgba(124,58,237,0.35)');
-      rg.addColorStop(1, 'rgba(124,58,237,0.05)');
-      c.fillStyle = rg;
-      c.beginPath();
-      c.arc(CX, CY, R + 20, 0, Math.PI * 2);
-      c.fill();
-      c.lineWidth = 6;
-      c.strokeStyle = '#c084fc';
-      c.beginPath();
-      c.arc(CX, CY, R + 20, 0, Math.PI * 2);
-      c.stroke();
-      const alive = names.map((_, i) => (outAt[i] === undefined || f < outAt[i]));
-      const aliveN = alive.filter(Boolean).length;
-      for (let i = 0; i < n; i++) {
+      bg(c, `round ${round} of ${total} · ${n} left`);
+      ring(c);
+      for (let k = 0; k < n; k++) {
+        const i = aliveIdx[k];
+        const isOut = i === outIdx;
+        const stillIn = !isOut || f < outAt;
         let x;
         let y;
         let sc = 1;
         let al = 1;
-        if (alive[i]) {
-          const rad = aliveN === 1 ? 0 : 60 + 70 * Math.abs(Math.sin(t * sp[i] * 2 + i));
-          const a = ph[i] + t * sp[i] * 2.2;
+        if (stillIn) {
+          const rad = 60 + 70 * Math.abs(Math.sin(t * sp[k] * 2 + k));
+          const a = ph[k] + t * sp[k] * 2.2;
           x = CX + Math.cos(a) * rad;
           y = CY + Math.sin(a) * rad * 0.9;
         } else {
-          const k = (f - outAt[i]) / (FPS * 0.9);
-          const a = ph[i] + outAt[i] / FPS * sp[i] * 2.2;
-          const r0 = 60 + 70 * Math.abs(Math.sin(outAt[i] / FPS * sp[i] * 2 + i));
-          const rr = r0 + k * 340;
+          const kk = (f - outAt) / (FPS * 0.9);
+          const a = ph[k] + (outAt / FPS) * sp[k] * 2.2;
+          const r0 = 60 + 70 * Math.abs(Math.sin((outAt / FPS) * sp[k] * 2 + k));
+          const rr = r0 + kk * 340;
           x = CX + Math.cos(a) * rr;
-          y = CY + Math.sin(a) * rr * 0.9 + k * k * 120;
-          sc = Math.max(0.2, 1 - k * 0.7);
-          al = Math.max(0, 1 - k * 1.1);
+          y = CY + Math.sin(a) * rr * 0.9 + kk * kk * 120;
+          sc = Math.max(0.2, 1 - kk * 0.7);
+          al = Math.max(0, 1 - kk * 1.1);
           if (al <= 0) continue;
         }
-        const win = i === winnerIdx && f >= total - Math.round(2 * FPS);
-        if (win) {
-          const k = Math.min(1, (f - (total - Math.round(2 * FPS))) / (FPS * 0.5));
-          x += (CX - x) * k;
-          y += (CY - y) * k;
-          sc = 1 + 0.5 * k;
-          c.save();
-          c.globalCompositeOperation = 'lighter';
-          const gl = c.createRadialGradient(x, y, 0, x, y, 120);
-          gl.addColorStop(0, 'rgba(253,230,138,0.7)');
-          gl.addColorStop(1, 'rgba(253,230,138,0)');
-          c.fillStyle = gl;
-          c.fillRect(x - 120, y - 120, 240, 240);
-          c.restore();
-        }
-        c.save();
-        c.globalAlpha = al;
-        const rd = 36 * sc;
-        c.fillStyle = palette[i % palette.length];
-        c.beginPath();
-        c.arc(x, y, rd, 0, Math.PI * 2);
-        c.fill();
-        c.lineWidth = 4;
-        c.strokeStyle = win ? '#fde68a' : 'rgba(255,255,255,0.8)';
-        c.stroke();
-        c.fillStyle = '#0b0620';
-        c.font = `bold ${Math.round(34 * sc)}px sans-serif`;
-        c.textBaseline = 'middle';
-        c.fillText(String(names[i]).replace(/^@/, '').charAt(0).toUpperCase() || '?', x, y + 2);
-        c.textBaseline = 'alphabetic';
-        c.fillStyle = '#fff';
-        c.font = `bold ${Math.round(18 * sc)}px sans-serif`;
-        c.fillText(String(names[i]).slice(0, 12), x, y + rd + 20);
-        c.restore();
+        disc(c, x, y, sc, al, palette[i % palette.length], names[i], names[i], false);
       }
-      if (f >= total - Math.round(2 * FPS)) {
-        const k = Math.min(1, (f - (total - Math.round(2 * FPS))) / (FPS * 0.5));
-        c.fillStyle = `rgba(253,230,138,${k})`;
-        c.font = 'bold 44px sans-serif';
-        c.fillText('WINNER', CX, 520);
-        c.fillStyle = `rgba(255,255,255,${k})`;
-        c.font = 'bold 24px sans-serif';
-        c.fillText(String(names[winnerIdx]).slice(0, 20), CX, 550);
+      if (f >= outAt) {
+        const k = Math.min(1, (f - outAt) / (FPS * 0.3));
+        c.fillStyle = `rgba(248,113,113,${k})`;
+        c.font = 'bold 30px sans-serif';
+        c.fillText(`${String(names[outIdx]).slice(0, 14)} is out!`, CX, 535);
       }
       yield cv.toBuffer('raw');
     }
   };
-  return encode(frames, { W: S, H: S, FPS, crf: 26, prefix: 'tussle', preset: 'ultrafast', timeoutMs: 120000 });
+  return encode(frames, ENC);
+}
+
+function winClip(name, idx) {
+  const frameN = Math.round(3.6 * FPS);
+  const rnd = (i) => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+  const conf = Array.from({ length: 70 }, (_, i) => ({ x: rnd(i) * S, v: 90 + rnd(i + 99) * 160, ph: rnd(i + 7) * 6, col: ['#f472b6', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#fde68a'][i % 6], w: 6 + rnd(i + 3) * 6 }));
+  const frames = function* () {
+    const cv = createCanvas(S, S);
+    const c = cv.getContext('2d');
+    for (let f = 0; f < frameN; f++) {
+      const t = f / FPS;
+      bg(c, 'the last one standing');
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      const gl = c.createRadialGradient(CX, CY, 0, CX, CY, 220);
+      gl.addColorStop(0, `rgba(253,230,138,${0.55 + 0.15 * Math.sin(t * 6)})`);
+      gl.addColorStop(1, 'rgba(253,230,138,0)');
+      c.fillStyle = gl;
+      c.fillRect(0, 0, S, S);
+      for (let b = 0; b < 3; b++) {
+        const bt = t - b * 0.9;
+        if (bt < 0 || bt > 1.2) continue;
+        const bx = CX + (b - 1) * 150;
+        const by = 190 + (b % 2) * 40;
+        for (let p = 0; p < 24; p++) {
+          const a = (p / 24) * Math.PI * 2;
+          const d = 110 * bt;
+          c.fillStyle = `rgba(253,230,138,${1 - bt / 1.2})`;
+          c.beginPath();
+          c.arc(bx + Math.cos(a) * d, by + Math.sin(a) * d + bt * bt * 40, 4, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+      c.restore();
+      const k = Math.min(1, t / 0.5);
+      const sc = 1 + 0.9 * (1 - Math.pow(1 - k, 3)) + 0.05 * Math.sin(t * 8);
+      disc(c, CX, CY, sc, 1, palette[idx % palette.length], name, name, true);
+      for (const p of conf) {
+        const y = ((t * p.v + p.ph * 80) % (S + 40)) - 20;
+        c.save();
+        c.translate(p.x + Math.sin(t * 3 + p.ph) * 14, y);
+        c.rotate(t * 4 + p.ph);
+        c.fillStyle = p.col;
+        c.fillRect(-p.w / 2, -2, p.w, 4);
+        c.restore();
+      }
+      const tk = Math.min(1, Math.max(0, (t - 0.3) / 0.4));
+      c.fillStyle = `rgba(253,230,138,${tk})`;
+      c.font = 'bold 54px sans-serif';
+      c.fillText('WINNER', CX, 500 + (1 - tk) * 20);
+      c.fillStyle = `rgba(255,255,255,${tk})`;
+      c.font = 'bold 26px sans-serif';
+      c.fillText(String(name).slice(0, 20), CX, 540);
+      yield cv.toBuffer('raw');
+    }
+  };
+  return encode(frames, ENC);
 }
 
 async function send(ctx, gid, payload) {
@@ -242,11 +293,24 @@ async function resolve(ctx, gid) {
     const winnerIdx = t.joiners.indexOf(winner);
     const orderIdx = order.map((j) => t.joiners.indexOf(j));
     const eligible = t.real && (await ctx.canWin(winner));
-    let mp4 = null;
-    try { mp4 = await clip(names, winnerIdx, orderIdx); } catch (e) { console.error('[tussle] clip failed:', e && e.message); }
-    const cap = `🎲 *THE REAPING*\n━━━━━━━━━━━━━━━\n${t.joiners.map((j) => `• @${j.split('@')[0]}`).join('\n')}\n\n🏆 *@${winner.split('@')[0]}* is the last one standing!`;
-    if (mp4) await send(ctx, gid, { video: mp4, gifPlayback: true, mimetype: 'video/mp4', caption: cap, mentions: t.joiners });
-    else await send(ctx, gid, { text: cap, mentions: t.joiners });
+    const tag = (j) => `@${j.split('@')[0]}`;
+    await send(ctx, gid, { text: `🎲 *THE REAPING BEGINS*\n━━━━━━━━━━━━━━━\n${t.joiners.map((j) => `• ${tag(j)}`).join('\n')}\n\n_${t.joiners.length - 1} will be pushed out. One remains._`, mentions: t.joiners });
+    let alive = t.joiners.map((_, i) => i);
+    const total = orderIdx.length - 1;
+    for (let r = 0; r < total; r++) {
+      const outI = orderIdx[r];
+      let mp4 = null;
+      try { mp4 = await roundClip(names, alive, outI, r + 1, total); } catch (e) { console.error('[tussle] round clip failed:', e && e.message); }
+      const cap = `💥 *Round ${r + 1}/${total}* — ${tag(t.joiners[outI])} is pushed out!\n_${alive.length - 1} left in the ring_`;
+      if (mp4) await send(ctx, gid, { video: mp4, gifPlayback: true, mimetype: 'video/mp4', caption: cap, mentions: [t.joiners[outI]] });
+      else await send(ctx, gid, { text: cap, mentions: [t.joiners[outI]] });
+      alive = alive.filter((i) => i !== outI);
+    }
+    let wm = null;
+    try { wm = await winClip(names[winnerIdx], winnerIdx); } catch (e) { console.error('[tussle] win clip failed:', e && e.message); }
+    const wcap = `🏆 *${tag(winner)} IS THE LAST ONE STANDING!*`;
+    if (wm) await send(ctx, gid, { video: wm, gifPlayback: true, mimetype: 'video/mp4', caption: wcap, mentions: [winner] });
+    else await send(ctx, gid, { text: wcap, mentions: [winner] });
     await new Promise((r) => setTimeout(r, 1500));
     if (eligible) {
       await ctx.giveLegendary(winner);
