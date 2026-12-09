@@ -33,7 +33,7 @@ const DEFAULTS = {
   rateVer: 2,
   eventEnd: Date.UTC(2026, 11, 31, 23, 59, 59),
   t6Open: Date.UTC(2026, 11, 25, 0, 0, 0),
-  legendaryWindows: [[Date.UTC(2026, 11, 9), Date.UTC(2026, 11, 13, 23, 59, 59)], [Date.UTC(2026, 11, 15), Date.UTC(2026, 11, 19)], [Date.UTC(2026, 11, 27), Date.UTC(2026, 11, 31)]],
+  legendaryWindows: [[Date.UTC(2026, 11, 9), Date.UTC(2026, 11, 13, 23, 59, 59)], [Date.UTC(2026, 11, 27), Date.UTC(2026, 11, 31)]],
 };
 
 const RATE_KEYS = {
@@ -97,20 +97,7 @@ const writeDoc = (key, value) => System.updateOne({ key }, { $set: { value } }, 
 const normG = (v) => ({ t5Won: [], t6Won: [], legWon: [], leg: [], legGiven: [], drops: {}, ...(v || {}) });
 const normP = (v) => ({ tokens: [], legendary: 0, day: '', used: 0, t5b: 0, t6b: 0, wonT5: false, spins: 0, ...(v || {}) });
 
-function scheduleLegendary(g) {
-  const w = CFG.legendaryWindows;
-  if (g.leg.length === w.length) return false;
-  const now = Date.now();
-  const at = ([a, b]) => { const lo = Math.max(a, now); return lo + Math.floor(Math.random() * Math.max(1, b - lo)); };
-  if (g.leg.length === w.length - 1 && g.leg.length > 0) {
-    g.leg = [at(w[0]), ...g.leg];
-    g.legGiven = [false, ...g.legGiven];
-    return true;
-  }
-  g.leg = w.map(at);
-  g.legGiven = g.leg.map(() => false);
-  return true;
-}
+const scheduleLegendary = () => false;
 
 const t5Left = (g) => CFG.cards['5'].filter((id) => !g.t5Won.includes(id) && !g.legWon.includes(id));
 const t6Left = (g) => CFG.cards['6'].filter((id) => !g.t6Won.includes(id));
@@ -235,15 +222,6 @@ async function onClaim({ senderJid, chatId, prefix, guaranteed = false }) {
       dirty = true;
       kinds.push('spin');
       msg += `\n\n🔴 *SPIN TOKEN!* A red token dropped for you (${liveTokens(p, now).length} held, expires in 7 days)\n_Use it with \`${prefix} spin\`_`;
-    }
-    const li = hasWon(p) ? -1 : g.leg.findIndex((t, i) => !g.legGiven[i] && now >= t);   // a winner can't win again, so the rainbow token waits for someone who hasn't
-    if (li >= 0) {
-      g.legGiven[li] = true;
-      p.legendary += 1;
-      pDirty = true;
-      dirty = true;
-      kinds.push('legendary');
-      msg += `\n\n🌈 *LEGENDARY TOKEN!* A rainbow token has appeared and it is yours\n_It guarantees a Tier 5 — unlock it with \`${prefix} spin\`_`;
     }
     if (pDirty) await writeDoc(pKey(senderJid), p);
     if (dirty) await writeDoc(G_KEY, g);
@@ -417,7 +395,7 @@ async function stats() {
   await loadCfg();
   const g = normG(await readDoc(G_KEY));
   const c = (await readDoc(C_KEY)) || { n: 0 };
-  const sched = g.leg.length ? g.leg.map((t, i) => `${new Date(t).toISOString().slice(0, 16).replace('T', ' ')}Z ${g.legGiven[i] ? '✅ given' : '⏳ pending'}`).join('\n   ') : '(not scheduled yet)';
+  const sched = 'tussle chests (see the chests command)';
   const fmt = (t) => new Date(t).toISOString().slice(5, 16).replace('T', ' ') + 'Z';
   const sc = g.sched;
   const next = sc ? `queue: T5 ${(sc.t5 || []).map((x) => (x.won ? '✅' : `arm ${fmt(x.arm)}`)).join(' · ') || '—'} | T6 ${sc.t6 ? (sc.t6.won ? '✅' : `arm ${fmt(sc.t6.arm)}`) : '—'} | ends ${fmt(CFG.eventEnd)}` : 'queue: (builds on first claim/spin)';
@@ -525,4 +503,8 @@ async function stillImage(cards) {
   return wheel.wheelStill({ cardIds: wheelIds().filter((id) => cards[id]), cards, slotCount: CFG.slots });
 }
 
-module.exports = { renderToken, prewarm, decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, cardsImage, stillImage, loadCfg, getCfg: () => CFG, normG, normP };
+const giveLegendary = (jid) => give(jid, 'legendary', 1);
+
+async function canWin(jid) { return !hasWon(normP(await readDoc(pKey(jid)))); }
+
+module.exports = { canWin, giveLegendary, renderToken, prewarm, decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, cardsImage, stillImage, loadCfg, getCfg: () => CFG, normG, normP };

@@ -349,6 +349,8 @@ const COMMAND_REGISTRY = {
     { cmd: 'anim', desc: 'Toggle collection/deck rendering: animated hybrid MP4 (default) or static PNG.', usage: 'anim <on|off>' },
     { cmd: 'tokens', desc: 'Check your event token balance and the event status.', usage: 'tokens' },
     { cmd: 'spin', desc: 'Spend a red spin token on the event wheel (3 spins a day). Use spin info to see the wheel. Mods: spin help for spawn, stat, rate, cards, give, warm, reset.', usage: 'spin [info]' },
+    { cmd: 'tussle', desc: 'Enter the reaping bowl when a legendary chest appears (30 seconds, closes at 5 players, one name is drawn).', usage: 'tussle' },
+    { cmd: 'chest', desc: 'Mods: list groups with cards on and spawn a tussle chest in one (add token for the real legendary chest).', usage: 'chest [number|name] [token]' },
     { cmd: 'tcoll', desc: 'True collection: every card you own across all decks, tier view.', usage: 'tcoll [tier]' },
     { cmd: 'ecoll', desc: 'Event collection grouped by tier.', usage: 'ecoll' },
     { cmd: 'fc', desc: 'Find a card by name or ID across your decks and collection.', usage: 'fc <card_name/id>' },

@@ -15,6 +15,7 @@ const axios   = require('axios');
 const animatedMedia = require('../../../utils/animatedMedia'); // webm→mp4 remux (WhatsApp can't render webm)
 const goService = require('../../../utils/goImageService'); // 💡 singleton (PERF PATCH 2026-07-27)
 const spinEvent = require('./spinEvent');
+const tussle = require('./tussle');
 const updatebot = require('./updatebot'); // 💡 owner self-update (.j updatebot) + boot announce (2026-11-11)
 // 🎄 CHRISTMAS THEME (owner 2026-12-05 Mellow): festive card frames + Santa
 // hats + caption sprinkles bot-wide; toggle via `.xmas on|off`. RPG untouched.
@@ -5623,6 +5624,24 @@ async function finalizeAuctions(sock) {
   }
 }
 
+function tussleCtx(inst) {
+  return {
+    sock: inst.sock_ref,
+    prefix: P(),
+    enabled: () => spinOn(),
+    groups: () => Array.from(inst.activeGroups || []).filter(Boolean),
+    nameOf: (jid) => economy.getDisplayName(jid),
+    canWin: (jid) => spinEvent.canWin(jid),
+    giveLegendary: (jid) => spinEvent.giveLegendary(jid),
+    tokenClip: () => spinEvent.renderToken('legendary'),
+  };
+}
+
+setInterval(() => {
+    const inst = Array.from(instances.values())[0];
+    if (inst?.sock_ref) tussle.tick(tussleCtx(inst)).catch((e) => console.error('[tussle] tick error:', e && e.message));
+}, 60000);
+
 // Start sweeper
 setInterval(() => {
     const inst = Array.from(instances.values())[0]; // get first available sock for system task
@@ -5854,6 +5873,30 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       if (!isCardMod) return reply('❌ Event card collection viewer is for moderators and above only.'), true;
       await cmdT2EColl(senderJid, reply, args);
       return true;
+
+    case 'tussle': {
+      if (!inst.sock_ref) return true;
+      const r = await tussle.join(tussleCtx(inst), chatId, senderJid);
+      await reply(r.text, r.mentions ? { mentions: r.mentions } : undefined);
+      return true;
+    }
+
+    case 'chest': {
+      if (!isCardMod) return reply('❌ Card mods only.'), true;
+      if (!inst.sock_ref) return true;
+      const ctx = tussleCtx(inst);
+      const rows = await tussle.listGroups(ctx);
+      const pick = (args[0] || '').toLowerCase();
+      if (!pick || pick === 'status') {
+        const list = rows.length ? rows.map((r, i) => `${i + 1}. ${r.subject} _(${r.cat})_`).join('\n') : '_No groups have cards on._';
+        return reply(`${await tussle.status()}\n\n📍 *Groups with cards on*\n${list}\n\n_Spawn: ${P()} chest <number|name> [token]_\n_Add "token" to make it the real legendary chest._`), true;
+      }
+      const real = args.slice(1).some((a) => /^(token|real|legend)/i.test(a));
+      const row = /^\d+$/.test(pick) ? rows[parseInt(pick, 10) - 1] : rows.find((r) => r.subject.toLowerCase().includes(pick));
+      if (!row) return reply(`❌ No group matches *${pick}*. Run \`${P()} chest\` to see the list.`), true;
+      const res = await tussle.spawn(ctx, row.gid, { real });
+      return reply(res.ok ? `✅ ${real ? '🌈 Token chest' : 'Chest'} spawned in *${row.subject}*.` : `❌ ${res.reason}`), true;
+    }
 
     case 'spin': {
       const sub = (args[0] || '').toLowerCase();
