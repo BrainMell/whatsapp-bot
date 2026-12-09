@@ -6956,7 +6956,7 @@ async function performEnemyAction(sock, enemy, sessionKey) {
         if (fleeSuccess) {
           try {
             await boundedSend(sock, chatId, {
-              text: `💨 *${enemy.name}* FLEES from combat!\n_The enemy escaped - no rewards for this kill._`,
+              text: `⚔️ *WAR LOG* · TURN ${_roundNumber(state)} · ENEMY\n💨 *${enemy.name}* FLEES from combat!\n_The enemy escaped - no rewards for this kill._`,
             });
           } catch (e) {}
           enemy.isDead = true;
@@ -6977,7 +6977,7 @@ async function performEnemyAction(sock, enemy, sessionKey) {
         } else {
           try {
             await boundedSend(sock, chatId, {
-              text: `💨 *${enemy.name}* tries to flee but FAILS!\n_The enemy wasted its turn in panic._`,
+              text: `⚔️ *WAR LOG* · TURN ${_roundNumber(state)} · ENEMY\n💨 *${enemy.name}* tries to flee but FAILS!\n_The enemy wasted its turn in panic._`,
             });
           } catch (e) {}
           setTimeout(() => resolve(), turnDelay);

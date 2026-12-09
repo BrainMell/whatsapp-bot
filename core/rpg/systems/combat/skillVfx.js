@@ -886,9 +886,9 @@ async function animateUltimate(options = {}) {
   const name = ability.name || entry.id.replace(/_/g, ' ');
   const icon = player.class?.icon || '⚔️';
   const messages = [
-    '🔮 *ULTIMATE CHARGING* 🔮\n' + icon + ' *' + (player.name || 'The champion') + '* begins channeling *' + name + '*...\n_The air begins to tremble._',
-    '⚡ *POWER RISING* ⚡\n*' + name + '* is gathering overwhelming energy.\n_The battlefield starts to distort._',
-    '💥 *ALMOST READY* 💥\n*' + name + '* is about to be unleashed!\n_Prepare for impact._'
+    '⚔️ *WAR LOG* · ULTIMATE\n🔮 *ULTIMATE CHARGING* 🔮\n' + icon + ' *' + (player.name || 'The champion') + '* begins channeling *' + name + '*...\n_The air begins to tremble._',
+    '⚔️ *WAR LOG* · ULTIMATE\n⚡ *POWER RISING* ⚡\n*' + name + '* is gathering overwhelming energy.\n_The battlefield starts to distort._',
+    '⚔️ *WAR LOG* · ULTIMATE\n💥 *ALMOST READY* 💥\n*' + name + '* is about to be unleashed!\n_Prepare for impact._'
   ];
   try {
     // ⚔️ inherited ults render with the OWNING class's recipe + palette
@@ -979,7 +979,7 @@ async function animateUltimate(options = {}) {
       else await wait(350);
     } else {
       console.warn('[SkillVFX] render null/timeout after 8s — text fallback for ' + classId + '/' + ability.id);
-      await sendText('💥 *' + name + '* is unleashed!');
+      await sendText('⚔️ *WAR LOG* · ULTIMATE\n💥 *' + name + '* is unleashed!');
     }
     return true;
   } catch (err) {
