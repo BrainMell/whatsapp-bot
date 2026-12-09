@@ -33,7 +33,7 @@ const DEFAULTS = {
   rateVer: 2,
   eventEnd: Date.UTC(2026, 11, 31, 23, 59, 59),
   t6Open: Date.UTC(2026, 11, 25, 0, 0, 0),
-  legendaryWindows: [[Date.UTC(2026, 11, 15), Date.UTC(2026, 11, 19)], [Date.UTC(2026, 11, 27), Date.UTC(2026, 11, 31)]],
+  legendaryWindows: [[Date.UTC(2026, 11, 9), Date.UTC(2026, 11, 13, 23, 59, 59)], [Date.UTC(2026, 11, 15), Date.UTC(2026, 11, 19)], [Date.UTC(2026, 11, 27), Date.UTC(2026, 11, 31)]],
 };
 
 const RATE_KEYS = {
@@ -98,8 +98,16 @@ const normG = (v) => ({ t5Won: [], t6Won: [], legWon: [], leg: [], legGiven: [],
 const normP = (v) => ({ tokens: [], legendary: 0, day: '', used: 0, t5b: 0, t6b: 0, wonT5: false, spins: 0, ...(v || {}) });
 
 function scheduleLegendary(g) {
-  if (g.leg.length === CFG.legendaryWindows.length) return false;
-  g.leg = CFG.legendaryWindows.map(([a, b]) => a + Math.floor(Math.random() * (b - a)));
+  const w = CFG.legendaryWindows;
+  if (g.leg.length === w.length) return false;
+  const now = Date.now();
+  const at = ([a, b]) => { const lo = Math.max(a, now); return lo + Math.floor(Math.random() * Math.max(1, b - lo)); };
+  if (g.leg.length === w.length - 1 && g.leg.length > 0) {
+    g.leg = [at(w[0]), ...g.leg];
+    g.legGiven = [false, ...g.legGiven];
+    return true;
+  }
+  g.leg = w.map(at);
   g.legGiven = g.leg.map(() => false);
   return true;
 }
@@ -139,7 +147,12 @@ function buildSchedule(g, now = Date.now(), rng = Math.random) {
 }
 
 function ensureSchedule(g) {
-  if (g.sched && g.sched.ver === 2) return false;
+  if (g.sched && g.sched.ver === 2) {
+    const want = Math.max(0, wheelT5Cap() - g.t5Won.length);
+    if ((g.sched.t5 || []).filter((x) => !x.won).length === want) return false;
+    g.sched = buildSchedule(g);
+    return true;
+  }
   g.sched = buildSchedule(g);
   return true;
 }
