@@ -2922,7 +2922,7 @@ function _roundNumber(state) {
   if (!state) return 0;
   const actors = (state.players || []).filter((p) => p && !p.isDead).length + (state.enemies || []).filter((e) => e && !e.isDead && !(e.stats && e.stats.hp <= 0)).length;
   const n = Math.max(1, actors);
-  return Math.max(1, Math.floor(Math.max(0, (state.turnCount || 1) - 1) / n) + 1);
+  return Math.max(1, Math.floor(Math.max(0, (state.turnCount || 1) - 1 - (state.roundBase || 0)) / n) + 1);
 }
 
 function calculateDamage(attacker, target, power, type = "physical", element = "PHYSICAL", chatId = null, isAbility = false) {
@@ -6924,7 +6924,7 @@ async function performEnemyAction(sock, enemy, sessionKey) {
           // 💡 Owner tweak v2: log-OFF ⇒ compress to damage + effects.
           const fullMsg = combatIntegration.isWarLogOff(chatId)
               ? combatIntegration.compactCombatText(abilityRes.message.trim())
-              : abilityRes.message.trim();
+              : `⚔️ *WAR LOG* · TURN ${_roundNumber(state)} · ENEMY\n${abilityRes.message.trim()}`;
           let sentImmediately = false;
           if (__killedPlayer) {
             // 🛑 #6 lethal skill: the enemy's turn card (intro + attack effect) goes out
@@ -10315,6 +10315,7 @@ async function nextStage(sock, groq, sessionKey) {
   try {
     if (!groq) groq = state.groq;
     state.encounter++;
+    state.roundBase = state.turnCount || 0;
 
     // 💡 GOD DUNGEON: send lore message for each floor
     const godRankData = DUNGEON_RANKS.GOD;
@@ -12464,6 +12465,13 @@ async function useAbility(sock, player, abilityIndex, targetIndex, chatId) {
   // 1.0 (unchanged) if no cooldown rune is socketed.
   const cooldownMult = Number(runeModifiedEffect.cooldownMult) || 1;
   const cooldownFlatReduction = Number(runeModifiedEffect.cooldownFlatReduction) || 0;
+  if (effect && effect.type === 'revive') {
+    const _st = getGameState(chatId, player.jid);
+    if (_st && !(_st.players || []).some((p) => p.isDead)) {
+      return { success: false, message: `❌ *${ability.name}* needs a fallen ally to revive — nobody has fallen yet.` };
+    }
+  }
+
   const effectiveCooldown = ability.cooldown && ability.cooldown > 0
     ? Math.max(0, Math.ceil(ability.cooldown * cooldownMult) - cooldownFlatReduction)
     : 0;
@@ -12969,7 +12977,7 @@ async function _applyAbilityEffectCore(
           effect.dotDamage,
           player.name,
         );
-        msg += `🔥 Applied ${effect.dot}!${sRes.synergyMsg ? `\n✨ ${sRes.synergyMsg}` : ""}\n`;
+        msg += `🔥 ${target.name} suffers ${effect.dot}!${sRes.synergyMsg ? `\n✨ ${sRes.synergyMsg}` : ""}\n`;
       }
 
       // Apply CC (Crowd Control)
@@ -13000,7 +13008,7 @@ async function _applyAbilityEffectCore(
         if (sRes.blockedByImmune) {
           msg += `${sRes.synergyMsg}\n`;
         } else if (sRes.applied) {
-          msg += `💫 Applied ${effect.cc}!${sRes.synergyMsg ? `\n✨ ${sRes.synergyMsg}` : ""}\n`;
+          msg += `💫 ${target.name} is ${effect.cc}!${sRes.synergyMsg ? `\n✨ ${sRes.synergyMsg}` : ""}\n`;
         }
       }
     }
@@ -13264,7 +13272,7 @@ async function _applyAbilityEffectCore(
           const targetIcon = target.class?.icon || "👤";
           // Display label uses chatHealMult only (so passive boost doesn't
           // falsely show "(Holy Ground!)" when only the passive is active)
-          msg += `💚 ${targetIcon} ${target.name} healed for ${healAmount} HP!${chatHealMult < 1 ? " (Healing Reduced)" : chatHealMult > 1 ? " (Holy Ground!)" : ""}\n`;
+          msg += healAmount <= 0 ? `💚 ${targetIcon} ${target.name} is already at full health.\n` : `💚 ${targetIcon} ${target.name} healed for ${healAmount} HP!${chatHealMult < 1 ? " (Healing Reduced)" : chatHealMult > 1 ? " (Holy Ground!)" : ""}\n`;
         }
       }
       else if (effId === "heal_team") {
@@ -13287,7 +13295,7 @@ async function _applyAbilityEffectCore(
           totalHealing += healAmount;
 
           const allyIcon = ally.isEnemy ? ally.icon : ally.class?.icon || "👤";
-          msg += `💚 ${allyIcon} ${ally.name} +${healAmount} HP${hMult < 1 ? " (Reduced)" : ""}\n`;
+          if (healAmount > 0) msg += `💚 ${allyIcon} ${ally.name} +${healAmount} HP${hMult < 1 ? " (Reduced)" : ""}\n`;
         }
       }
       else if (effId === "buff_self") {
@@ -13721,7 +13729,7 @@ async function _applyAbilityEffectCore(
         if (!hitTarget) hitTarget = target;
 
         const targetIcon = target.class?.icon || "👤";
-        msg += `💚 ${targetIcon} ${target.name} healed for ${healAmount} HP!${chatHealMult < 1 ? " (Healing Reduced)" : chatHealMult > 1 ? " (Holy Ground!)" : ""}\n`;
+        msg += healAmount <= 0 ? `💚 ${targetIcon} ${target.name} is already at full health.\n` : `💚 ${targetIcon} ${target.name} healed for ${healAmount} HP!${chatHealMult < 1 ? " (Healing Reduced)" : chatHealMult > 1 ? " (Holy Ground!)" : ""}\n`;
         if (!player.isEnemy && player.combatStats) {
           player.combatStats.healed = (player.combatStats.healed || 0) + healAmount;
         }
@@ -13748,7 +13756,7 @@ async function _applyAbilityEffectCore(
         totalHealing += healAmount;
 
         const allyIcon = ally.isEnemy ? ally.icon : ally.class?.icon || "👤";
-        msg += `💚 ${allyIcon} ${ally.name} +${healAmount} HP${hMult < 1 ? " (Reduced)" : ""}\n`;
+        if (healAmount > 0) msg += `💚 ${allyIcon} ${ally.name} +${healAmount} HP${hMult < 1 ? " (Reduced)" : ""}\n`;
       }
       if (!player.isEnemy)
         player.combatStats.healed =
