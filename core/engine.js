@@ -417,6 +417,32 @@ async function loadHardMutedUsers() {
   }
 }
 
+function formatBanEntries(ids, limit = 40) {
+  const mentions = [];
+  const lines = [];
+  Array.from(ids).slice(0, limit).forEach((userId, i) => {
+    const jid = String(userId).includes('@') ? String(userId) : `${userId}@lid`;
+    let phone = null;
+    try {
+      const { resolveToPhone } = require('./utils/lidResolver');
+      let authPath = null;
+      try { authPath = botConfig.getAuthPath ? botConfig.getAuthPath() : null; } catch (_) {}
+      const p = resolveToPhone(jid, authPath);
+      if (p && p !== jid && p.endsWith('@s.whatsapp.net')) phone = p.split('@')[0];
+    } catch (_) {}
+    let name = '';
+    try { name = economy.getDisplayName(jid) || ''; } catch (_) {}
+    const tag = jid.split('@')[0];
+    const extra = [];
+    if (name && name !== tag && name !== phone) extra.push(name);
+    if (phone) extra.push(`+${phone}`);
+    mentions.push(jid);
+    lines.push(`${i + 1}. @${tag}${extra.length ? ` — ${extra.join(' · ')}` : ''}`);
+  });
+  const more = ids.length > limit ? `\n... and ${ids.length - limit} more` : '';
+  return { text: lines.join('\n') + more, mentions };
+}
+
 function hardBanUser(userId) {
   const { jidNormalizedUser } = require("@whiskeysockets/baileys");
   const normalized = jidNormalizedUser(userId);
@@ -15542,40 +15568,20 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                         text: BOT_MARKER + "❌ Only moderators can view the ban list.",
                       });
                     }
-                    const describeBanned = (userId) => {
-                      let phone = null;
-                      try {
-                        const { resolveToPhone } = require('./utils/lidResolver');
-                        let authPath = null;
-                        try { authPath = botConfig.getAuthPath ? botConfig.getAuthPath() : null; } catch (_) {}
-                        phone = resolveToPhone(userId, authPath);
-                      } catch (_) {}
-                      let name = '';
-                      try { name = economy.getDisplayName(userId) || ''; } catch (_) {}
-                      const num = String(phone || userId).split("@")[0];
-                      const shown = name && name !== num && !/^\d+$/.test(name) ? `${name} (${num})` : num;
-                      return shown;
-                    };
                     const bannedArray = Array.from(bannedUsers);
                     const hardArray = isOwner ? Array.from(hardBannedUsers) : [];
                     if (bannedArray.length === 0 && hardArray.length === 0) {
                       return await sock.sendMessage(chatId, { text: BOT_MARKER + "📋 *Banned Users (0)*\n\n_No users are currently banned._" });
                     }
-                    let text = BOT_MARKER + `🚫 *Perma-Banned Users (${bannedArray.length})*\n`;
-                    text += bannedArray.length ? "\n" : "_none_\n";
-                    bannedArray.slice(0, 40).forEach((userId, i) => {
-                      text += `${i + 1}. ${describeBanned(userId)}\n`;
-                    });
-                    if (bannedArray.length > 40) text += `\n... and ${bannedArray.length - 40} more\n`;
+                    const pb = formatBanEntries(bannedArray);
+                    let text = BOT_MARKER + `🚫 *Perma-Banned Users (${bannedArray.length})*\n\n${pb.text || '_none_'}\n`;
+                    let mentions = pb.mentions;
                     if (isOwner) {
-                      text += `\n⛔ *Hard-Banned Users (${hardArray.length})*\n`;
-                      text += hardArray.length ? "\n" : "_none_\n";
-                      hardArray.slice(0, 40).forEach((userId, i) => {
-                        text += `${i + 1}. ${describeBanned(userId)}\n`;
-                      });
-                      if (hardArray.length > 40) text += `\n... and ${hardArray.length - 40} more\n`;
+                      const hb = formatBanEntries(hardArray);
+                      text += `\n⛔ *Hard-Banned Users (${hardArray.length})*\n\n${hb.text || '_none_'}\n`;
+                      mentions = mentions.concat(hb.mentions);
                     }
-                    return await sock.sendMessage(chatId, { text });
+                    return await sock.sendMessage(chatId, { text, mentions });
                   }
 
                   if (lowerTxt === `${botConfig.getPrefix().toLowerCase()} hardbanlist`) {
@@ -15586,13 +15592,9 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                     if (hardArray.length === 0) {
                       return await sock.sendMessage(chatId, { text: BOT_MARKER + "📋 *Hard-Banned Users (0)*\n\n_Nobody is hard-banned._" });
                     }
-                    let text = BOT_MARKER + `⛔ *Hard-Banned Users (${hardArray.length})*\n\n`;
-                    hardArray.slice(0, 40).forEach((userId, i) => {
-                      text += `${i + 1}. ${String(userId).split("@")[0]}\n`;
-                    });
-                    if (hardArray.length > 40) text += `\n... and ${hardArray.length - 40} more`;
-                    text += `\n_Reverse with_ \`${botConfig.getPrefix()} unhardban @user\``;
-                    return await sock.sendMessage(chatId, { text });
+                    const hb = formatBanEntries(hardArray);
+                    const text = BOT_MARKER + `⛔ *Hard-Banned Users (${hardArray.length})*\n\n${hb.text}\n\n_Reverse with_ \`${botConfig.getPrefix()} unhardban @user\``;
+                    return await sock.sendMessage(chatId, { text, mentions: hb.mentions });
                   }
 
                   // ============================================
