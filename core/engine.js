@@ -15261,7 +15261,7 @@ Usage: ${newUsage}/5${warningText}`;
                     // Only mods (General/RPG/Cards) or owner can ban
                     if (!isOwner && !isGlobalMod(senderJid) && !isRpgMod(senderJid) && !isCardsMod(senderJid)) {
                       return await sock.sendMessage(chatId, {
-                        text: BOT_MARKER + "❌ Only moderators can use the perma-ban command. WA group admins should use `${botConfig.getPrefix()} block` instead.",
+                        text: BOT_MARKER + `❌ Only moderators can use the perma-ban command. WA group admins should use \`${botConfig.getPrefix()} block\` instead.`,
                       });
                     }
                     const targetUser = getMentionOrReply(m);
@@ -15542,16 +15542,38 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                         text: BOT_MARKER + "❌ Only moderators can view the ban list.",
                       });
                     }
+                    const describeBanned = (userId) => {
+                      let phone = null;
+                      try {
+                        const { resolveToPhone } = require('./utils/lidResolver');
+                        let authPath = null;
+                        try { authPath = botConfig.getAuthPath ? botConfig.getAuthPath() : null; } catch (_) {}
+                        phone = resolveToPhone(userId, authPath);
+                      } catch (_) {}
+                      let name = '';
+                      try { name = economy.getDisplayName(userId) || ''; } catch (_) {}
+                      const num = String(phone || userId).split("@")[0];
+                      const shown = name && name !== num && !/^\d+$/.test(name) ? `${name} (${num})` : num;
+                      return shown;
+                    };
                     const bannedArray = Array.from(bannedUsers);
-                    if (bannedArray.length === 0) {
-                      return await sock.sendMessage(chatId, { text: BOT_MARKER + "📋 *Banned Users (0)*\n\n_No users are currently perma-banned._" });
+                    const hardArray = isOwner ? Array.from(hardBannedUsers) : [];
+                    if (bannedArray.length === 0 && hardArray.length === 0) {
+                      return await sock.sendMessage(chatId, { text: BOT_MARKER + "📋 *Banned Users (0)*\n\n_No users are currently banned._" });
                     }
-                    let text = BOT_MARKER + `🚫 *Perma-Banned Users (${bannedArray.length})*\n\n`;
-                    bannedArray.slice(0, 20).forEach((userId, i) => {
-                      text += `${i + 1}. ${userId.split("@")[0]}\n`;
+                    let text = BOT_MARKER + `🚫 *Perma-Banned Users (${bannedArray.length})*\n`;
+                    text += bannedArray.length ? "\n" : "_none_\n";
+                    bannedArray.slice(0, 40).forEach((userId, i) => {
+                      text += `${i + 1}. ${describeBanned(userId)}\n`;
                     });
-                    if (bannedArray.length > 20) {
-                      text += `\n... and ${bannedArray.length - 20} more`;
+                    if (bannedArray.length > 40) text += `\n... and ${bannedArray.length - 40} more\n`;
+                    if (isOwner) {
+                      text += `\n⛔ *Hard-Banned Users (${hardArray.length})*\n`;
+                      text += hardArray.length ? "\n" : "_none_\n";
+                      hardArray.slice(0, 40).forEach((userId, i) => {
+                        text += `${i + 1}. ${describeBanned(userId)}\n`;
+                      });
+                      if (hardArray.length > 40) text += `\n... and ${hardArray.length - 40} more\n`;
                     }
                     return await sock.sendMessage(chatId, { text });
                   }
