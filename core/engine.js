@@ -15556,6 +15556,23 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                     return await sock.sendMessage(chatId, { text });
                   }
 
+                  if (lowerTxt === `${botConfig.getPrefix().toLowerCase()} hardbanlist`) {
+                    if (!isOwner) {
+                      return await sock.sendMessage(chatId, { text: BOT_MARKER + "❌ Only the owner can view the hard-ban list." });
+                    }
+                    const hardArray = Array.from(hardBannedUsers);
+                    if (hardArray.length === 0) {
+                      return await sock.sendMessage(chatId, { text: BOT_MARKER + "📋 *Hard-Banned Users (0)*\n\n_Nobody is hard-banned._" });
+                    }
+                    let text = BOT_MARKER + `⛔ *Hard-Banned Users (${hardArray.length})*\n\n`;
+                    hardArray.slice(0, 40).forEach((userId, i) => {
+                      text += `${i + 1}. ${String(userId).split("@")[0]}\n`;
+                    });
+                    if (hardArray.length > 40) text += `\n... and ${hardArray.length - 40} more`;
+                    text += `\n_Reverse with_ \`${botConfig.getPrefix()} unhardban @user\``;
+                    return await sock.sendMessage(chatId, { text });
+                  }
+
                   // ============================================
                   // VIEW-ONCE STEALER - Phantom Thief style (FIXED FOR NEW FORMAT)
                   // ============================================
