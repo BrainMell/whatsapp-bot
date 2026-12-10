@@ -33,7 +33,7 @@ const DEFAULTS = {
   rateVer: 2,
   eventEnd: Date.UTC(2026, 11, 31, 23, 59, 59),
   t6Open: Date.UTC(2026, 11, 25, 0, 0, 0),
-  legendaryWindows: [[Date.UTC(2026, 11, 9), Date.UTC(2026, 11, 13, 23, 59, 59)], [Date.UTC(2026, 11, 27), Date.UTC(2026, 11, 31)]],
+  legendaryWindows: [],
 };
 
 const RATE_KEYS = {

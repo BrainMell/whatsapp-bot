@@ -13,14 +13,10 @@ const CFG = {
   windowMs: 30000,
   maxJoin: 5,
   minJoin: 2,
-  perDay: { omniverse: 10, default: 5 },
+  perDay: 5,
   dayStartH: 8,
   dayEndH: 22,
   eventEnd: Date.UTC(2026, 11, 31, 23, 59, 59),
-  tokenChests: [
-    { cat: 'tavern', from: Date.UTC(2026, 11, 9), to: Date.UTC(2026, 11, 13, 23, 59, 59) },
-    { cat: 'omniverse', from: Date.UTC(2026, 11, 27), to: Date.UTC(2026, 11, 31, 23, 59, 59) },
-  ],
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -58,12 +54,6 @@ function daySchedule(n) {
   const lo = base + CFG.dayStartH * HOUR;
   const hi = base + CFG.dayEndH * HOUR;
   return Array.from({ length: n }, () => lo + Math.floor(Math.random() * (hi - lo))).sort((a, b) => a - b);
-}
-
-function tokenWindowAt(entry, now) {
-  const lo = Math.max(entry.from, now);
-  const hi = Math.max(lo + HOUR, entry.to);
-  return lo + Math.floor(Math.random() * (hi - lo));
 }
 
 const palette = ['#f472b6', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa'];
@@ -277,7 +267,6 @@ async function resolve(ctx, gid) {
   try {
     if (t.joiners.length < CFG.minJoin) {
       await send(ctx, gid, { text: `💨 *The chest crumbles to dust...*\n_Not enough people entered the bowl._` });
-      if (t.real) await rearm(t.cat || null);
       return;
     }
     let pool = t.joiners;
@@ -314,7 +303,6 @@ async function resolve(ctx, gid) {
     await new Promise((r) => setTimeout(r, 1500));
     if (eligible) {
       await ctx.giveLegendary(winner);
-      if (t.cat) await markDone(t.cat);
       let tok = null;
       try { tok = await ctx.tokenClip(); } catch (e) { tok = null; }
       const text = `🌈 *LEGENDARY TOKEN!*\n@${winner.split('@')[0]} opens the chest and a rainbow token floats out.\n_It guarantees a Tier 5 — unlock it with_ \`${ctx.prefix} spin\``;
@@ -322,27 +310,10 @@ async function resolve(ctx, gid) {
       else await send(ctx, gid, { text, mentions: [winner] });
     } else {
       await send(ctx, gid, { text: `📦 @${winner.split('@')[0]} opens the chest...\n\n💨 *It was a dud.* Nothing inside but dust.\n_Better luck at the next chest._`, mentions: [winner] });
-      if (t.real) await rearm(t.cat || null);
     }
   } finally {
     active.delete(gid);
   }
-}
-
-async function markDone(cat) {
-  const s = await load();
-  s.tokens[cat] = { ...(s.tokens[cat] || {}), done: true };
-  await writeDoc(KEY, s);
-}
-
-async function rearm(cat) {
-  if (!cat) return;
-  const s = await load();
-  const e = CFG.tokenChests.find((x) => x.cat === cat);
-  if (!e || (s.tokens[cat] || {}).done) return;
-  const now = Date.now();
-  s.tokens[cat] = { at: now + 20 * 60000 + Math.floor(Math.random() * 3 * HOUR), done: false };
-  await writeDoc(KEY, s);
 }
 
 async function tick(ctx) {
@@ -354,22 +325,7 @@ async function tick(ctx) {
     const s = await load();
     let dirty = false;
     for (const gid of ctx.groups()) {
-      const { cat } = await categoryOf(ctx.sock, gid);
-      if (s.sched[gid] === undefined) { s.sched[gid] = daySchedule(CFG.perDay[cat] || CFG.perDay.default); dirty = true; }
-      const entry = CFG.tokenChests.find((x) => x.cat === cat);
-      if (entry && !active.has(gid)) {
-        const st = s.tokens[cat] || {};
-        if (!st.done && now >= entry.from) {
-          if (!st.at) { s.tokens[cat] = { at: tokenWindowAt(entry, now), done: false }; dirty = true; }
-          else if (now >= st.at && now <= entry.to + 24 * HOUR) {
-            s.tokens[cat] = { at: now + 365 * 24 * HOUR, done: false };
-            dirty = true;
-            const r = await spawn(ctx, gid, { real: true });
-            if (r.ok) { active.get(gid).cat = cat; }
-            continue;
-          }
-        }
-      }
+      if (s.sched[gid] === undefined) { s.sched[gid] = daySchedule(CFG.perDay); dirty = true; }
       const due = s.sched[gid].filter((x) => x <= now);
       if (due.length && !active.has(gid)) {
         s.sched[gid] = s.sched[gid].filter((x) => x > now);
@@ -397,9 +353,7 @@ async function listGroups(ctx) {
 }
 
 async function status() {
-  const s = await load();
-  const f = (cat) => { const t = s.tokens[cat] || {}; return t.done ? 'won' : (t.at && t.at < Date.now() + 300 * 24 * HOUR ? `due ${new Date(t.at).toISOString().slice(0, 16).replace('T', ' ')} UTC` : 'pending'); };
-  return `🎁 *TUSSLE CHESTS*\n━━━━━━━━━━━━━━━\n🏛️ Omniverse: ${CFG.perDay.omniverse}/day · duds only\n🌍 Others: ${CFG.perDay.default}/day · duds only\n🌈 Token chests\n   Tavern (Dec 9-13): ${f('tavern')}\n   Omniverse (Dec 27-31): ${f('omniverse')}`;
+  return `🎁 *TUSSLE CHESTS*\n━━━━━━━━━━━━━━━\n📦 ${CFG.perDay} dud chests per day in every group with cards on\n🌈 Token chests: owner-spawned only`;
 }
 
 module.exports = { spawn, join, tick, listGroups, status, CFG, categoryOf };
