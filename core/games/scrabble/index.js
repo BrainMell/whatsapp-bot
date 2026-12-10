@@ -301,4 +301,4 @@ async function handle(c) {
   return playWord(c, g, playArgs);
 }
 
-module.exports = { handle, handlePlain, wantsPlain, _games: games, _parsePlay: parsePlay };
+module.exports = { handle, handlePlain, wantsPlain, _games: games, _parsePlay: parsePlay, _persist: { games, armTimer, botTurn, cur } };

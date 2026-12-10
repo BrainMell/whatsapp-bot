@@ -4916,6 +4916,9 @@ What to do:
       } catch (e) {}
     });
 
+    // 💾 arm session persistence early (autosave + flush on exit/SIGINT/SIGTERM); restore runs once the socket is up
+    try { require('./utils/sessionPersist').start(); } catch (e) { console.error('[sessionPersist] start failed:', e && e.message); }
+
     process.on("unhandledRejection", async (reason, promise) => {
       console.error("❌ Unhandled Rejection at:", promise, "reason:", reason);
       try {
@@ -8424,6 +8427,14 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
               // its own — solo AND group party fights, no command needed. Once per
               // process (reconnects keep their in-memory states; only a fresh boot
               // needs the sweep). Lazy-required: immune to any local shadowing.
+              // 💾 GAME SESSIONS: restore Mahjong / Tic-Tac-Toe / Wordle / Ludo / Scrabble (and auto-resume a saved quiz) as soon as the
+              // socket is up, so an update restart never ends a game in progress (see utils/sessionPersist.js)
+              try {
+                setTimeout(() => {
+                  try { require('./utils/sessionPersist').restore(sock).catch((e) => console.error('[sessionPersist] restore failed:', e && e.message)); }
+                  catch (e) { console.error('[sessionPersist] restore threw:', e && e.message); }
+                }, 6 * 1000);
+              } catch (e) { /* non-fatal */ }
               try {
                 setTimeout(() => {
                   try {

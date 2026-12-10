@@ -757,3 +757,6 @@ showLeaderboard: async (sock, chatId, botMarker, m) => {
   return { success: true };
 }
 };
+
+// 💾 restart persistence (utils/sessionPersist.js)
+module.exports._persist = { activeGames, WordleGame };

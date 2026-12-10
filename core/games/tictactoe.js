@@ -537,3 +537,18 @@ Draw=0pts • Loss=-1pt
     }
   }
 };
+
+// 💾 restart persistence (utils/sessionPersist.js): the live Map + a re-arm for the inactivity timeout after a restore
+module.exports._persist = {
+  activeGames,
+  rearm(chatId, sock) {
+    const game = activeGames.get(chatId);
+    if (!game) return;
+    if (game.timeout) clearTimeout(game.timeout);
+    game.timeout = setTimeout(async () => {
+      if (!activeGames.has(chatId)) return;
+      activeGames.delete(chatId);
+      try { if (sock) await sock.sendMessage(chatId, { text: `*${require('../../botConfig').getBotName()}*\n\n⌛ *GAME TIMEOUT!* ⌛\n\nThe Tic-Tac-Toe game has been cancelled due to inactivity.` }); } catch (e) { /* ignore */ }
+    }, 5 * 60 * 1000);
+  },
+};
