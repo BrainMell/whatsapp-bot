@@ -9827,10 +9827,19 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                     senderJid = sandboxJid;
                   }
 
-                  // JOKER GROUP-STATUS MODERATION (always on; before the master GC gate).
-                  // Only Joker itself, the bot owner and registered global moderators are
-                  // exempt. WhatsApp group-admin status is intentionally NOT an exemption.
-                  if (String(BOT_ID || "").toLowerCase() === "joker" && isGroupChat) {
+                  // GROUP-STATUS MODERATION (per group: off / loose / strict, set with `gstatus lock`).
+                  // The bot owner, global moderators and the group owner are always exempt.
+                  // loose: admins get 3 free statuses before strikes, everyone else is struck at once.
+                  // strict: admins and members are struck from the first status.
+                  let __gsMode = "off";
+                  if (isGroupChat) {
+                    try {
+                      const __gsSet = getGroupSettings(chatId);
+                      __gsMode = __gsSet.gstatusMode === "strict" || __gsSet.gstatusMode === "loose" ? __gsSet.gstatusMode : "off";
+                      if (!require("./utils/gcGate").isGcEnabled(chatId)) __gsMode = "off";
+                    } catch (_) {}
+                  }
+                  if (isGroupChat && __gsMode !== "off") {
                     try {
                       const __gsStatusModeration = require("./utils/gstatusModeration");
                       const __gsStatusInfo = __gsStatusModeration.inspectGroupStatus(m.message);
@@ -9843,7 +9852,31 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                           if (__gsResolved) __gsPhone = jidNormalizedUser(__gsResolved);
                         } catch (_) {}
                         const __gsAllowed = isOwner || __gsStatusModeration.isAllowedGroupStatusAuthor(__gsAuthor, __gsPhone, { isOwner: _isBotOwner, isGlobalMod });
-                        if (!__gsAllowed && !isGcOwner(__gsAuthor, chatId) && !isGcOwner(__gsRawAuthor || "", chatId)) {
+                        let __gsFreePass = false;
+                        if (!__gsAllowed && __gsMode === "loose" && !isGcOwner(__gsAuthor, chatId) && !isGcOwner(__gsRawAuthor || "", chatId)) {
+                          try {
+                            const __gsMeta = await sock.groupMetadata(chatId);
+                            const __gsIds = new Set([__gsAuthor, __gsPhone, __gsRawAuthor ? jidNormalizedUser(__gsRawAuthor) : ""].filter(Boolean));
+                            const __gsIsAdmin = (__gsMeta.participants || []).some((p) => {
+                              if (!p.admin) return false;
+                              return [p.id, p.lid, p.phoneNumber].filter(Boolean).some((x) => __gsIds.has(jidNormalizedUser(x)));
+                            });
+                            if (__gsIsAdmin) {
+                              const __gsSettings = getGroupSettings(chatId);
+                              __gsSettings.gstatusFree = __gsSettings.gstatusFree || {};
+                              const __gsKey = String(__gsPhone || __gsAuthor);
+                              const __gsUsed = __gsSettings.gstatusFree[__gsKey] || 0;
+                              if (__gsUsed < 3) {
+                                __gsSettings.gstatusFree[__gsKey] = __gsUsed + 1;
+                                saveGroupSettings();
+                                __gsFreePass = true;
+                              }
+                            }
+                          } catch (__gsAdminErr) {
+                            console.log("[GStatusAutoMod] admin lookup failed:", __gsAdminErr?.message || __gsAdminErr);
+                          }
+                        }
+                        if (!__gsAllowed && !__gsFreePass && !isGcOwner(__gsAuthor, chatId) && !isGcOwner(__gsRawAuthor || "", chatId)) {
                           const __gsStatusKey = __gsStatusModeration.buildGroupStatusRevokeKey(m.key, chatId, __gsRawAuthor);
                           const __gsResult = await __gsStatusModeration.revokeGroupStatus(sock, chatId, __gsStatusKey);
                           console.log("[GStatusAutoMod] rejected author=" + (__gsAuthor || "unknown") + " in " + chatId + " revoked=" + __gsResult.ok + " method=" + (__gsResult.method || "none") + (__gsResult.error ? " error=" + __gsResult.error : ""));
@@ -9857,7 +9890,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                               try { await sock.groupParticipantsUpdate(chatId, [__gsRawAuthor || __gsAuthor], "remove"); resetWarnings(__gsAuthor || __gsRawAuthor, chatId + "#gstatus"); }
                               catch (kickErr) { console.log("[GStatusAutoMod] kick failed (bot not admin?):", kickErr?.message || kickErr); }
                             } else {
-                              await sock.sendMessage(chatId, { text: BOT_MARKER + (__gsStrikes === 1 ? `⚠️ *WARNING 1/3* ⚠️\n━━━━━━━━━━━━━━\n👤 ${__gsTag}\n\n📵 Group statuses are only allowed for *admins* here.\n🚨 This is your first warning. Repeat it and you will be *kicked*.` : `🚨 *WARNING 2/3* 🚨\n━━━━━━━━━━━━━━\n👤 ${__gsTag}\n\n😤 Okay, second warning.\n⛔ Post on the group status again and you will be *kicked*.`), mentions: __gsMention });
+                              await sock.sendMessage(chatId, { text: BOT_MARKER + (__gsStrikes === 1 ? `⚠️ *WARNING 1/3* ⚠️\n━━━━━━━━━━━━━━\n👤 ${__gsTag}\n\n📵 Posting group statuses is not allowed here.\n🚨 This is your first warning. Repeat it and you will be *kicked*.` : `🚨 *WARNING 2/3* 🚨\n━━━━━━━━━━━━━━\n👤 ${__gsTag}\n\n😤 Okay, second warning.\n⛔ Post on the group status again and you will be *kicked*.`), mentions: __gsMention });
                             }
                           } catch (strikeErr) {
                             console.log("[GStatusAutoMod] strike failed:", strikeErr?.message || strikeErr);
@@ -19843,22 +19876,28 @@ Commands:
                     const argsGS = lowerTxt.split(" ");
                     const settingsGS = getGroupSettings(chatId);
 
-                    // Group-status enforcement is a Joker-wide policy, not a per-group toggle.
-                    // Keep the old command as a compatibility alias; "off" cannot disable it.
                     if (argsGS[2] === "lock") {
                       if (!canUseAdminCommands) {
                         return await sock.sendMessage(chatId, { text: BOT_MARKER + "Admins only." });
                       }
-                      if (argsGS[3] !== "on" && argsGS[3] !== "off") {
+                      const modeArg = argsGS[3] === "on" ? "strict" : argsGS[3];
+                      const pfxGS = botConfig.getPrefix().toLowerCase();
+                      if (modeArg !== "off" && modeArg !== "loose" && modeArg !== "strict") {
+                        const cur = settingsGS.gstatusMode === "strict" || settingsGS.gstatusMode === "loose" ? settingsGS.gstatusMode : "off";
                         return await sock.sendMessage(chatId, {
-                          text: BOT_MARKER + "Group-status protection is always ON in Joker. Only Joker, the bot owner and global moderators may post group statuses; group admins are not exempt. The lock cannot be switched off.",
+                          text: BOT_MARKER + `📌 *Group-status protection:* ${cur.toUpperCase()}\n\n\`${pfxGS} gstatus lock loose\` - admins get 3 free statuses, everyone else is warned on the first\n\`${pfxGS} gstatus lock strict\` - everyone, admins included, gets 3 warnings then is kicked\n\`${pfxGS} gstatus lock off\` - disabled\n\n_The owner, bot moderators and the group owner are never warned._`,
                         });
                       }
-                      settingsGS.gstatusLock = true;
+                      settingsGS.gstatusMode = modeArg;
+                      settingsGS.gstatusLock = modeArg !== "off";
+                      settingsGS.gstatusFree = {};
                       saveGroupSettings();
-                      return await sock.sendMessage(chatId, {
-                        text: BOT_MARKER + "🔒 Group-status protection is always ON. Only Joker, the bot owner and global moderators may post group statuses. Group admins are not exempt.",
-                      });
+                      const msgs = {
+                        off: "📌 Group-status protection is now *OFF*.",
+                        loose: "🔒 Group-status protection is now *LOOSE*.\nAdmins can post 3 statuses before being warned. Everyone else is warned on their first. 3 warnings = kicked.",
+                        strict: "🔒 Group-status protection is now *STRICT*.\nAdmins and members alike get a warning for every status. 3 warnings = kicked.",
+                      };
+                      return await sock.sendMessage(chatId, { text: BOT_MARKER + msgs[modeArg] });
                     }
 
                     // .gstatus delete - revoke a group status. Bare = my last
@@ -20047,7 +20086,7 @@ You can also reply \`gstatus\` to any media - or attach one to \`${botConfig.get
 ${canUseAdminCommands ? `
 Moderation:
 • \`${botConfig.getPrefix().toLowerCase()} gstatus on/off\` - announce incoming statuses
-• \`${botConfig.getPrefix().toLowerCase()} gstatus delete\` - remove my last group status\n• \`${botConfig.getPrefix().toLowerCase()} gstatus lock on/off\` - admins-only statuses (auto-delete + warn, removed at 3/3)` : ""}`,
+• \`${botConfig.getPrefix().toLowerCase()} gstatus delete\` - remove my last group status\n• \`${botConfig.getPrefix().toLowerCase()} gstatus lock off/loose/strict\` - warn and delete group statuses (3 strikes = kick)` : ""}`,
                       });
                     }
 
