@@ -17,8 +17,6 @@ const goService = require('../../../utils/goImageService'); // 💡 singleton (P
 const spinEvent = require('./spinEvent');
 const tussle = require('./tussle');
 const updatebot = require('./updatebot'); // 💡 owner self-update (.j updatebot) + boot announce (2026-11-11)
-// 🎄 CHRISTMAS THEME (owner 2026-12-05 Mellow): festive card frames + Santa
-// hats + caption sprinkles bot-wide; toggle via `.xmas on|off`. RPG untouched.
 const christmas = { on: () => false, head: (t) => `*${t}*`, withChat: (c, fn) => fn(), markDecorated: (b) => b, isDecorated: () => false };
 const sharpChild = require('../../../utils/sharpChild');
 
@@ -1340,8 +1338,6 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
       }
     } else {
       const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
-      // 🎄 route static art through sendCardMedia so the Christmas frame +
-      // hat applies to spawn posts too (owner 2026-12-05).
       await sendCardMedia(inst.sock_ref, targetGroup, Buffer.from(res.data), caption);
     }
 
@@ -2334,13 +2330,12 @@ function getTopImageUrls(topCards) {
  * This is the single sender for every card fallback path so the render
  * behavior can never drift between spawn / coll / deck / info again.
  */
-// 🎄 CARD STATIC PREPARE (owner 2026-12-05 Mellow, round 2): every static
+// CARD STATIC PREPARE (owner 2026-12-05 Mellow, round 2): every static
 // card image goes through the sharp worker ALWAYS — (1) alpha is flattened
 // onto white and the result re-encoded as opaque JPEG, because WhatsApp's
 // Dec-2025 client update renders transparent PNGs composited onto dark
 // surfaces and sizes their bubbles oddly ("cards look weird" — thumbnail
-// and full view); (2) when the Christmas theme is on, the festive frame +
-// internet Santa-hat asset (hat ON TOP of the frame) are added on top.
+// and full view).
 // ANY failure returns the original buffer — decoration must never break a
 // card post. Animated art (GIF/WebM/MP4) is intentionally left alone.
 function isTallImage(buf) {
