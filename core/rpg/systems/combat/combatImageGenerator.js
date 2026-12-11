@@ -473,6 +473,7 @@ async function applyTimeFreezeDim(players, enemies, cardBuffer, goOpts = {}) {
 }
 
 module.exports = {
+    coreSpriteFor,
     generateCombatImage,
     generateCombatLayers,
     generateAnimatedCombatImage,

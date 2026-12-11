@@ -2827,7 +2827,7 @@ module.exports = {
     renderAbyssCombat, renderAbyssFloorCard, renderAbyssFloorCardPng, renderAbyssResultCard, clearLayout,
     planCombatLayout, bgFileForFloor, bgList, bgListRegular, bgDirFor, combatBgList,
     bgForEncounter, liveEntities, BG_META, coverTransform,
-    enemyIdOf, resolveEnemyArt, resolveEnemyArtRegular, resolveSummonArt,
+    drawActorGrounded, enemyIdOf, resolveEnemyArt, resolveEnemyArtRegular, resolveSummonArt,
     enemyNativeFacing, playerArtFlipFor, PLAYER_ART_FACES_LEFT, PLAYER_ART_FACES_NEVER,
     ENEMY_FACING, ABYSS_ART_OVERRIDES, ENEMY_RENDER_SCALE,
     isBossFloorMirror,

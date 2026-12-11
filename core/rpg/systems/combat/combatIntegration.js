@@ -326,6 +326,41 @@ async function renderCombatEnd(players, enemies, victory, rewards = null, option
         // primary enemy = the beefiest one on the field (boss battles have one)
         const e0 = (enemies || []).slice().sort((a, b) =>
             (Number(b?.stats?.maxHp || b?.maxHp) || 0) - (Number(a?.stats?.maxHp || a?.maxHp) || 0))[0] || {};
+        if (process.env.END_CARD_GO !== '1') {
+            try {
+                const classOf = (p) => String(p.class?.id || p.class || '').toUpperCase();
+                const party = (players || []).filter((p) => p && !p._isSummon).slice(0, 3).map((p) => ({
+                    name: p.name || '',
+                    classId: classOf(p),
+                    spriteIndex: Math.floor(Number(p.spriteIndex) || 0),
+                    level: Math.floor(Number(p.level) || 0),
+                }));
+                if (!party.length) party.push({ name: p0.name || '', classId: classOf(p0), spriteIndex: Math.floor(Number(p0.spriteIndex) || 0), level: Math.floor(Number(p0.level) || 0) });
+                const buffer = await require('./endCardNode').renderEndCard({
+                    victory,
+                    gold: rewards?.gold || 0,
+                    xp: rewards?.xp || 0,
+                    items,
+                    party,
+                    leadEntity: p0,
+                    enemy: {
+                        name: e0.name || e0.id || '',
+                        level: Math.floor(Number(e0.level || e0.stats?.level) || 0),
+                        spriteIndex: Math.floor(Number(e0.spriteIndex) || 0),
+                        isBoss: Boolean(e0.isBoss),
+                        bossId: e0.bossId,
+                        species: String(e0.species || ((e0.isWildSummon || e0._isSummon) ? (e0.speciesId || e0.id) : '') || ''),
+                        entity: e0,
+                    },
+                    rank: String(options.rank || ''),
+                    floor: Math.floor(Number(options.floor) || 0),
+                    background: options.backgroundPath ? options.backgroundPath.split(/[\\/]/).pop() : '',
+                });
+                if (buffer && buffer.length) return { success: true, buffer };
+            } catch (nodeErr) {
+                console.error('Node end card failed, falling back to Go:', nodeErr && nodeErr.message);
+            }
+        }
         return await combatImageGen.generateEndScreenImage(
             victory ? 'VICTORY' : 'DEFEATED',
             {
