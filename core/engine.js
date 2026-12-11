@@ -1485,7 +1485,7 @@ setInterval(() => {
 const _xmasGenCache = new Map();
 async function xmasDecorateGeneric(buf, chatId) {
   try {
-    if (process.env.XMAS_ALL_IMAGES === '0' || !Buffer.isBuffer(buf) || buf.length < 2000) return buf;
+    if (process.env.XMAS_ALL_IMAGES !== '1' || !Buffer.isBuffer(buf) || buf.length < 2000) return buf;
     const _xc = require('./utils/christmas');
     if (!_xc.on(chatId) || _xc.isDecorated(buf)) return buf;
     const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;

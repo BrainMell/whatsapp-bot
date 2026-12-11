@@ -19,7 +19,7 @@ const tussle = require('./tussle');
 const updatebot = require('./updatebot'); // 💡 owner self-update (.j updatebot) + boot announce (2026-11-11)
 // 🎄 CHRISTMAS THEME (owner 2026-12-05 Mellow): festive card frames + Santa
 // hats + caption sprinkles bot-wide; toggle via `.xmas on|off`. RPG untouched.
-const christmas = require('../../../utils/christmas');
+const christmas = { on: () => false, head: (t) => `*${t}*`, withChat: (c, fn) => fn(), markDecorated: (b) => b, isDecorated: () => false };
 const sharpChild = require('../../../utils/sharpChild');
 
 // BUILD MARKER (47-k5, 2026-10-19): proves which build the RUNNING process

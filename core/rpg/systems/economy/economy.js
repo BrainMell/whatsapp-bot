@@ -2156,7 +2156,7 @@ async function claimDaily(userId) {
 
   return {
     success: true,
-    message: `🎁 ${require('../../../utils/christmas').head('DAILY REWARD CLAIMED!', '🎄', '🎅')}
+    message: `🎁 *DAILY REWARD CLAIMED!*
 
 ━━━━━━━━━━━━━━━
 ${bonusLine}

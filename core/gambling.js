@@ -2,7 +2,7 @@ const fs = require('fs');
 const botConfig = require('../botConfig');
 const economy = require('./rpg/systems/economy/economy');
 // 🎄 CHRISTMAS THEME (owner 2026-12-05 Mellow): festive header sprinkles.
-const christmas = require('./utils/christmas');
+const christmas = { on: () => false, head: (t) => `*${t}*`, withChat: (c, fn) => fn(), markDecorated: (b) => b, isDecorated: () => false };
 
 // ============================================
 // GAMBLING SYSTEM - 6 Different Games
