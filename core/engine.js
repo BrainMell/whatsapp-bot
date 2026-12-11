@@ -9865,9 +9865,11 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                               const __gsSettings = getGroupSettings(chatId);
                               __gsSettings.gstatusFree = __gsSettings.gstatusFree || {};
                               const __gsKey = String(__gsPhone || __gsAuthor);
-                              const __gsUsed = __gsSettings.gstatusFree[__gsKey] || 0;
+                              const __gsDay = new Date().toISOString().slice(0, 10);
+                              const __gsRec = __gsSettings.gstatusFree[__gsKey];
+                              const __gsUsed = __gsRec && typeof __gsRec === "object" && __gsRec.d === __gsDay ? __gsRec.n : 0;
                               if (__gsUsed < 3) {
-                                __gsSettings.gstatusFree[__gsKey] = __gsUsed + 1;
+                                __gsSettings.gstatusFree[__gsKey] = { d: __gsDay, n: __gsUsed + 1 };
                                 saveGroupSettings();
                                 __gsFreePass = true;
                               }
@@ -19885,7 +19887,7 @@ Commands:
                       if (modeArg !== "off" && modeArg !== "loose" && modeArg !== "strict") {
                         const cur = settingsGS.gstatusMode === "strict" || settingsGS.gstatusMode === "loose" ? settingsGS.gstatusMode : "off";
                         return await sock.sendMessage(chatId, {
-                          text: BOT_MARKER + `📌 *Group-status protection:* ${cur.toUpperCase()}\n\n\`${pfxGS} gstatus lock loose\` - admins get 3 free statuses, everyone else is warned on the first\n\`${pfxGS} gstatus lock strict\` - everyone, admins included, gets 3 warnings then is kicked\n\`${pfxGS} gstatus lock off\` - disabled\n\n_The owner, bot moderators and the group owner are never warned._`,
+                          text: BOT_MARKER + `📌 *Group-status protection:* ${cur.toUpperCase()}\n\n\`${pfxGS} gstatus lock loose\` - admins get 3 free statuses a day, everyone else is warned on the first\n\`${pfxGS} gstatus lock strict\` - everyone, admins included, gets 3 warnings then is kicked\n\`${pfxGS} gstatus lock off\` - disabled\n\n_The owner, bot moderators and the group owner are never warned._`,
                         });
                       }
                       settingsGS.gstatusMode = modeArg;
@@ -19894,7 +19896,7 @@ Commands:
                       saveGroupSettings();
                       const msgs = {
                         off: "📌 Group-status protection is now *OFF*.",
-                        loose: "🔒 Group-status protection is now *LOOSE*.\nAdmins can post 3 statuses before being warned. Everyone else is warned on their first. 3 warnings = kicked.",
+                        loose: "🔒 Group-status protection is now *LOOSE*.\nAdmins can post 3 statuses a day before being warned. Everyone else is warned on their first. 3 warnings = kicked.",
                         strict: "🔒 Group-status protection is now *STRICT*.\nAdmins and members alike get a warning for every status. 3 warnings = kicked.",
                       };
                       return await sock.sendMessage(chatId, { text: BOT_MARKER + msgs[modeArg] });
