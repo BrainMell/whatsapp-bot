@@ -83,7 +83,7 @@ async function renderMedia(snap) {
     const { encodeGif } = require('../../../utils/gif89a');
     const out = renderCore(snap.core, snap.sigils, snap.stage, { traits: snap.state.traits, size: 360, frames: 20 });
     const gif = encodeGif({ width: out.size, height: out.size, frames: out.frames, delayMs: 100, loop: 0 });
-    return { gif: gif || null, png: out.png };
+    return { gif: gif || null, png: out.png, loopSec: Number(process.env.ARCANE_CORE_LOOP_SEC ?? 10) || 0 };   // 2026-12-12 owner: core clip plays ~10s (0 = old single 2s cycle)
   });
   cache.set(key, media);
   while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
@@ -116,8 +116,8 @@ async function sendMedia(sock, chatId, media, caption, quoted) {
   if (media.gif) {
     try {
       const gif89a = require('../../../utils/gif89a');
-      const { gifToMp4Even } = require('../../../utils/mediaConvert');
-      const mp4 = await gifToMp4Even(media.gif);
+      const { gifToMp4Even, gifToMp4Loop } = require('../../../utils/mediaConvert');
+      const mp4 = media.loopSec > 0 ? await gifToMp4Loop(media.gif, media.loopSec) : await gifToMp4Even(media.gif);
       if (Buffer.isBuffer(mp4) && mp4.length > 500 && mp4.toString('latin1', 4, 8) === 'ftyp') {
         const payload = { video: mp4, mimetype: 'video/mp4', caption, gifPlayback: true };
         const thumb = gif89a.firstFrameJpeg(media.gif);

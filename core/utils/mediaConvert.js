@@ -46,6 +46,21 @@ async function gifToMp4Even(gifBuf) {
     } finally { _clean(gi, mo); }
 }
 
+/** GIF -> H.264 MP4 looped to ~loopSec seconds (default 10). The GIF is decoded once and ffmpeg re-reads it with
+ *  -stream_loop -1 capped by -t, so a 2s core clip becomes 5 seamless cycles for ~no extra render work.
+ *  -tune animation keeps flat pixel-art colours clean at the same bitrate. */
+async function gifToMp4Loop(gifBuf, loopSec = 10) {
+    const gi = _tmp('.gif'), mo = _tmp('.mp4');
+    const secs = Math.max(2, Math.min(30, Number(loopSec) || 10));
+    try {
+        fs.writeFileSync(gi, gifBuf);
+        await _run(['-y', '-stream_loop', '-1', '-i', gi, '-t', String(secs), '-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'animation', '-crf', '22', '-an', mo]);
+        const out = fs.readFileSync(mo);
+        if (out.length <= 500) throw new Error('empty mp4');
+        return out;
+    } finally { _clean(gi, mo); }
+}
+
 /** Cached GIF + transparent PNG overlay → MP4 in ONE pass. The overlay rides
  *  EVERY frame (like the `.j base` view card). The PNG rides as a single-
  *  frame input: overlay's default eof_action=repeat holds it for the whole
@@ -127,4 +142,4 @@ function mp4FirstFrameJpeg(mp4Buf) {
   });
 }
 
-module.exports = { gifToMp4Even, gifToMp4Overlaid, mp4ToMp4Overlaid, mp4FirstFrameJpeg };
+module.exports = { gifToMp4Even, gifToMp4Loop, gifToMp4Overlaid, mp4ToMp4Overlaid, mp4FirstFrameJpeg };
