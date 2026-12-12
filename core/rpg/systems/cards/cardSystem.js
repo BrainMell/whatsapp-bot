@@ -3613,11 +3613,31 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
   // Support both `|` separator and space-separated anime filter
   // e.g. "info Roy event | fullmetal" or "info Roy event fullmetal"
   let eventMode = false;
+  // FIX (2026-12-12): `info uma musume | T3` treated "T3" as an anime name,
+  // matched nothing, and the series fallback below silently dropped it
+  // (180 results, all tier 1). A pipe segment that is a tier token (T3,
+  // tier 3, 3, S, E) is now a tier filter; any other segment is the anime.
+  let tierFilter = null;
+  const _tierSeg = (s) => {
+    const m = String(s || '').trim().match(/^(?:t(?:ier)?\s*)?(\d|s|e)$/i);
+    return m ? m[1].toUpperCase() : null;
+  };
   if (query.includes('|')) {
-    const parts = query.split('|');
-    query = parts[0].trim();
-    animeFilter = parts[1].trim();
+    const parts = query.split('|').map(s => s.trim());
+    query = parts[0];
+    for (const seg of parts.slice(1)) {
+      if (!seg) continue;
+      const t = _tierSeg(seg);
+      if (t) tierFilter = t;
+      else animeFilter = animeFilter ? `${animeFilter} ${seg}` : seg;
+    }
   }
+  // Space form: "info uma musume tier 3" / "info uma musume t3"
+  {
+    const m = query.match(/^(.*?)\s+(?:t(?:ier)?\s*)(\d|s)$/i);
+    if (m && m[1]) { query = m[1].trim(); tierFilter = m[2].toUpperCase(); }
+  }
+  if (tierFilter === 'E') { eventMode = true; tierFilter = null; }
 
   // Check for "event" keyword - triggers event card search mode
   // e.g. "roy event" or "roy event | fullmetal"
@@ -3773,12 +3793,13 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
       // second chance: let series names satisfy the tokens before giving up
       matches = visibleCardsFor(chatId).filter(c => _cardMatchesTokens(c, tokens, true));
   }
+  if (tierFilter) matches = matches.filter(c => String(c.tier).toUpperCase() === tierFilter);
   matches.sort((a, b) =>
       _cardRelevance(a, tokens) - _cardRelevance(b, tokens) ||
       String(a.tier).localeCompare(String(b.tier), undefined, { numeric: true }) ||
       String(a.id).localeCompare(String(b.id)));
 
-  if (matches.length === 0) return reply(`❌  *CARD NOT FOUND*\n\n🔎 ⟢ *Query:* _"${query}"_${animeFilter ? `\n📺 ⟢ *Anime:* _${animeFilter}_` : ''}`);
+  if (matches.length === 0) return reply(`❌  *CARD NOT FOUND*\n\n🔎 ⟢ *Query:* _"${query}"_${tierFilter ? `\n🎚️ ⟢ *Tier:* _${tierFilter}_` : ''}${animeFilter ? `\n📺 ⟢ *Anime:* _${animeFilter}_` : ''}`);
 
   if (matches.length === 1) {
     const card = matches[0];
@@ -3803,7 +3824,7 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
   }
 
   // Multiple matches
-  let msg = `🔍 *Search Results for "${query}"*\n`;
+  let msg = `🔍 *Search Results for "${query}"*${tierFilter ? ` (Tier ${tierFilter})` : ''}\n`;
   msg += `📦 Found ${matches.length} matches. Showing top 15:\n\n`;
 
   matches.slice(0, 15).forEach(c => {
