@@ -6,6 +6,7 @@ const { createCanvas, loadImage } = require('canvas');
 const RPGASSET = path.join(__dirname, '..', '..', '..', 'rpgasset');
 const ENV_DIR = path.join(RPGASSET, 'environment');
 const FONT_DIR = path.join(RPGASSET, 'fonts');
+const facing = require('./enemySpriteResolver');
 const W = 1000;
 const H = 1180;
 
@@ -94,20 +95,23 @@ function fitText(c, text, font, maxW, startPx, minPx) {
   return px;
 }
 
-async function backgroundFor(seed, wanted) {
-  const names = [];
-  if (wanted) names.push(path.basename(wanted));
-  try {
-    const all = fs.readdirSync(ENV_DIR).filter((f) => /\.(png|jpg|jpeg)$/i.test(f));
-    if (all.length) names.push(all[seed % all.length]);
-  } catch (e) { /* none */ }
-  for (const n of names) {
-    const p = path.join(ENV_DIR, n);
-    if (fs.existsSync(p)) {
-      try { return await loadImage(p); } catch (e) { /* next */ }
-    }
-  }
-  return null;
+let _groundMap = null;
+function groundMap() {
+  if (_groundMap) return _groundMap;
+  try { _groundMap = JSON.parse(fs.readFileSync(path.join(RPGASSET, 'groundmap.json'), 'utf8')); } catch (e) { _groundMap = { backgrounds: {}, defaults: {} }; }
+  return _groundMap;
+}
+
+// The room combat drew: the fight's own background file, else env1.png (the deterministic fallback the Go renderer uses).
+// Never a random room - that is what made the victory/defeat card disagree with the battle.
+function resolveBackgroundName(wanted) {
+  const w = wanted ? path.basename(String(wanted)) : '';
+  if (w && fs.existsSync(path.join(ENV_DIR, w))) return w;
+  return 'env1.png';
+}
+async function backgroundFor(wanted) {
+  const name = resolveBackgroundName(wanted);
+  try { return { name, img: await loadImage(path.join(ENV_DIR, name)) }; } catch (e) { return { name, img: null }; }
 }
 
 function cover(c, img, w, h) {
@@ -425,7 +429,7 @@ async function partyArt(p) {
   try {
     const pr = require('../meta/profileCardRenderer');
     const key = String(p.classId || '').toUpperCase();
-    const list = (pr.CLASS_SPRITE_SETS && (pr.CLASS_SPRITE_SETS[key] || pr.CLASS_SPRITE_SETS.APPRENTICE)) || [];
+    const list = (pr.CLASS_SPRITE_SETS && (pr.CLASS_SPRITE_SETS[key] || pr.CLASS_SPRITE_SETS.FIGHTER)) || [];
     const file = list.length ? list[Math.max(0, Math.floor(Number(p.spriteIndex) || 0)) % list.length] : null;
     if (!file) return null;
     for (const dir of [path.join(RPGASSET, 'characters', 'clean'), path.join(RPGASSET, 'characters')]) {
@@ -442,19 +446,21 @@ async function enemyArt(enemy) {
       const sp = await scene.resolveSummonArt(enemy.species);
       if (sp) return sp;
     }
+    // same name / level / index rules the Go combat renderer uses, so the card shows the enemy the fight showed
+    const same = facing.resolveEnemyArtLikeCombat({ name: enemy.name, level: enemy.level, spriteIndex: enemy.spriteIndex, position: enemy.position, isBoss: enemy.isBoss });
+    if (same) return same;
     return scene.resolveEnemyArt(enemy.entity || { name: enemy.name, spriteIndex: enemy.spriteIndex, isBoss: enemy.isBoss, bossId: enemy.bossId }) || null;
   } catch (e) { return null; }
 }
 
-function grayAndDim(layer, alpha) {
+function grayAndDim(layer, amount) {
   const c = layer.getContext('2d');
   c.save();
   c.globalCompositeOperation = 'source-atop';
-  c.globalAlpha = 0.85;
+  c.globalAlpha = amount == null ? 0.85 : amount;
   c.fillStyle = '#4a4a52';
   c.fillRect(0, 0, layer.width, layer.height);
   c.restore();
-  void alpha;
 }
 
 async function drawActor(c, art, cx, gy, h, opts = {}) {
@@ -463,9 +469,15 @@ async function drawActor(c, art, cx, gy, h, opts = {}) {
   const layer = createCanvas(W, H);
   const lc = layer.getContext('2d');
   const d = await scene.drawActorGrounded(lc, art, cx, gy, h, { flip: !!opts.flip, shadowBoost: 1.6, shadowRyMin: 12, shadowWide: true, pixelSnap: false });
-  if (opts.gray) grayAndDim(layer);
+  if (opts.gray) grayAndDim(layer, typeof opts.gray === 'number' ? opts.gray : undefined);
   c.save();
   c.globalAlpha = opts.alpha == null ? 1 : opts.alpha;
+  if (opts.fallen) {
+    // knocked down: pivot on the feet and lay the sprite on the ground
+    c.translate(cx, gy);
+    c.rotate(-(opts.fallen) * (Math.PI / 2));
+    c.translate(-cx, -gy);
+  }
   c.drawImage(layer, 0, 0);
   c.restore();
   return d;
@@ -529,13 +541,31 @@ async function renderEndCard(o = {}) {
   g.addColorStop(1, T.sky[1]);
   c.fillStyle = g;
   c.fillRect(0, 0, W, H);
-  const bg = await backgroundFor(seed, o.background);
-  if (bg) {
+  // Stage: the fight's own room at one uniform scale, with the standing line (row 0 of the ground map) landing on STAGE_FEET.
+  const STAGE_SCALE = 1.1;
+  const STAGE_FEET = 640;
+  const bgRes = await backgroundFor(o.background);
+  const gm = groundMap();
+  const gmEntry = (gm.backgrounds && gm.backgrounds[bgRes.name]) || {};
+  const def = gm.defaults || {};
+  const cw = (gm.canvas && gm.canvas.w) || 1024;
+  const baseRow = ((gmEntry.playerRows || def.playerRows || [440])[0]) || 440;
+  const offX = (W - cw * STAGE_SCALE) / 2;
+  const offY = STAGE_FEET - baseRow * STAGE_SCALE;
+  const mapX = (x) => x * STAGE_SCALE + offX;
+  const mapY = (y) => STAGE_FEET + (y - baseRow) * STAGE_SCALE;
+  if (bgRes.img) {
+    const iw = bgRes.img.width, ih = bgRes.img.height;
+    const ds = (cw * STAGE_SCALE) / iw;            // same cover rule as combat: scale to the 1024-wide canvas
+    const dh = ih * ds;
     c.save();
-    c.globalAlpha = win ? 0.55 : 0.5;
-    cover(c, bg, W, H);
+    // sky above the room: stretch the top edge so there is no seam under the title
+    if (offY > 0) c.drawImage(bgRes.img, 0, 0, iw, 2, offX, 0, iw * ds, offY + 2);
+    c.drawImage(bgRes.img, offX, offY, iw * ds, dh);
     c.restore();
-    if (!win) desaturate(c, 0, 0, W, H, 0.85);
+    c.fillStyle = 'rgba(0,0,0,0.22)';          // combat lays a dark overlay on the room too
+    c.fillRect(0, 0, W, offY + dh);
+    if (!win) desaturate(c, 0, 0, W, H, 0.8);
   }
   c.fillStyle = T.wash;
   c.fillRect(0, 0, W, H);
@@ -547,7 +577,7 @@ async function renderEndCard(o = {}) {
   c.fillStyle = fade;
   c.fillRect(0, 0, W, H);
 
-  if (win) sunburst(c, W / 2, 520, T.rays, seed);
+  if (win) { c.save(); c.globalAlpha = 0.5; sunburst(c, W / 2, 470, T.rays, seed); c.restore(); }
   else {
     const low = c.createRadialGradient(W / 2, 760, 20, W / 2, 760, 520);
     low.addColorStop(0, 'rgba(200,40,50,0.45)');
@@ -559,10 +589,58 @@ async function renderEndCard(o = {}) {
   if (!win) cracks(c, seed ^ 0x51);
   vignette(c, win ? 0.6 : 0.78);
 
+  const enemyName = String(enemy.name || '').trim();
+  const earth = await Promise.all(party.slice(0, 3).map(partyArt));
+  const enemyImg = enemyName || enemy.species ? await enemyArt(enemy) : null;
+  const pRows = (gmEntry.playerRows || def.playerRows || [440, 390, 340]).slice(0, 3);
+  const eRows = (gmEntry.enemyRows || def.enemyRows || [440, 390, 340]);
+  const pZone = (gmEntry.formation && gmEntry.formation.playerZone) || { x0: 160, x1: 470 };
+  const eZone = (gmEntry.formation && gmEntry.formation.enemyZone) || { x0: 620, x1: 950 };
+  const nP = Math.min(3, party.length);
+  const pHeight = nP === 1 ? 340 : nP === 2 ? 310 : 280;
+  const eHeight = enemy.isBoss ? 430 : 300;
+  const ex = mapX((eZone.x0 + eZone.x1) / 2);
+  const eFeet = mapY(eRows[0]);
+  const eFlip = !!(enemyImg && enemyImg.file && facing.flipForEnemy(enemyImg.file));
+  const pFlip = (art) => !!(art && art.file && facing.flipForPlayer(art.file));
+
+  // party slots: evenly spaced around the player zone centre (170px apart, zigzag rows), drawn back-to-front
+  const SPACING = 170;
+  const zoneMid = mapX((pZone.x0 + pZone.x1) / 2);
+  const midX = Math.max(150 + ((nP - 1) * SPACING) / 2, Math.min(560, zoneMid));
+  const slots = [];
+  for (let i = 0; i < nP; i++) {
+    slots.push({ i, x: midX + (i - (nP - 1) / 2) * SPACING, y: mapY(pRows[i % 2 === 0 ? 0 : Math.min(1, pRows.length - 1)]) + (i % 2 === 0 ? 0 : -6) });
+  }
+  slots.sort((a2, b2) => a2.y - b2.y);
+
+  if (win) {
+    if (enemyImg) {
+      ground(c, T, ex, eFeet, 170, false);
+      await drawActor(c, enemyImg, ex, eFeet, eHeight * 0.85, { flip: eFlip, gray: true, alpha: 0.42, fallen: 0.0 });
+    }
+    for (const sl of slots) {
+      ground(c, T, sl.x, sl.y, 170, true);
+      await drawActor(c, earth[sl.i], sl.x, sl.y, pHeight, { flip: pFlip(earth[sl.i]) });
+    }
+    if (lead && lead.hasCore !== false && slots.length) {
+      const front = slots.find((q) => q.i === 0) || slots[0];
+      await coreOrb(c, o.leadEntity, front.x + 10, front.y - pHeight - 30, 32);
+    }
+  } else {
+    ground(c, T, ex, eFeet, 250, false);
+    if (enemyImg) await drawActor(c, enemyImg, ex, eFeet, eHeight * 1.2, { flip: eFlip });
+    for (const sl of slots) {
+      const hh = pHeight * 0.9;
+      // the sprite pivots on its feet and falls to the left, so shift the pivot right to keep the body in frame
+      await drawActor(c, earth[sl.i], sl.x + hh * 0.45, sl.y, hh, { flip: pFlip(earth[sl.i]), gray: 0.45, alpha: 0.95, fallen: 0.94 });
+    }
+    if (slots.length) skull(c, slots[0].x, slots[0].y - 120, 26, 'rgba(255,220,215,0.55)');
+  }
+
   const heading = win ? 'VICTORY' : 'DEFEATED';
   title(c, heading, T, 148, win);
 
-  const enemyName = String(enemy.name || '').trim();
   let sub;
   if (win) {
     if (o.floor > 0) sub = `FLOOR ${o.floor} CLEARED`;
@@ -572,32 +650,6 @@ async function renderEndCard(o = {}) {
     sub = enemyName ? `SLAIN BY ${enemyName.toUpperCase()}` : 'THE DUNGEON KEEPS ITS DEAD';
   }
   ribbonRule(c, T, 262, sub);
-
-  const gy = 735;
-  const earth = await Promise.all(party.slice(0, 3).map(partyArt));
-  const enemyImg = enemyName || enemy.species ? await enemyArt(enemy) : null;
-
-  if (win) {
-    if (enemyImg) await drawActor(c, enemyImg, 800, gy - 6, 250, { flip: true, gray: true, alpha: 0.5 });
-    const slots = party.slice(0, 3).length === 1 ? [[430, 470]]
-      : party.slice(0, 3).length === 2 ? [[340, 420], [560, 400]]
-        : [[300, 390], [500, 440], [690, 380]];
-    for (let i = 0; i < Math.min(3, party.length); i++) {
-      const [cx, h] = slots[i];
-      ground(c, T, cx, gy, 190, true);
-      await drawActor(c, earth[i], cx, gy, h, { flip: false });
-    }
-    if (lead && lead.hasCore !== false) await coreOrb(c, o.leadEntity, slots[0][0] + 10, gy - slots[0][1] - 34, 34);
-  } else {
-    ground(c, T, 790, gy, 260, false);
-    if (enemyImg) await drawActor(c, enemyImg, 770, gy, 460, { flip: true });
-    const slots = party.slice(0, 3).length === 1 ? [[300, 330]] : [[230, 300], [420, 280], [140, 260]];
-    for (let i = 0; i < Math.min(3, party.length); i++) {
-      const [cx, h] = slots[i];
-      await drawActor(c, earth[i], cx, gy + 8, h, { flip: false, gray: true, alpha: 0.78 });
-    }
-    skull(c, 300, gy - 380, 30, 'rgba(255,220,215,0.55)');
-  }
 
   const px = 40;
   const py = 760;

@@ -1,0 +1,1263 @@
+{
+  "version": 2,
+  "generated": "2026-09-20",
+  "method": "vision-measured per-background standable ground + formation zones (canvas 1024x687, imaging.Fill cover+center-crop, 31% dark overlay; 50px ruler overlays read per background). v2 adds formation: per-side standable X zones + row ladders for width-aware packing, sizeClass, and overflowBackground for stages too small for big parties.",
+  "canvas": {
+    "w": 1024,
+    "h": 687
+  },
+  "constraints": {
+    "pveMaxFeetY": 440,
+    "panelTopPlayer": 469,
+    "panelTopOptions": 455,
+    "rowGapMax": 50,
+    "rowGapMin": 4
+  },
+  "defaults": {
+    "playerRows": [
+      440,
+      390,
+      340,
+      290
+    ],
+    "enemyRows": [
+      440,
+      390,
+      340,
+      290
+    ],
+    "summonRows": [
+      345,
+      305
+    ],
+    "pvpFeetY": 455,
+    "unitWidths": {
+      "player": 120,
+      "enemy": 155,
+      "boss": 205,
+      "summon": 85
+    }
+  },
+  "backgrounds": {
+    "env1.png": {
+      "groundStartY": {
+        "player": 375,
+        "enemy": 375
+      },
+      "playerRows": [
+        440,
+        430,
+        420,
+        410
+      ],
+      "enemyRows": [
+        440,
+        430,
+        420,
+        410
+      ],
+      "summonRows": [
+        412,
+        392
+      ],
+      "pvpFeetY": 455,
+      "note": "lava cave - stone platform (zone)",
+      "formation": {
+        "sizeClass": "s",
+        "playerZone": {
+          "x0": 160,
+          "x1": 470,
+          "rows": [
+            440,
+            396
+          ]
+        },
+        "enemyZone": {
+          "x0": 620,
+          "x1": 950,
+          "rows": [
+            440,
+            396
+          ]
+        },
+        "summonZone": {
+          "x0": 180,
+          "x1": 520,
+          "rows": [
+            412,
+            388
+          ]
+        },
+        "overflowBackground": "spark_2.png"
+      }
+    },
+    "env2.png": {
+      "groundStartY": {
+        "player": 360,
+        "enemy": 360
+      },
+      "playerRows": [
+        440,
+        430,
+        420,
+        410
+      ],
+      "enemyRows": [
+        440,
+        430,
+        420,
+        410
+      ],
+      "summonRows": [
+        412,
+        392
+      ],
+      "pvpFeetY": 455,
+      "note": "ice cave - stone platform (zone)",
+      "formation": {
+        "sizeClass": "s",
+        "playerZone": {
+          "x0": 170,
+          "x1": 470,
+          "rows": [
+            440,
+            396
+          ]
+        },
+        "enemyZone": {
+          "x0": 620,
+          "x1": 950,
+          "rows": [
+            440,
+            396
+          ]
+        },
+        "summonZone": {
+          "x0": 190,
+          "x1": 520,
+          "rows": [
+            412,
+            388
+          ]
+        },
+        "overflowBackground": "spark_7.png"
+      }
+    },
+    "env3.png": {
+      "groundStartY": {
+        "player": 355,
+        "enemy": 355
+      },
+      "playerRows": [
+        440,
+        430,
+        420,
+        410
+      ],
+      "enemyRows": [
+        440,
+        430,
+        420,
+        410
+      ],
+      "summonRows": [
+        412,
+        392
+      ],
+      "pvpFeetY": 455,
+      "note": "toxic cave - stone platform (zone)",
+      "formation": {
+        "sizeClass": "s",
+        "playerZone": {
+          "x0": 160,
+          "x1": 470,
+          "rows": [
+            440,
+            396
+          ]
+        },
+        "enemyZone": {
+          "x0": 610,
+          "x1": 950,
+          "rows": [
+            440,
+            396
+          ]
+        },
+        "summonZone": {
+          "x0": 180,
+          "x1": 520,
+          "rows": [
+            412,
+            388
+          ]
+        },
+        "overflowBackground": "spark_4.png"
+      }
+    },
+    "spark_1.png": {
+      "groundStartY": {
+        "player": 285,
+        "enemy": 285
+      },
+      "playerRows": [
+        440,
+        392,
+        346,
+        302
+      ],
+      "enemyRows": [
+        440,
+        392,
+        346,
+        302
+      ],
+      "summonRows": [
+        352,
+        312
+      ],
+      "pvpFeetY": 455,
+      "note": "dirt field (F rank default)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            392,
+            346,
+            302
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            392,
+            346,
+            302
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            352,
+            312
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_1-night.png": {
+      "groundStartY": {
+        "player": 300,
+        "enemy": 300
+      },
+      "playerRows": [
+        440,
+        394,
+        350,
+        308
+      ],
+      "enemyRows": [
+        440,
+        394,
+        350,
+        308
+      ],
+      "summonRows": [
+        354,
+        314
+      ],
+      "pvpFeetY": 455,
+      "note": "corrupted night plains (ABYSS rank + zone)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            394,
+            350,
+            308
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            394,
+            350,
+            308
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            354,
+            314
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_2.png": {
+      "groundStartY": {
+        "player": 300,
+        "enemy": 300
+      },
+      "playerRows": [
+        440,
+        392,
+        346,
+        304
+      ],
+      "enemyRows": [
+        440,
+        392,
+        346,
+        304
+      ],
+      "summonRows": [
+        352,
+        312
+      ],
+      "pvpFeetY": 455,
+      "note": "crimson plains (E rank + zone)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            392,
+            346,
+            304
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            392,
+            346,
+            304
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            352,
+            312
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_2-night.png": {
+      "groundStartY": {
+        "player": 265,
+        "enemy": 265
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "dark ocean night (zone: void)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_3.png": {
+      "groundStartY": {
+        "player": 255,
+        "enemy": 255
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "golden dunes (D rank + zone)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_3-night.png": {
+      "groundStartY": {
+        "player": 310,
+        "enemy": 310
+      },
+      "playerRows": [
+        440,
+        398,
+        356,
+        316
+      ],
+      "enemyRows": [
+        440,
+        398,
+        356,
+        316
+      ],
+      "summonRows": [
+        360,
+        320
+      ],
+      "pvpFeetY": 455,
+      "note": "night beach (TRIAL rank)",
+      "formation": {
+        "sizeClass": "l",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            398,
+            356,
+            316
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            398,
+            356,
+            316
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            360,
+            320
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_4.png": {
+      "groundStartY": {
+        "player": 265,
+        "enemy": 265
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "dark ocean (C rank)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_5.png": {
+      "groundStartY": {
+        "player": 310,
+        "enemy": 310
+      },
+      "playerRows": [
+        440,
+        396,
+        352,
+        314
+      ],
+      "enemyRows": [
+        440,
+        396,
+        352,
+        314
+      ],
+      "summonRows": [
+        356,
+        318
+      ],
+      "pvpFeetY": 455,
+      "note": "beach arena (B rank)",
+      "formation": {
+        "sizeClass": "l",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            396,
+            352,
+            314
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            396,
+            352,
+            314
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            356,
+            318
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_6.png": {
+      "groundStartY": {
+        "player": 310,
+        "enemy": 310
+      },
+      "playerRows": [
+        440,
+        396,
+        352,
+        314
+      ],
+      "enemyRows": [
+        440,
+        396,
+        352,
+        314
+      ],
+      "summonRows": [
+        356,
+        318
+      ],
+      "pvpFeetY": 455,
+      "note": "night beach (A rank)",
+      "formation": {
+        "sizeClass": "l",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            396,
+            352,
+            314
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            396,
+            352,
+            314
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            356,
+            318
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_7.png": {
+      "groundStartY": {
+        "player": 230,
+        "enemy": 230
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "snowy peaks (S rank + zone)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 60,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 670,
+          "x1": 990,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 70,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_8.png": {
+      "groundStartY": {
+        "player": 245,
+        "enemy": 245
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "abyss night plain (SSS rank + zone)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_10.png": {
+      "groundStartY": {
+        "player": 265,
+        "enemy": 265
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "dark stone floor (GOD rank + zone)",
+      "formation": {
+        "sizeClass": "l",
+        "playerZone": {
+          "x0": 100,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 680,
+          "x1": 970,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 110,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "spark_15.png": {
+      "groundStartY": {
+        "player": 315,
+        "enemy": 315
+      },
+      "playerRows": [
+        440,
+        400,
+        360,
+        322
+      ],
+      "enemyRows": [
+        440,
+        400,
+        360,
+        322
+      ],
+      "summonRows": [
+        364,
+        324
+      ],
+      "pvpFeetY": 455,
+      "note": "tiled colosseum (PvP arena)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            400,
+            360,
+            322
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            400,
+            360,
+            322
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            364,
+            324
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "forest.png": {
+      "groundStartY": {
+        "player": 215,
+        "enemy": 215
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "grass field (fallback)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "background1.png": {
+      "groundStartY": {
+        "player": 220,
+        "enemy": 220
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "grass field (fallback)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "ice.png": {
+      "groundStartY": {
+        "player": 240,
+        "enemy": 240
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "snow field (legacy)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "background3.png": {
+      "groundStartY": {
+        "player": 240,
+        "enemy": 240
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "snow field (legacy)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "sand.png": {
+      "groundStartY": {
+        "player": 235,
+        "enemy": 235
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "sand dunes (legacy)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    },
+    "background2.png": {
+      "groundStartY": {
+        "player": 235,
+        "enemy": 235
+      },
+      "playerRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "enemyRows": [
+        440,
+        390,
+        340,
+        292
+      ],
+      "summonRows": [
+        348,
+        308
+      ],
+      "pvpFeetY": 455,
+      "note": "sand dunes (legacy)",
+      "formation": {
+        "sizeClass": "xl",
+        "playerZone": {
+          "x0": 40,
+          "x1": 380,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "enemyZone": {
+          "x0": 640,
+          "x1": 990,
+          "rows": [
+            440,
+            390,
+            340,
+            292
+          ]
+        },
+        "summonZone": {
+          "x0": 60,
+          "x1": 420,
+          "rows": [
+            348,
+            308
+          ]
+        },
+        "overflowBackground": ""
+      }
+    }
+  }
+}
