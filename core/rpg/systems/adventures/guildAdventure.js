@@ -6025,7 +6025,7 @@ async function performAction(sock, player, action, sessionKey) {
         player.combatStats.healed =
           (player.combatStats.healed || 0) + action.result.healing;
 
-      turnInfo.action = { name: action.result.abilityName || "Ability" };
+      turnInfo.action = { name: action.result.abilityName || "Ability", id: action.result.abilityId, damageType: action.result.abilityDamageType || undefined, element: action.result.abilityElement || undefined };
       turnInfo.damage = action.result.damage || 0;
       turnInfo.healing = action.result.healing || 0;
       turnInfo.target = action.result.target || null; // 🔴 hit-flash: real damaged entity rides to the Go renderer
@@ -12472,7 +12472,10 @@ async function useAbility(sock, player, abilityIndex, targetIndex, chatId) {
     }
   }
 
-  const effectiveCooldown = ability.cooldown && ability.cooldown > 0
+  // 🆓 the class STARTER skill never has a cooldown (owner 2026-12-12)
+  let __isStarterSkill = false;
+  try { __isStarterSkill = require('../characters/skillTree').isStarterSkill(String(player.class?.id || player.classId || (typeof player.class === 'string' ? player.class : '') || ''), ability.id); } catch (e) { __isStarterSkill = false; }
+  const effectiveCooldown = !__isStarterSkill && ability.cooldown && ability.cooldown > 0
     ? Math.max(0, Math.ceil(ability.cooldown * cooldownMult) - cooldownFlatReduction)
     : 0;
   if (effectiveCooldown > 0) {
@@ -12531,6 +12534,9 @@ async function useAbility(sock, player, abilityIndex, targetIndex, chatId) {
   return {
     success: true,
     abilityName: ability.name,
+    abilityId: ability.id,
+    abilityDamageType: String((runeModifiedEffect && (runeModifiedEffect.damageType || runeModifiedEffect.element)) || ability.damageType || ''),
+    abilityElement: String((runeModifiedEffect && runeModifiedEffect.element) || ability.element || ''),
     ...result,
   };
 }

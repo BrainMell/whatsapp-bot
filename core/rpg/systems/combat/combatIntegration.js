@@ -288,6 +288,7 @@ function buildAnimationAction(turnInfo, options = {}) {
         targetSide,
         targetIndex,
         skillName: String(turnInfo.action.name || 'Attack'),
+        skillId: String(turnInfo.action.id || turnInfo.action.skillId || ''),
         // 🎯 skill metadata for the signature painter (skillStaticFx): damageType + effect kind from the real skill record
         damageType: (() => { const a = turnInfo.action || {}; let eff = a.effect; try { if (typeof eff === 'function') eff = eff(Number(a.level) || 1); } catch (e) { eff = null; } return String((eff && eff.damageType) || a.damageType || a.element || ''); })(),
         element,

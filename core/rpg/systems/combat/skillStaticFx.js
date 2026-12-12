@@ -74,12 +74,26 @@ const OVERRIDES = {
   'assassinate': 'blade',
   'backstab': 'blade'
 };
+// 🎯 2026-12-12 (owner: starter skills / some skills had no proper static effect): id-keyed overrides win over the name rules, so a renamed or
+// DB-patched skill still paints its own signature. Covers every class STARTER skill plus the skills that previously fell through to the
+// generic impact fallback.
+const OVERRIDES_BY_ID = {
+  fire_bolt: 'fire', fireball: 'fire', slash: 'blade', quick_strike: 'arrow', smite: 'holy', shield_bash: 'impact', backstab: 'blade',
+  death_bolt: 'dark', time_bolt: 'arcane', gold_throw: 'coins', shuriken: 'arrow', palm_strike: 'impact', dragon_strike: 'fire',
+  elemental_bolt: 'arcane', tactical_strike: 'impact', rip_and_tear: 'blood', grenade: 'fire', iaido: 'blade', shadow_bolt: 'dark',
+  natures_wrath: 'nature', void_bolt: 'dark', holy_strike: 'holy', rage_strike: 'impact', perfect_strike: 'impact', dragon_breath: 'fire',
+  shadow_dance: 'smoke', shoguns_order: 'buff', shadow_assassination: 'blade', plasma_cannon: 'arcane', star_shatterer: 'impact',
+  soul_reap: 'dark', iron_fist: 'impact', soul_reaping: 'dark', arcane_mastery: 'arcane',
+  heal: 'holy', group_heal: 'holy', rampage: 'impact', reckless_assault: 'impact', scale_breaker: 'impact', dragonfall: 'impact',
+  total_war: 'impact', serene_impact: 'holy', iron_palm: 'impact', eight_gates: 'buff',
+};
 function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 /** Resolve a skill act to a signature family, or null for plain attacks / ults / items (those keep their own looks). */
 function classify(act) {
   if (!act || act.ult || act.itemKind || act.kind === 'guard') return null;
   const name = String(act.skillName || '');
   if (!name || /^(basic )?attack$|^action$|^defend|^quick attack$/i.test(name.trim())) return null;
+  const ovId = act.skillId && OVERRIDES_BY_ID[String(act.skillId).toLowerCase()]; if (ovId) return ovId;
   const ov = OVERRIDES[name.trim().toLowerCase()]; if (ov) return ov;
   for (const [k, re] of RULES) if (re.test(name)) return k;
   const dt = DT[String(act.damageType || act.element || '').toLowerCase()];
@@ -205,4 +219,4 @@ function paintSkillFx(c, act, cx, cy, h, dir, s, crit) {
   P[fam](c, cx, cy, Math.max(70 * s, h) * big, dir || 1, s, R, pal, crit);
   c.restore(); return true;
 }
-module.exports = { classify, paintSkillFx, paintBasic, FAMILIES: Object.keys(POOLS), POOLS, RULES, sprite };
+module.exports = { OVERRIDES_BY_ID, classify, paintSkillFx, paintBasic, FAMILIES: Object.keys(POOLS), POOLS, RULES, sprite };

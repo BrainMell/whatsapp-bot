@@ -5463,6 +5463,33 @@ const BALANCE_SCALES = Object.freeze({
     }
 })();
 
+// 🆓 2026-12-12 (owner): the STARTER skill of every class has no cooldown. "Starter" = the first root (no prerequisite) tier-1 skill, the SAME rule
+// awakening.grantStarterSkill uses to hand it out. Enforced on the data here AND at the runtime cooldown checks (isStarterSkill) so a custom
+// DB skill patch or a rune can never put a cooldown back on it.
+function getStarterSkillId(classId) {
+    const tree = SKILL_TREES[String(classId || '').toUpperCase()];
+    if (!tree || !tree.trees) return null;
+    for (const t of Object.values(tree.trees)) {
+        for (const [id, sk] of Object.entries(t.skills || {})) {
+            if (!sk.requires && Number(sk.tier || 1) === 1) return id;
+        }
+    }
+    return null;
+}
+function isStarterSkill(classId, skillId) {
+    const sid = getStarterSkillId(classId);
+    return !!sid && String(skillId || '') === sid;
+}
+(function stripStarterCooldowns() {
+    for (const classId of Object.keys(SKILL_TREES)) {
+        const sid = getStarterSkillId(classId);
+        if (!sid) continue;
+        for (const t of Object.values(SKILL_TREES[classId].trees || {})) {
+            if (t.skills && t.skills[sid]) t.skills[sid].cooldown = 0;
+        }
+    }
+})();
+
 function _skillInLineage(id, classId) {
     // A removed id can still exist for ANOTHER class (shared ids like divine_shield). Only keep the player's level if the
     // skill is still reachable through THEIR lineage; otherwise it is a ghost level with no UI and must be refunded.
@@ -5585,6 +5612,8 @@ async function saveCustomSkill(classId, treeName, skillId, skill) {
 }
 
 module.exports = {
+    getStarterSkillId,
+    isStarterSkill,
     SKILL_TREES,
     REMOVED_SKILL_IDS,
     migrateRemovedSkills,

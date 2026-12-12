@@ -856,9 +856,12 @@ async function _handlePvPActionInner(sock, chatId, senderJid, action, target, m)
         // cooldownFlatReduction: subtract flat turns (QUICK_CAST).
         const runeCooldownMult = Number(effect?.cooldownMult) || 1;
         const runeCooldownFlat = Number(effect?.cooldownFlatReduction) || 0;
-        const effectiveCooldown = cooldownVal
+        // 🆓 the class STARTER skill never has a cooldown (owner 2026-12-12)
+        let __starterSkill = false;
+        try { __starterSkill = require('../characters/skillTree').isStarterSkill(String(currentPlayer.class?.id || currentPlayer.classId || (typeof currentPlayer.class === 'string' ? currentPlayer.class : '') || ''), ability.id); } catch (e) { __starterSkill = false; }
+        const effectiveCooldown = __starterSkill ? 0 : (cooldownVal
             ? Math.max(0, Math.ceil(cooldownVal * runeCooldownMult) - runeCooldownFlat)
-            : cooldownVal;
+            : cooldownVal);
         if (effectiveCooldown) currentPlayer.cooldowns[ability.id] = effectiveCooldown;
 
         let hasResolved = false;
