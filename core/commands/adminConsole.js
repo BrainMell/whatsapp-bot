@@ -471,6 +471,10 @@ async function handleAdmin(sock, chatId, senderJid, args, m, BOT_MARKER, prefix,
                 `  Preview class ultimate animations (aliases: ultpreview, vfxtest).\n\n` +
                 `• \`${prefix} mod givezeni <@user> <amount>\`\n` +
                 `  Adds Zeni to wallet (does NOT overwrite - adds to existing).\n\n` +
+                `• \`${prefix} mod givecoin <@user> <amount>\`\n` +
+                `  Adds RPG coins to the purse. Amount like 2g 5s 3b or plain bronze (1s = 100b, 1g = 10,000b).\n\n` +
+                `• \`${prefix} mod setcoins <@user> <amount>\`\n` +
+                `  Sets the purse to an exact amount (0 empties it).\n\n` +
                 `• \`${prefix} mod setrank <@user> <F|E|D|C|B|A|S|SS|SSS|GOD>\`\n` +
                 `  Sets adventurer rank directly.\n\n` +
                 `• \`${prefix} mod unstick <@user>\`\n` +
@@ -1080,6 +1084,38 @@ async function handleAdmin(sock, chatId, senderJid, args, m, BOT_MARKER, prefix,
         economy.scheduleSave(target);
         return await sock.sendMessage(chatId, {
             text: BOT_MARKER + `✅ *ZENI GRANTED*\n\n👤 @${economy.getDisplayName(target)}\n💰 Wallet: ${oldWallet.toLocaleString()} → *${(oldWallet + amount).toLocaleString()}* (+${amount.toLocaleString()})`,
+            mentions: [target]
+        });
+    }
+
+    // ── GIVE / SET RPG COINS (bronze/silver/gold purse; separate from the Zeni wallet) ──
+    if (sub === 'givecoin' || sub === 'givecoins' || sub === 'setcoins') {
+        const _parsed = await parseAdminArgs(getMentionOrReply, m, senderJid, args.slice(1));
+        if (!_parsed) return;
+        const { target, remaining } = _parsed;
+        const isSet = sub === 'setcoins';
+        const amount = economy.parseCoins(remaining.join(' '));
+        const usage = isSet
+            ? `❌ Usage: \`${prefix} mod setcoins <@user> <amount>\`\nAmounts: \`2g 5s 3b\` or a plain bronze number. 1s = 100b, 1g = 10,000b. Use \`0\` to empty the purse.`
+            : `❌ Usage: \`${prefix} mod givecoin <@user> <amount>\`\nAmounts: \`2g 5s 3b\` or a plain bronze number. 1s = 100b, 1g = 10,000b.`;
+        const zeroSet = isSet && remaining.length === 1 && /^0+$/.test(remaining[0]);
+        if (!target || (!zeroSet && (!Number.isSafeInteger(amount) || amount <= 0))) {
+            return await sock.sendMessage(chatId, { text: BOT_MARKER + usage });
+        }
+        if (!economy.getUser(target)) return await sock.sendMessage(chatId, { text: BOT_MARKER + '❌ User not found.' });
+        const before = economy.getCoins(target);
+        const want = zeroSet ? 0 : amount;
+        let ok = true;
+        if (isSet) {
+            if (want > before) ok = economy.addCoins(target, want - before, 'Mod set coins');
+            else if (want < before) ok = economy.removeCoins(target, before - want, 'Mod set coins');
+        } else {
+            ok = economy.addCoins(target, want, 'Mod give coins');
+        }
+        if (!ok) return await sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Coin update failed. Nothing was changed.' });
+        const after = economy.getCoins(target);
+        return await sock.sendMessage(chatId, {
+            text: BOT_MARKER + `✅ *COINS ${isSet ? 'SET' : 'GRANTED'}*\n\n👤 @${economy.getDisplayName(target)}\n👝 Purse: ${economy.formatCoins(before)} → *${economy.formatCoins(after)}*`,
             mentions: [target]
         });
     }
