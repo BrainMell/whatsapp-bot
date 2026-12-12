@@ -33462,6 +33462,39 @@ _(or reply to their message)_
                   // LUDO GAME COMMANDS
                   // ============================================
 
+                  // `.j ludo` / `.j ludo help` - the bare command used to match nothing and the bot stayed silent.
+                  // With a game running in this chat it shows the live board, otherwise the how-to.
+                  if (
+                    lowerTxt === `${botConfig.getPrefix().toLowerCase()} ludo` ||
+                    lowerTxt === `${botConfig.getPrefix().toLowerCase()} ludo help`
+                  ) {
+                    const _ludoLive =
+                      ludo._internals &&
+                      ludo._internals.activeGames &&
+                      ludo._internals.activeGames.get(chatId);
+                    if (_ludoLive) {
+                      const _ludoBoard = await ludo.showBoard(sock, chatId, BOT_MARKER, m);
+                      if (!_ludoBoard.success) {
+                        await sock.sendMessage(chatId, { text: _ludoBoard.message });
+                      }
+                      return;
+                    }
+                    const _lp = botConfig.getPrefix();
+                    await sock.sendMessage(chatId, {
+                      text:
+                        BOT_MARKER +
+                        GET_BANNER("🎲 LUDO") +
+                        `\n\n📖 *Description:* A 2-4 player Ludo board game for this group.\n\n` +
+                        `▫️ *Start:* \`${_lp} ludo start @friend\` (tag 1-3 friends)\n` +
+                        `▫️ *Roll:* \`${_lp} ludo roll\`\n` +
+                        `▫️ *Move a piece:* \`${_lp} ludo move 1\` (pieces 1-4)\n` +
+                        `▫️ *Board:* \`${_lp} ludo board\`\n` +
+                        `▫️ *Leave (forfeit):* \`${_lp} ludo leave\`\n` +
+                        `▫️ *End game:* \`${_lp} ludo end\``,
+                    });
+                    return;
+                  }
+
                   // `${botConfig.getPrefix().toLowerCase()}` ludo start @user1 @user2 @user3
                   if (
                     lowerTxt.startsWith(
