@@ -1,367 +1,81 @@
-# Ludo Game Command Flow (`ludo`)
+# Ludo (`.g ludo ...`)
 
-## 1. Description
-The Ludo command operates a full multiplayer virtual Ludo board game for 2 to 4 players inside a group chat. The game features dice rolling, piece selection (1-4), player collision/capturing, home lanes, dynamic image generation representing board state, and automatic turn progression.
+> **Quick reference**
+> - Command router: `core/engine.js` (search `ludo start`, ~L32923) and the group-departure hook (`handleParticipantLeave`, ~L9122)
+> - Command layer: `core/games/ludo/index.js` - chat I/O only
+> - Rules: `core/games/ludo/engine.js` - pure state machine, no I/O
+> - Geometry: `core/games/ludo/board.js` - ring, home columns, safe squares, yards
+> - Drawing: `core/games/ludo/render.js` (cached static board + per-turn overlay) and `core/games/ludo/anim.js` (dice + move clips)
+> - Tests: `node scripts/ludo_engine_test.js` (rules + 200-game fuzz), `node scripts/ludo_flow_test.js` (real handlers, fake socket), `scripts/e2e_ludo.js` (needs Mongo)
+> - Win clip: `core/games/winClips.js` -> `ludo()`. Clip encoder: `core/games/clipEncode.js` (one ffmpeg at a time)
 
----
+## 1. What it is
 
-## 2. Hierarchical Execution Tree
+2-4 registered players race four pieces around a 52-square ring and up a private home column to the centre.
+Winner gets **500 Zeni**; every pair of players gets +5 relationship. Leaving, `.g ludo end`, or leaving the group is a forfeit
+(the last player standing wins).
+
+| Rule | Detail |
+|---|---|
+| Entering | Roll a **6** to bring a piece out onto your start square |
+| Extra turn | A 6, a capture, or a piece reaching home |
+| Burn | **3 sixes in a row** voids the third roll and loses the turn |
+| Capture | Land on a lone enemy piece -> it goes back to its yard (not on safe squares) |
+| Safe squares | The four start squares and the four star squares. Entering from the yard still captures an enemy on *your own* start |
+| Wall | 2+ pieces of one colour on a square. Enemies can neither land on **nor pass** it; own pieces are unaffected |
+| Finish | Exact roll to reach the centre |
+| No rerolls | A rolled die must be played if any piece can move; a lone legal move is auto-played |
+| Seating | 2 players -> red + yellow (opposite corners); 3 -> red, green, yellow; 4 -> all |
+
+Piece model (shared by engine, renderer and animations): `progress` is `-1` yard, `0..50` ring
+(`ring = (START[color] + progress) % 52`), `51..55` home column, `56` finished.
+
+## 2. Execution tree
+
 ```text
-User sends ".j ludo start @opponent1 @opponent2"
-└── core/engine.js
-    └── messages.upsert handler (L4066)
-        └── Command detection & prefix check (L5558)
-        └── ludo start command matching (L16689)
-            └── core/games/ludo.js
-                └── startGame(sock, chatId, starterJid, mentionedJids, BOT_MARKER, m) (L439)
-                    └── new LudoGame(chatId, allPlayers, sock) (L461)
-                    └── activeGames.set(chatId, gameInstance)
-                    └── renderBoard(game, sock) (L129)
-                    └── sock.sendMessage(chatId, { image: boardImage, caption })
-
-User sends ".j ludo roll"
-└── core/engine.js
-    └── messages.upsert handler (L4066)
-        └── Command detection & prefix check (L5558)
-        └── ludo roll command matching (L1735)
-            └── core/games/ludo.js
-                └── rollDice(sock, chatId, senderJid, BOT_MARKER, m) (L507)
-                    └── game.rollDice() (L215)
-                    └── game.getMovablePieces(player) (L241)
-                    └── game.movePiece(player, pieceToMove) (L314) (If only 1 piece is movable)
-                    └── game.nextTurn() (L200) (If no moves available)
-                    └── renderBoard(game, sock)
-                    └── sock.sendMessage(chatId, { image: boardImage, caption })
+".g ludo roll"
+└── core/engine.js            -> ludo.rollDice(sock, chatId, senderJid, BOT_MARKER, m)
+    └── ludo/index.js         rollDice()
+        ├── withLock(chatId)                      one command per chat at a time (no interleaved clips)
+        ├── validate (game exists, your turn, not forfeited, no pending roll)
+        ├── engine.rollDice()                     burn / no-move / choose resolved in the rules engine
+        ├── anim.getDiceClip(color, roll)         premade mp4 from memory -> instant
+        ├── (one legal move) engine.movePiece()   + anim.renderMoveClip() starts rendering NOW
+        ├── send dice clip
+        └── send hop clip | board JPEG (+ winClips on victory)
+".g ludo move 2" -> index.movePiece -> engine.movePiece -> anim.renderMoveClip -> send
+".g ludo board"  -> index.showBoard  -> render.renderBoardJpeg (~40 ms once the static board is cached)
 ```
+
+Refusals always `return { success: false, message }` - **engine.js sends that message**, so handlers must never send it
+themselves and never return a bare `{ success: false }` (that sent `text: undefined` and showed "Command failed").
+
+## 3. How it stays fast
+
+- The static board (yards, ring, stars, home columns, centre) is painted once and cached; a turn only paints pawns, walls, chips.
+- Dice clips: 24 tiny mp4s (4 colours x 6 faces) rendered once in the background after the first game starts, cached in
+  memory and on disk under `getDataPath('ludo_clips')`. A roll sends instantly.
+- Move clips: ~40 frames at 640px, only pawns repaint (about 0.5 s). Rendering starts before the dice clip is sent so they overlap.
+- All encodes go through `clipEncode` (single queue, low priority ffmpeg, hard timeout).
+
+## 4. How to modify
+
+| Want to change | Edit |
+|---|---|
+| Win reward / idle timeout | `WIN_REWARD`, `IDLE_MS` at the top of `ludo/index.js` |
+| House rules (burn limit, what gives an extra turn, wall behaviour, safe squares) | `ludo/engine.js` (`rollDice`, `planMove`, `movePiece`) and `SAFE` in `board.js` |
+| Board colours / look | `PALETTE` and `getStatic()` in `render.js`. Bump `CACHE_VERSION` in `anim.js` so old cached dice clips regenerate |
+| Clip size / speed | `LUDO_CLIP_SIZE` env var, `MOVE.FPS`, `segFrames` in `anim.js` |
+| Seating | `seating()` in `board.js` |
+
+## 5. Noob readthrough
 
 ---
-
-## 3. Step-by-Step Code Execution Flow
-
-### Step 1: Message Entry and Verification
-* **File Path**: [engine.js](https://github.com/BrainMell/whatsapp-bot/blob/main/core/engine.js#L4066)
-* **Called From**: Baileys socket connection event emitter
-* **Inputs**: `{ messages, type }` event notification payload
-* **Outputs**: Dispatched command matching loop
-
----
-
-### Step 2: Command Matching and Routing
-* **File Path**: [engine.js](https://github.com/BrainMell/whatsapp-bot/blob/main/core/engine.js#L16688-L16732)
-* **Inputs**: Command string `lowerTxt`
-* **Outputs**: Direct call to `ludo.startGame` or other Ludo subcommands
-
-```javascript
-if (lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} ludo start`)) {
-  let mentionedJids = m.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
-  if (mentionedJids.length === 0) {
-    const target = getMentionOrReply(m);
-    if (target) mentionedJids = [target];
-  }
-  const totalPlayers = mentionedJids.length + 1;
-  if (totalPlayers < 2 || totalPlayers > 4) {
-    return sendUsage("ludo start @friend");
-  }
-  const result = await ludo.startGame(sock, chatId, senderJid, mentionedJids, BOT_MARKER, m);
-  return;
-}
-```
-
----
-
-### Step 3: Game Initialization and Board Rendering
-* **File Path**: [ludo.js](https://github.com/BrainMell/whatsapp-bot/blob/main/core/games/ludo.js#L439-L505)
-* **Inputs**: `(sock, chatId, starterJid, mentionedJids, BOT_MARKER, m)`
-* **Outputs**: Creates a session, registers color mappings, returns rendered image board
-
-```javascript
-startGame: async (sock, chatId, starterJid, mentionedJids, BOT_MARKER, m) => {
-  const allPlayers = [starterJid, ...mentionedJids];
-  const game = new LudoGame(chatId, allPlayers, sock);
-  activeGames.set(chatId, game);
-  
-  const imageBuffer = await renderBoard(game, sock);
-  // ... formats color emojis and players info, sends message
-}
-```
-
-Inside the `LudoGame` constructor:
-```javascript
-class LudoGame {
-  constructor(chatId, playerJids, sock) {
-    this.chatId = chatId;
-    const colors = ['red', 'green', 'yellow', 'blue'];
-    this.players = playerJids.map((jid, idx) => ({
-      fullJid: jid,
-      color: colors[idx],
-      pieces: [
-        { id: 1, pos: -1, isHome: false },
-        { id: 2, pos: -1, isHome: false },
-        { id: 3, pos: -1, isHome: false },
-        { id: 4, pos: -1, isHome: false },
-      ]
-    }));
-    this.turnIndex = 0;
-    this.lastRoll = null;
-    // ... handles active turn state & game properties
-  }
-}
-```
-
----
-
-### Step 4: Turn Rolling and Piece Movements
-* **File Path**: [ludo.js](https://github.com/BrainMell/whatsapp-bot/blob/main/core/games/ludo.js#L507-L635)
-* **Inputs**: `(sock, chatId, senderJid, BOT_MARKER, m)` (via `rollDice` or `movePiece`)
-* **Outputs**: Performs random rolls, moves pieces, handles wins and captures, renders updated board
-
-```javascript
-rollDice: async (sock, chatId, senderJid, BOT_MARKER, m) => {
-  const game = activeGames.get(chatId);
-  if (normalizeJid(game.getCurrentPlayer().fullJid) !== normalizeJid(senderJid)) return reply("Not your turn!");
-  
-  const rollResult = game.rollDice();
-  const movablePieces = game.getMovablePieces(player);
-  
-  if (rollResult.burned) {
-    game.nextTurn();
-  } else if (movablePieces.length === 1) {
-    // Auto-moves if only one piece is movable
-    const moveResult = game.movePiece(player, movablePieces[0]);
-    if (moveResult.won) {
-      economy.addMoney(player.fullJid, 500); // 500 Zeni reward
-      activeGames.delete(chatId);
-    }
-  }
-  // ... renders and sends the new board canvas image to group
-}
-```
-
----
-
-## 4. How to Modify
-* **Winner Zeni Payout**: Edit reward amount paid upon victory in [ludo.js](https://github.com/BrainMell/whatsapp-bot/blob/main/core/games/ludo.js#L603):
-  ```javascript
-  const reward = 500;
-  economy.addMoney(player.fullJid, reward);
-  ```
-* **Consecutive Sixes Rule**: Modify the consecutive 6s threshold or turn-burn check inside `rollDice()` in `LudoGame` (around line 215) in [ludo.js](https://github.com/BrainMell/whatsapp-bot/blob/main/core/games/ludo.js).
-* **Board Rendering Visuals**: Update board size, slot colors, token drawing shapes, or path mapping in the canvas drawing sections of [ludo.js](https://github.com/BrainMell/whatsapp-bot/blob/main/core/games/ludo.js) (lines 129-199).
-
-
-
-
-
-
-
-
-
-
----
-
-
-
-
-
-
-
-
-
-# **Noob Readthrough**
-
-This section is dedicated to complete beginners. If you have never programmed before, this guide will explain the general programming concepts used in the code snippets above, how they work in practice, why we use them in this project, and what happens if you change or remove them.
-
-### Concept 1: Conditional Statements
-Conditional statements are used to execute different blocks of code based on certain conditions. They allow the program to make decisions and respond accordingly.
-**General Example**
-```javascript
-let x = 5;
-if (x > 10) {
-  console.log("x is greater than 10");
-} else {
-  console.log("x is less than or equal to 10");
-}
-```
-**In Our Code**
-```javascript
-if (lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} ludo start`)) {
-  // ...
-}
-```
-**How it works here**: The code checks if the input message starts with a specific prefix and command. If it does, the code inside the if statement is executed.
-**Why it's used**: Conditional statements are used to handle different scenarios and make decisions based on user input or other conditions.
-**If you change/remove it**: If you remove this conditional statement, the code will not be able to check for the specific command and will not execute the corresponding code. If you change the condition, the code will respond differently to user input.
-
----
-### Concept 2: Variables and Data Types
-Variables are used to store and manipulate data in a program. JavaScript has various data types, including strings, numbers, booleans, arrays, and objects.
-**General Example**
-```javascript
-let name = "John";
-let age = 30;
-let isAdmin = true;
-```
-**In Our Code**
-```javascript
-let mentionedJids = m.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
-const totalPlayers = mentionedJids.length + 1;
-```
-**How it works here**: The code declares variables to store the mentioned JIDs, total players, and other data. The variables are used to store and manipulate the data throughout the code.
-**Why it's used**: Variables are used to store and manipulate data, making it easier to write and understand the code.
-**If you change/remove it**: If you remove or change a variable, the code may not work as expected, and errors may occur.
-
----
-### Concept 3: Array Methods
-Array methods are used to manipulate and interact with arrays in JavaScript. Common array methods include `map()`, `filter()`, and `length`.
-**General Example**
-```javascript
-let numbers = [1, 2, 3, 4, 5];
-let doubleNumbers = numbers.map(num => num * 2);
-```
-**In Our Code**
-```javascript
-const allPlayers = [starterJid, ...mentionedJids];
-```
-**How it works here**: The code uses the spread operator (`...`) to combine the `starterJid` and `mentionedJids` arrays into a new array `allPlayers`.
-**Why it's used**: Array methods are used to manipulate and interact with arrays, making it easier to work with collections of data.
-**If you change/remove it**: If you remove or change the array method, the code may not work as expected, and errors may occur.
-
----
-### Concept 4: Classes and Objects
-Classes and objects are used to define and create custom data types in JavaScript. Classes define the structure and behavior of an object, while objects are instances of a class.
-**General Example**
-```javascript
-class Person {
-  constructor(name, age) {
-    this.name = name;
-    this.age = age;
-  }
-}
-
-let person = new Person("John", 30);
-```
-**In Our Code**
-```javascript
-class LudoGame {
-  constructor(chatId, playerJids, sock) {
-    // ...
-  }
-}
-```
-**How it works here**: The code defines a `LudoGame` class to represent a game of Ludo. The class has properties and methods that define the game's behavior.
-**Why it's used**: Classes and objects are used to define and create custom data types, making it easier to organize and structure code.
-**If you change/remove it**: If you remove or change the class, the code will not be able to create instances of the game, and errors may occur.
-
----
-### Concept 5: Async/Await and Promises
-Async/await and promises are used to handle asynchronous code in JavaScript. Promises represent a value that may not be available yet, while async/await provides a way to write asynchronous code that is easier to read and maintain.
-**General Example**
-```javascript
-function delayedLog() {
-  return new Promise(resolve => {
-    setTimeout(() => {
-      console.log("Delayed log");
-      resolve();
-    }, 2000);
-  });
-}
-
-async function main() {
-  await delayedLog();
-  console.log("Main function finished");
-}
-```
-**In Our Code**
-```javascript
-const result = await ludo.startGame(sock, chatId, senderJid, mentionedJids, BOT_MARKER, m);
-```
-**How it works here**: The code uses async/await to wait for the `startGame` method to complete before continuing with the rest of the code.
-**Why it's used**: Async/await and promises are used to handle asynchronous code, making it easier to write and maintain code that interacts with external resources or performs time-consuming operations.
-**If you change/remove it**: If you remove or change the async/await syntax, the code may not work as expected, and errors may occur.
-
----
-### Concept 6: Destructuring
-Destructuring is a syntax feature in JavaScript that allows you to extract values from arrays and objects and assign them to variables.
-**General Example**
-```javascript
-let person = { name: "John", age: 30 };
-let { name, age } = person;
-```
-**In Our Code**
-```javascript
-const { fullJid, color, pieces } = this.players[idx];
-```
-**How it works here**: The code uses destructuring to extract the `fullJid`, `color`, and `pieces` properties from the `players` array and assign them to variables.
-**Why it's used**: Destructuring is used to simplify code and make it easier to extract values from complex data structures.
-**If you change/remove it**: If you remove or change the destructuring syntax, the code may not work as expected, and errors may occur.
-
----
-### Concept 7: Functions and Function Calls
-Functions are reusable blocks of code that take arguments and return values. Function calls are used to invoke a function and pass arguments to it.
-**General Example**
-```javascript
-function greet(name) {
-  console.log(`Hello, ${name}!`);
-}
-
-greet("John");
-```
-**In Our Code**
-```javascript
-const result = await ludo.startGame(sock, chatId, senderJid, mentionedJids, BOT_MARKER, m);
-```
-**How it works here**: The code calls the `startGame` function and passes arguments to it. The function returns a promise that is awaited using async/await syntax.
-**Why it's used**: Functions and function calls are used to organize and reuse code, making it easier to write and maintain complex programs.
-**If you change/remove it**: If you remove or change the function call, the code will not be able to invoke the function, and errors may occur.
-
----
-### Concept 8: String Methods
-String methods are used to manipulate and interact with strings in JavaScript. Common string methods include `startsWith()`, `toLowerCase()`, and `toUpperCase()`.
-**General Example**
-```javascript
-let str = "Hello, World!";
-if (str.startsWith("Hello")) {
-  console.log("The string starts with Hello");
-}
-```
-**In Our Code**
-```javascript
-if (lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} ludo start`)) {
-  // ...
-}
-```
-**How it works here**: The code uses the `startsWith()` method to check if the input message starts with a specific prefix and command.
-**Why it's used**: String methods are used to manipulate and interact with strings, making it easier to work with text data.
-**If you change/remove it**: If you remove or change the string method, the code may not work as expected, and errors may occur.
-
----
-### Concept 9: Nullish Coalescing Operator
-The nullish coalescing operator (`||`) is used to provide a default value when a variable or expression is null or undefined.
-**General Example**
-```javascript
-let name = null;
-let fullName = name || "Unknown";
-```
-**In Our Code**
-```javascript
-let mentionedJids = m.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
-```
-**How it works here**: The code uses the nullish coalescing operator to provide an empty array as a default value when `mentionedJid` is null or undefined.
-**Why it's used**: The nullish coalescing operator is used to provide a default value and avoid null pointer exceptions.
-**If you change/remove it**: If you remove or change the nullish coalescing operator, the code may throw a null pointer exception or produce unexpected results.
-
----
-### Concept 10: Optional Chaining Operator
-The optional chaining operator (`?.`) is used to access properties of an object that may be null or undefined.
-**General Example**
-```javascript
-let person = { name: "John" };
-let fullName = person?.name;
-```
-**In Our Code**
-```javascript
-let mentionedJids = m.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
-```
-**How it works here**: The code uses the optional chaining operator to access the `mentionedJid` property of the `contextInfo` object, which may be null or undefined.
-**Why it's used**: The optional chaining operator is used to avoid null pointer exceptions and provide a safe way to access properties of an object.
-**If you change/remove it**: If you remove or change the optional chaining operator, the code may throw a null pointer exception or produce unexpected results.
+- **Pure engine vs command layer**: `engine.js` never talks to WhatsApp, so `scripts/ludo_engine_test.js` can play 200 random games
+  in a second. If you put chat code in it, you lose that.
+- **`withLock`**: a promise chain per chat. Without it, two people typing `roll` at once could both pass the checks while the first
+  one is still rendering a clip.
+- **`generator functions` (`function*`) in `anim.js`**: each `yield` hands one video frame to ffmpeg, letting the bot breathe between frames.
+- **`.catch(() => {})` on `pendingMove`**: the render starts early; if it fails before we await it, Node would otherwise report an
+  unhandled rejection. The real error is handled where it is awaited.
+- **Timers**: every game has one idle `setTimeout` (`game.timeout`), cleared in `dispose()` on every exit path.

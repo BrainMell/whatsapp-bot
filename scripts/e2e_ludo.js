@@ -75,9 +75,8 @@ async function main() {
   record('T4c pieces removed', leaver.pieces.every((p) => p.forfeited === true));
 
   // T5 - nextTurn skips forfeited: force turn onto forfeited player then advance
-  game.hasExtraTurn = false;
   game.currentTurnIndex = game.players.indexOf(leaver);
-  game.nextTurn();
+  game.passTurn();
   record('T5 nextTurn skips forfeited', !game.isForfeited(game.getCurrentPlayer()));
 
   // T6 - group departure (kick) = forfeit via hook
@@ -117,28 +116,27 @@ async function main() {
   const r11 = await ludo.leaveGame(sock3, chat3, P3, BOT_MARKER, { key: { id: 'x' } });
   record('T11 non-player leave rejected', r11.success === false && /not in this game/i.test(r11.message));
 
-  // T12 - dice+move happy path: force a 6, enter from base
+  // T12 - dice+move happy path: force a 6, enter from the yard (new model: progress -1 = yard, 0 = start square)
   game3.currentTurnIndex = 0;
   const p1 = game3.players[0];
-  game3.lastRoll = 0; game3.consecutiveSixes = 0; game3.hasExtraTurn = false;
-  game3.lastRoll = 6;
+  game3.lastRoll = 6; game3.awaitingMove = true;
   const mv = game3.movePiece(p1, 1);
-  record('T12 six enters from base', mv.success === true && mv.fromBase === true && p1.pieces[0].position === 0, JSON.stringify(mv));
+  record('T12 six enters from base', mv.success === true && mv.fromBase === true && p1.pieces[0].progress === 0, JSON.stringify(mv));
 
-  // T13 - capture on start occupied by opponent? place P2 piece on pos 0 (unsafe? 0 IS safe) use pos 5
-  game3.players[1].pieces[0].inBase = false; game3.players[1].pieces[0].position = 8;
-  p1.pieces[0].position = 3; p1.pieces[0].inBase = false;
-  game3.lastRoll = 5;
+  // T13 - capture: red piece 9 + 1 lands on ring 10 where the yellow piece (progress 36 = ring 10) sits
+  game3.currentTurnIndex = 0;
+  p1.pieces[0].progress = 9; game3.players[1].pieces[0].progress = 36;
+  game3.lastRoll = 1; game3.awaitingMove = true;
   const mv2 = game3.movePiece(p1, 1);
-  record('T13 capture sends back', mv2.success === true && mv2.captured === true && game3.players[1].pieces[0].inBase === true, JSON.stringify(mv2));
+  record('T13 capture sends back', mv2.success === true && mv2.captured.length === 1 && game3.players[1].pieces[0].progress === -1, JSON.stringify(mv2));
 
-  // T14 - wall blocks: two green pieces on pos 20
-  game3.players[1].pieces[0].position = 20; game3.players[1].pieces[0].inBase = false;
-  game3.players[1].pieces[1].inBase = false; game3.players[1].pieces[1].position = 20;
-  p1.pieces[0].position = 18;
-  game3.lastRoll = 2;
+  // T14 - wall blocks: two yellow pieces on ring 20 (progress 46); red 18 + 3 would pass ring 20
+  game3.currentTurnIndex = 0;
+  game3.players[1].pieces[0].progress = 46; game3.players[1].pieces[1].progress = 46;
+  p1.pieces[0].progress = 18;
+  game3.lastRoll = 3; game3.awaitingMove = true;
   const mv3 = game3.movePiece(p1, 1);
-  record('T14 wall blocks non-safe', mv3.success === false && /WALL BLOCKED/i.test(mv3.error), JSON.stringify(mv3));
+  record('T14 wall blocks passing', mv3.success === false && /wall/i.test(mv3.error), JSON.stringify(mv3));
 
   // T15 - forfeited player cannot roll/move
   game3.forfeitPlayer(p1.jid);
