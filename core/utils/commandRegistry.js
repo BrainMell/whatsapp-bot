@@ -271,6 +271,7 @@ const COMMAND_REGISTRY = {
   ECONOMY: [
     { cmd: 'register', desc: 'Sign up for the bot: wallet, games and profile. The RPG opens with awaken.', usage: 'register <nickname>' },
     { cmd: 'purse', desc: 'RPG: show your bronze, silver and gold coins.', usage: 'purse' },
+    { cmd: 'cointrade', desc: 'RPG: trade coins for Zeni with another awakened player (they accept or decline).', usage: 'cointrade @user 5s for 2000z' },
     { cmd: 'givecoin', desc: 'RPG: send coins to another awakened player (100 bronze = 1 silver, 100 silver = 1 gold).', usage: 'givecoin @user 5g 3s 2b' },
     { cmd: 'balance', desc: 'Check your current Wallet and Bank balances.', usage: 'balance' },
     { cmd: 'bal', desc: 'Alias for balance.', usage: 'bal' },
