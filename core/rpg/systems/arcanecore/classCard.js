@@ -101,8 +101,7 @@ async function renderClassCard({ core, classes, rec, corePng }) {
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     }
   }
-  ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '21px sans-serif';
-  ctx.fillText('Emblems: game-icons.net (CC BY 3.0) - Lorc', W / 2, H - 12);
+  // Attribution (CC BY 3.0) lives in the file header above and in rpgasset/ASSET_LICENSES.md, not on the image.
   return cv.toBuffer('image/png');
 }
 
