@@ -1432,8 +1432,10 @@ function removeMoney(userId, amount, description = "Money Removed") {
 }
 
 const COIN_MIGRATION_CAP = 100000;
-const COIN_SILVER = 10;
-const COIN_GOLD = 100;
+// 1 silver = 100 bronze, 1 gold = 10,000 bronze (gold is the high-tier coin; bronze is the base).
+// Balances are stored in bronze, so changing these only changes how amounts are shown/parsed.
+const COIN_SILVER = 100;
+const COIN_GOLD = 10000;
 
 function ensureCoins(user) {
   if (!user) return;

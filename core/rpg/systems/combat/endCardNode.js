@@ -505,9 +505,7 @@ function ground(c, theme, cx, gy, rx, win) {
 }
 
 function coinText(n) {
-  const g = Math.floor(n / 100);
-  const sv = Math.floor((n % 100) / 10);
-  const b = n % 10;
+  const { gold: g, silver: sv, bronze: b } = require('../economy/economy').splitCoins(n);
   const parts = [];
   if (g) parts.push(`${g.toLocaleString('en-US')}g`);
   if (sv) parts.push(`${sv}s`);

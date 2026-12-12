@@ -137,7 +137,7 @@ function divider(c, x, y, w) {
 
 function split(bronze) {
   const n = Math.max(0, Math.floor(Number(bronze) || 0));
-  return { gold: Math.floor(n / 100), silver: Math.floor((n % 100) / 10), bronze: n % 10 };
+  return require('./economy').splitCoins(n);
 }
 
 function column(c, cx, top, kind, count, W) {
