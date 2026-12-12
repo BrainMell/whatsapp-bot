@@ -212,6 +212,7 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
     const shown = await chosenCardMedia(deps, sock, chatId, marker, quoted, g.card, cap);
     if (!shown) await send(cap);
     if (offer.kind === 'starter') {
+      console.log(`[Awakening] summon picked ${jid}: classPending=${st.classPending} canChooseClass=${canChooseClass(user)} class=${user.class || 'none'}`);
       if (st.classPending && canChooseClass(user)) {
         st.offer = { ids: starterClasses().map((c) => c.id), kind: 'class' }; deps.economy.scheduleSave(jid);
         await sendClassCard(deps, sock, chatId, marker, quoted, user, prefix);
@@ -236,6 +237,7 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
   st.starterPassive = pid;
   const ids = offerSummons(st.seed + '#starter', ['COMMON'], (id) => ownedSummon(user, id), 4);
   st.classPending = canChooseClass(user);              // step 3 (class) is offered AFTER the summon is picked
+  console.log(`[Awakening] first awakening ${jid}: class=${user.class || 'none'} level=${user.level ?? (user.progression && user.progression.level)} skills=${Object.keys(user.skills || {}).length} -> classPending=${st.classPending} (build: no-class-can-choose)`);
   st.offer = ids.length ? { ids, kind: 'starter' } : null;
   deps.economy.scheduleSave(jid);
   try { await deps.arcane.revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, gp, []); } catch (e) { console.warn('[Awakening] reveal failed:', e && e.message ? e.message : e); }
