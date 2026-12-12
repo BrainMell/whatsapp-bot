@@ -379,6 +379,10 @@ function column(c, cx, top, kind, count, P) {
 function renderPurse(o) {
   ensureFonts();
   const P = paletteFor(o.style);
+  try {
+    const themed = require('./purseThemes').render(P, o);
+    if (themed) return themed;
+  } catch (e) { console.error('[purseThemes] fallback to default card:', e.message); }
   const W = 1000;
   const H = 800;
   const cv = createCanvas(W, H);
@@ -671,4 +675,4 @@ function renderTrade(o) {
   return cv.toBuffer('image/jpeg', { quality: 0.93 });
 }
 
-module.exports = { renderPurse, renderTransfer, renderTrade, paletteFor, PALETTES };
+module.exports = { _h: { METAL, coin, coinHeap, rr, fit, spaced, rgba, TITLE, LABEL, BODY, split, diamond }, renderPurse, renderTransfer, renderTrade, paletteFor, PALETTES };
