@@ -4955,14 +4955,14 @@ function _deathCaption(item, state) {
     const names = grp.map((g) => `*${(g && g.name) || 'The enemy'}*`);
     const last = names.pop();
     const boss = grp.some((g) => g && (g.isBoss || g.boss || /boss/i.test(String(g.rank || g.tier || ''))));
-    cap = `☠️ ${names.join(', ')} & ${last} ${boss ? 'are destroyed!' : 'fall!'}`;
+    cap = `⚔️ *WAR LOG* · TURN ${_roundNumber(state)} · SLAIN\n☠️ ${names.join(', ')} & ${last} ${boss ? 'are destroyed!' : 'fall!'}`;
   } else {
-    cap = `☠️ *${item.e.name || 'The enemy'}* ${item.boss ? 'is destroyed!' : 'falls!'}`;
+    cap = `⚔️ *WAR LOG* · TURN ${_roundNumber(state)} · SLAIN\n☠️ *${item.e.name || 'The enemy'}* ${item.boss ? 'is destroyed!' : 'falls!'}`;
   }
   const logs = state && Array.isArray(state._lastTurnLog) ? state._lastTurnLog.filter(Boolean) : [];
   if (logs.length) {
     const shown = logs.slice(-6);
-    cap += '\n📜 *COMBAT LOG*\n' + shown.map((l) => '» ' + String(l)).join('\n');
+    cap += '\n' + shown.map((l) => '» ' + String(l)).join('\n');
   }
   return cap;
 }
@@ -7556,7 +7556,7 @@ async function nextTurn(sock, lastTurnInfo = null, sessionKey) {
             || (combatIntegration.generateTurnCaption
               ? combatIntegration.generateTurnCaption(state.players, state.enemies, lastTurnInfo || {})
               : null)
-            || `🎮 *TURN ${(lastTurnInfo && lastTurnInfo.turnNumber) || '?'}* — the battle moves on.`;
+            || `⚔️ *WAR LOG* · TURN ${(lastTurnInfo && lastTurnInfo.turnNumber) || '?'}\nthe battle moves on.`;
           await boundedSend(sock, state.chatId, { text: caption });
         } catch (e) {
           console.error('nextTurn text fallback failed:', e.message);
@@ -7573,7 +7573,7 @@ async function nextTurn(sock, lastTurnInfo = null, sessionKey) {
         try {
           const caption = combatIntegration.generateTurnCaption
             ? combatIntegration.generateTurnCaption(state.players, state.enemies, lastTurnInfo)
-            : `🎮 *TURN ${lastTurnInfo.turnNumber || '?'}*`;
+            : `⚔️ *WAR LOG* · TURN ${lastTurnInfo.turnNumber || '?'}`;
           await boundedSend(sock, state.chatId, { text: caption });
         } catch (e) {}
       }
