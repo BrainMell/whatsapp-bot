@@ -7387,6 +7387,7 @@ async function handleDeath(
 
   if (!entity.isEnemy) {
     // Player death
+    if (lastKiller && lastKiller !== "The Infection") entity._deathCause = String(lastKiller);   // fallback for the defeat caption when no enemy turn card recorded the blow
     if (state.mode === "PERMADEATH" || state.mode === "HARDCORE") {
       // Callback to index.js to record in graveyard
       if (state.onHardcoreDeath) {

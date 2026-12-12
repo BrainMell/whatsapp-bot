@@ -327,6 +327,10 @@ async function renderCombatEnd(players, enemies, victory, rewards = null, option
         // primary enemy = the beefiest one on the field (boss battles have one)
         const e0 = (enemies || []).slice().sort((a, b) =>
             (Number(b?.stats?.maxHp || b?.maxHp) || 0) - (Number(a?.stats?.maxHp || a?.maxHp) || 0))[0] || {};
+        // defeat: the card shows (and names) the enemy that actually landed the final blow, not just the beefiest one
+        const lastBlow = !victory ? lastBlowOf(players) : null;
+        const eK = lastBlow && lastBlow.killerEntity && (enemies || []).includes(lastBlow.killerEntity) ? lastBlow.killerEntity : null;
+        const eShow = eK || e0;
         if (process.env.END_CARD_GO !== '1') {
             try {
                 const classOf = (p) => String(p.class?.id || p.class || '').toUpperCase();
@@ -345,17 +349,19 @@ async function renderCombatEnd(players, enemies, victory, rewards = null, option
                     party,
                     leadEntity: p0,
                     enemy: {
-                        name: e0.name || e0.id || '',
-                        level: Math.floor(Number(e0.level || e0.stats?.level) || 0),
-                        spriteIndex: Math.floor(Number(e0.spriteIndex) || 0),
-                        isBoss: Boolean(e0.isBoss),
-                        bossId: e0.bossId,
-                        species: String(e0.species || ((e0.isWildSummon || e0._isSummon) ? (e0.speciesId || e0.id) : '') || ''),
-                        entity: e0,
+                        name: eShow.name || eShow.id || '',
+                        level: Math.floor(Number(eShow.level || eShow.stats?.level) || 0),
+                        spriteIndex: Math.floor(Number(eShow.spriteIndex) || 0),
+                        position: Math.max(0, (enemies || []).indexOf(eShow)),
+                        isBoss: Boolean(eShow.isBoss),
+                        bossId: eShow.bossId,
+                        species: String(eShow.species || ((eShow.isWildSummon || eShow._isSummon) ? (eShow.speciesId || eShow.id) : '') || ''),
+                        entity: eShow,
                     },
                     rank: String(options.rank || ''),
                     floor: Math.floor(Number(options.floor) || 0),
                     background: options.backgroundPath ? options.backgroundPath.split(/[\\/]/).pop() : '',
+                    lastBlow: lastBlow ? { killer: lastBlow.killer, skill: lastBlow.skill, damage: lastBlow.damage, crit: lastBlow.crit, victim: lastBlow.victim } : null,
                 });
                 if (buffer && buffer.length) return { success: true, buffer };
             } catch (nodeErr) {
@@ -578,7 +584,46 @@ function buildTurnHints(prefix, usableItems) {
     return out;
 }
 
+// 2026-12-12 (owner: "before I get defeated I don't know what even killed me or how"): remember WHAT landed the blow that
+// dropped a player (enemy, skill, damage, crit) and say so on that turn's card and again on the defeat card/caption.
+function registerKillingBlow(players, turnInfo) {
+    try {
+        if (!turnInfo || !turnInfo.actor || !turnInfo.actor.isEnemy) return;
+        const tgt = turnInfo.target;
+        const hitSet = Array.isArray(turnInfo.targets) && turnInfo.targets.length > 1 ? turnInfo.targets : null;
+        for (const p of players || []) {
+            if (!p || p._isSummon || p._lastBlow) continue;
+            const hp = Number(p.currentHP ?? p.stats?.hp);
+            if (!(p.isDead || hp <= 0)) continue;
+            // a player that was already down before this action (DoT etc.) must not be blamed on this attacker
+            if (!hitSet && tgt && !tgt.isEnemy && tgt !== p) continue;
+            const act = turnInfo.action || {};
+            const skill = String(act.name || '').trim();
+            p._lastBlow = {
+                victim: p.name, killer: String(turnInfo.actor.name || 'An enemy').trim(),
+                skill: /^(basic attack|failed attack|missed attack)$/i.test(skill) ? '' : skill,
+                damage: Math.max(0, Math.floor(Number(turnInfo.damage) || 0)), crit: !!turnInfo.isCrit,
+                turn: turnInfo.turnNumber, killerEntity: turnInfo.actor,
+            };
+        }
+    } catch (e) { /* cosmetic */ }
+}
+function blowText(b) {
+    if (!b) return '';
+    const dmg = b.damage > 0 ? ` (${b.damage.toLocaleString('en-US')} damage${b.crit ? ', CRIT' : ''})` : '';
+    return `*${b.killer}*${b.skill ? ` with *${b.skill}*` : ''}${dmg}`;
+}
+function lastBlowOf(players) {
+    const all = (players || []).filter((p) => p && p._lastBlow).map((p) => p._lastBlow);
+    return all.length ? all.sort((x, y) => (Number(y.turn) || 0) - (Number(x.turn) || 0))[0] : null;
+}
 function generateTurnCaption(players, enemies, turnInfo) {
+    registerKillingBlow(players, turnInfo);
+    const base = generateTurnCaptionBase(players, enemies, turnInfo);
+    const hit = (players || []).find((p) => p && p._lastBlow && turnInfo && p._lastBlow.turn === turnInfo.turnNumber && p._lastBlow.killerEntity === turnInfo.actor);
+    return hit ? `${base}\n\n\u2620\uFE0F *${hit._lastBlow.victim}* was struck down by ${blowText(hit._lastBlow)}` : base;
+}
+function generateTurnCaptionBase(players, enemies, turnInfo) {
     // 💡 STYLE A "WAR LOG" (owner pick, 2026-10-20): the per-turn narration
     // that used to go out as a separate text bubble (guildAdventure
     // performAction) rides INSIDE the battle-image caption — ONE message per
@@ -704,6 +749,9 @@ function generateEndCaption(players, enemies, victory, rewards) {
         let caption = `💀 *PARTY WIPED* 💀\n\n`;
         caption += `_The party falls into darkness..._\n\n`;
         caption += `💀 ${players.map(p => p.name).join(', ')} ${players.length === 1 ? 'has' : 'have'} been defeated.\n`;
+        const fb = lastBlowOf(players);
+        if (fb) caption += `\n\u2620\uFE0F *Final blow:* ${fb.victim} was struck down by ${blowText(fb)}\n`;
+        else { const dc = (players || []).find((p) => p && p._deathCause); if (dc) caption += `\n\u2620\uFE0F *${dc.name}* fell to ${dc._deathCause}\n`; }
         return caption;
     }
 }
@@ -774,11 +822,13 @@ async function generateCombatScene(players, enemies, phase, options = {}) {
 
     switch (phase) {
         case 'START':
+            for (const p of players || []) { if (p) { delete p._lastBlow; delete p._deathCause; } }   // a new fight starts with a clean killing-blow record
             imageResult = await renderCombatStart(players, enemies, { ...encounterInfo, floor, summons, combatState });
             caption = generateStartCaption(players, enemies, encounterInfo);
             break;
 
         case 'TURN':
+            registerKillingBlow(players, turnInfo);
             imageResult = await renderCombatTurn(players, enemies, turnInfo, {
                 backgroundPath, rank, floor, summons, combatState,
                 // Pass full arrays so buildAnimationAction can resolve actor/target indices

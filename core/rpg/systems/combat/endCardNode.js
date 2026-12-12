@@ -6,6 +6,7 @@ const { createCanvas, loadImage } = require('canvas');
 const RPGASSET = path.join(__dirname, '..', '..', '..', 'rpgasset');
 const ENV_DIR = path.join(RPGASSET, 'environment');
 const FONT_DIR = path.join(RPGASSET, 'fonts');
+const facing = require('./enemySpriteResolver');
 const W = 1000;
 const H = 1180;
 
@@ -442,6 +443,9 @@ async function enemyArt(enemy) {
       const sp = await scene.resolveSummonArt(enemy.species);
       if (sp) return sp;
     }
+    // combat's own choice first (same name/level/index rules as the Go service), abyss resolver only as a fallback
+    const same = require('./enemySpriteResolver').resolveEnemyArtLikeCombat({ name: enemy.name, level: enemy.level, spriteIndex: enemy.spriteIndex, position: enemy.position, isBoss: enemy.isBoss });
+    if (same) return same;
     return scene.resolveEnemyArt(enemy.entity || { name: enemy.name, spriteIndex: enemy.spriteIndex, isBoss: enemy.isBoss, bossId: enemy.bossId }) || null;
   } catch (e) { return null; }
 }
@@ -563,29 +567,34 @@ async function renderEndCard(o = {}) {
     sub = enemyName ? `SLAIN BY ${enemyName.toUpperCase()}` : 'THE DUNGEON KEEPS ITS DEAD';
   }
   ribbonRule(c, T, 262, sub);
+  if (!win && o.lastBlow && (o.lastBlow.skill || o.lastBlow.damage)) {
+    const lb = o.lastBlow;
+    const line = `${lb.victim ? lb.victim + ' \u00b7 ' : ''}${lb.skill ? lb.skill : 'a killing blow'}${lb.damage ? ' \u00b7 ' + lb.damage.toLocaleString('en-US') + ' damage' : ''}${lb.crit ? ' \u00b7 CRIT' : ''}`;
+    c.save(); c.textAlign = 'center'; c.fillStyle = T.sub; fitText(c, line, BODY_FONT, W - 160, 30, 18); c.fillText(line, W / 2, 312); c.restore();
+  }
 
   const gy = 735;
   const earth = await Promise.all(party.slice(0, 3).map(partyArt));
   const enemyImg = enemyName || enemy.species ? await enemyArt(enemy) : null;
 
   if (win) {
-    if (enemyImg) await drawActor(c, enemyImg, 800, gy - 6, 250, { flip: true, gray: true, alpha: 0.5 });
+    if (enemyImg) await drawActor(c, enemyImg, 800, gy - 6, 250, { flip: facing.flipForEnemy(enemyImg.file), gray: true, alpha: 0.5 });
     const slots = party.slice(0, 3).length === 1 ? [[430, 470]]
       : party.slice(0, 3).length === 2 ? [[340, 420], [560, 400]]
         : [[300, 390], [500, 440], [690, 380]];
     for (let i = 0; i < Math.min(3, party.length); i++) {
       const [cx, h] = slots[i];
       ground(c, T, cx, gy, 190, true);
-      await drawActor(c, earth[i], cx, gy, h, { flip: false });
+      await drawActor(c, earth[i], cx, gy, h, { flip: !!(earth[i] && facing.flipForPlayer(earth[i].file)) });
     }
     if (lead && lead.hasCore !== false) await coreOrb(c, o.leadEntity, slots[0][0] + 10, gy - slots[0][1] - 34, 34);
   } else {
     ground(c, T, 790, gy, 260, false);
-    if (enemyImg) await drawActor(c, enemyImg, 770, gy, 460, { flip: true });
+    if (enemyImg) await drawActor(c, enemyImg, 770, gy, 460, { flip: facing.flipForEnemy(enemyImg.file) });
     const slots = party.slice(0, 3).length === 1 ? [[300, 330]] : [[230, 300], [420, 280], [140, 260]];
     for (let i = 0; i < Math.min(3, party.length); i++) {
       const [cx, h] = slots[i];
-      await drawActor(c, earth[i], cx, gy + 8, h, { flip: false, gray: true, alpha: 0.78 });
+      await drawActor(c, earth[i], cx, gy + 8, h, { flip: !!(earth[i] && facing.flipForPlayer(earth[i].file)), gray: true, alpha: 0.78 });
     }
     skull(c, 300, gy - 380, 30, 'rgba(255,220,215,0.55)');
   }
