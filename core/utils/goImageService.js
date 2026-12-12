@@ -973,7 +973,7 @@ class GoImageService {
 
     const cachePath = path.join(
       cacheState.dir,
-      crypto.createHash("sha1").update(String(imageUrl)).digest("hex") + ".mp4",
+      crypto.createHash("sha1").update("alpha2|" + String(imageUrl)).digest("hex") + ".mp4",
     );
 
     // 1) disk cache hit -> instant
@@ -1039,10 +1039,8 @@ class GoImageService {
             "ffmpeg",
             [
               "-i", inputPath,
-              "-vf",
-              // fps=12 first: fewer frames to scale/encode, duration preserved,
-              // output stays well under WhatsApp's 16MB video ceiling.
-              "fps=12,scale=800:800:force_original_aspect_ratio=decrease,pad=800:800:(ow-iw)/2:(oh-ih)/2:color=black",
+              "-filter_complex",
+              "[0:v]fps=12,scale=800:800:force_original_aspect_ratio=decrease,format=rgba[fg];color=c=0x0f1017:s=800x800:r=12[bg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,format=yuv420p",
               "-c:v", "libx264",
               "-pix_fmt", "yuv420p",
               "-preset", "ultrafast",
