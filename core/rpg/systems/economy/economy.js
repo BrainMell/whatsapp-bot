@@ -267,7 +267,7 @@ const META_STRIP = ['_id', '__v', 'createdAt', 'updatedAt'];
 // evaporated, wallet 6,500 -> 1,500 while the bank debit stuck). These
 // leaves move as DELTAS ($inc) instead of absolute $set so concurrent
 // credits/debits compose exactly the way the money moved in the real world.
-const COMPOSITING_COUNTER_LEAVES = ['wallet', 'bank', 'eventTokens'];
+const COMPOSITING_COUNTER_LEAVES = ['wallet', 'bank', 'eventTokens', 'coins'];
 
 // ── 47-l3 COUNTER LEDGER (self-healing deltas) ──
 // 2026-10-26 (owner: "pink dildo got 100k from S but her wallet had only 1"):
@@ -1010,21 +1010,18 @@ function registerUser(userId, nickname) {
   
   return {
     success: true,
-    message: `🌌 *WELCOME, ${nickname.toUpperCase()}* 🌌
+    message: `✅ *WELCOME, ${nickname.toUpperCase()}*
 
-The Divine Architect has awakened you as one of the chosen *Adventurers* of the Realms.
+You are signed up. Your account is ready.
 
-${starterClass.icon} *Class:* ${starterClass.name} - ${starterClass.desc}
-💰 *Starter Zeni:* ${getZENI()}${STARTING_BALANCE.toLocaleString()}
-🏆 *Rank:* F-Rank Adventurer
+💰 *Starter wallet:* ${getZENI()}${STARTING_BALANCE.toLocaleString()}
 
 🚀 *Try these first:*
-• \`${botConfig.getPrefix()} quest\` - fight enemies, earn XP & Zeni
-• \`${botConfig.getPrefix()} shop\` - buy your first gear
 • \`${botConfig.getPrefix()} daily\` - free daily reward
+• \`${botConfig.getPrefix()} balance\` - check your wallet
 • \`${botConfig.getPrefix()} menu\` - see everything else
 
-📜 Want the story of this world? \`${botConfig.getPrefix()} lore\``
+🔮 *Want the RPG?* Send \`${botConfig.getPrefix()} awaken\` to awaken your Core. RPG commands stay locked until you do.`
   };
 }
 //========================================
@@ -1429,6 +1426,91 @@ function removeMoney(userId, amount, description = "Money Removed") {
     preWallet, postWallet: user.wallet, description
   });
 
+  scheduleSave(userId);
+  return true;
+}
+
+const COIN_MIGRATION_CAP = 100000;
+const COIN_SILVER = 10;
+const COIN_GOLD = 100;
+
+function ensureCoins(user) {
+  if (!user) return;
+  if (!Number.isFinite(Number(user.coins))) user.coins = 0;
+  if (!user.coinsInit) {
+    user.coinsInit = true;
+    const grant = Math.max(0, Math.min(Math.floor(Number(user.wallet) || 0), COIN_MIGRATION_CAP));
+    if (grant > 0) {
+      user.coins += grant;
+      ledgerMove(user, 'coins', grant);
+    }
+  }
+}
+
+function getCoins(userId) {
+  const user = getUser(userId);
+  if (!user) return 0;
+  ensureCoins(user);
+  return Math.max(0, Math.floor(Number(user.coins) || 0));
+}
+
+function splitCoins(bronze) {
+  const n = Math.max(0, Math.floor(Number(bronze) || 0));
+  return { gold: Math.floor(n / COIN_GOLD), silver: Math.floor((n % COIN_GOLD) / COIN_SILVER), bronze: n % COIN_SILVER };
+}
+
+function formatCoins(bronze) {
+  const n = Math.max(0, Math.floor(Number(bronze) || 0));
+  if (n === 0) return '0b';
+  const c = splitCoins(n);
+  const parts = [];
+  if (c.gold) parts.push(`${c.gold.toLocaleString()}g`);
+  if (c.silver) parts.push(`${c.silver}s`);
+  if (c.bronze) parts.push(`${c.bronze}b`);
+  return parts.join(' ');
+}
+
+function parseCoins(input) {
+  const raw = String(input == null ? '' : input).toLowerCase().replace(/,/g, '').trim();
+  if (!raw) return null;
+  if (/^\d+$/.test(raw)) return parseInt(raw, 10);
+  const re = /(\d+)\s*(gold|g|silver|s|bronze|b)(?![a-z])/g;
+  let total = 0;
+  let used = 0;
+  let m;
+  while ((m = re.exec(raw)) !== null) {
+    const v = parseInt(m[1], 10);
+    const u = m[2][0];
+    total += u === 'g' ? v * COIN_GOLD : u === 's' ? v * COIN_SILVER : v;
+    used += m[0].length;
+  }
+  if (!used) return null;
+  const leftover = raw.replace(re, '').replace(/\s+/g, '');
+  if (leftover) return null;
+  return total > 0 ? total : null;
+}
+
+function addCoins(userId, amount, description = 'Coins Added') {
+  const user = getUser(userId);
+  if (!user) return false;
+  const val = Math.floor(Number(amount));
+  if (!Number.isFinite(val) || val <= 0) return false;
+  ensureCoins(user);
+  user.coins += val;
+  ledgerMove(user, 'coins', val);
+  scheduleSave(userId);
+  return true;
+}
+
+function removeCoins(userId, amount, description = 'Coins Removed') {
+  const user = getUser(userId);
+  if (!user) return false;
+  const val = Math.floor(Number(amount));
+  if (!Number.isFinite(val) || val <= 0) return false;
+  ensureCoins(user);
+  if (user.coins < val) return false;
+  user.coins -= val;
+  ledgerMove(user, 'coins', -val);
   scheduleSave(userId);
   return true;
 }
@@ -3462,6 +3544,14 @@ module.exports = {
   getOrCreateUser,
   logTransaction,
   recordSettlement,
+  getCoins,
+  addCoins,
+  removeCoins,
+  formatCoins,
+  parseCoins,
+  splitCoins,
+  COIN_SILVER,
+  COIN_GOLD,
   ledgerMove, // 47-l3: counter ledger for modules that mutate wallet/bank/eventTokens directly
   ledgerReset, // 47-l3
   checkDailyQuestCap,

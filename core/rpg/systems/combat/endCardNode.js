@@ -666,4 +666,4 @@ async function renderEndCard(o = {}) {
   return cv.toBuffer('image/jpeg', { quality: 0.9 });
 }
 
-module.exports = { renderEndCard };
+module.exports = { renderEndCard, ensureFonts };

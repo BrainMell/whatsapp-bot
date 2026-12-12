@@ -11497,7 +11497,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       const words = lowerTxt.split(' ');
                       const prefixPart = botConfig.getPrefix().toLowerCase();
                       const firstWord = words[0].startsWith(prefixPart) ? words[0].slice(prefixPart.length) : (words[0].startsWith('.') ? words[0].slice(1) : words[0]);
-                      const RPG_CMDS = new Set(['char', 'character', 'stats', 'kills', 'killcount', 'profile', 'me', 'whois', 'cardstyle', 'setdefaultcard', 'status', 'inventory', 'bag', 'inv', 'dismantle', 'equip', 'unequip', 'use', 'enhance', 'blacksmith', 'repair', 'inspect', 'shop', 'buy', 'recipes', 'craft', 'brew', 'forge', 'cook', 'source', 'mine', 'fish', 'fishing', 'cast', 'hunt', 'hunting', 'skill', 'skills', 'skilltree', 'st', 'abilities', 'allocate', 'classes', 'evolve', 'trial', 'quest', 'solo', 'adventure', 'join', 'stop', 'vote', 'raid', 'dungeon', 'abyss', 'world', 'bounty', 'duel', 'challenge', 'pvp', 'combat', 'summon', 'summons', 'summoncards', 'dragonlord', 'dglord', 'dragongod', 'rune', 'clinic', 'heal', 'health', 'hospital', 'rank', 'adventurer', 'monster', 'handbook', 'guide', 'lore', 'leaderboard', 'lb', 'upgrade', 'claim', 'coll', 'info', 'deck', 't2deck', 't2cdeck', 't2coll', 't2edeck', 't2ecoll', 'buycard', 'eshop', 'sc', 'auction', 'bid', 'lock', 'mergeall', 'merge', 'cs', 'cg', 'cltr', 'scc', 'maker', 'burn', 'accept', 'decline', 'cdeck', 'tokens', 'spin', 'tussle', 'chest', 'event', 'setprice', 'esummon', 'fc', 'spawn', 'listitem', 'unlistitem', 'buyitem', 'itemmarket', 'market', 'balance', 'bal', 'daily', 'register', 'deposit', 'withdraw', 'transfer', 'rob', 'bug', 'rich', 'lottery', 'invest', 'investment', 'gamble', 'slots', 'dice', 'coinflip', 'blackjack', 'roulette', 'plinko', 'wheel', 'crash', 'cups', 'scratch', 'rps', 'horse', 'hl', 'mines', 'penalty', 'guess', 'guild', 'reset', 'handbook', 'tutorial', 'core', 'sigils', 'awaken', 'passive', 'passives']);
+                      const RPG_CMDS = new Set(['char', 'character', 'stats', 'kills', 'killcount', 'profile', 'me', 'whois', 'cardstyle', 'setdefaultcard', 'status', 'inventory', 'bag', 'inv', 'dismantle', 'equip', 'unequip', 'use', 'enhance', 'blacksmith', 'repair', 'inspect', 'shop', 'buy', 'recipes', 'craft', 'brew', 'forge', 'cook', 'source', 'mine', 'fish', 'fishing', 'cast', 'hunt', 'hunting', 'skill', 'skills', 'skilltree', 'st', 'abilities', 'allocate', 'classes', 'evolve', 'trial', 'quest', 'solo', 'adventure', 'join', 'stop', 'vote', 'raid', 'dungeon', 'abyss', 'world', 'bounty', 'duel', 'challenge', 'pvp', 'combat', 'summon', 'summons', 'summoncards', 'dragonlord', 'dglord', 'dragongod', 'rune', 'clinic', 'heal', 'health', 'hospital', 'rank', 'adventurer', 'monster', 'handbook', 'guide', 'lore', 'leaderboard', 'lb', 'upgrade', 'claim', 'coll', 'info', 'deck', 't2deck', 't2cdeck', 't2coll', 't2edeck', 't2ecoll', 'buycard', 'eshop', 'sc', 'auction', 'bid', 'lock', 'mergeall', 'merge', 'cs', 'cg', 'cltr', 'scc', 'maker', 'burn', 'accept', 'decline', 'cdeck', 'tokens', 'spin', 'tussle', 'chest', 'event', 'setprice', 'esummon', 'fc', 'spawn', 'listitem', 'unlistitem', 'buyitem', 'itemmarket', 'market', 'purse', 'coins', 'pouch', 'givecoin', 'givecoins', 'paycoin', 'sendcoin', 'balance', 'bal', 'daily', 'register', 'deposit', 'withdraw', 'transfer', 'rob', 'bug', 'rich', 'lottery', 'invest', 'investment', 'gamble', 'slots', 'dice', 'coinflip', 'blackjack', 'roulette', 'plinko', 'wheel', 'crash', 'cups', 'scratch', 'rps', 'horse', 'hl', 'mines', 'penalty', 'guess', 'guild', 'reset', 'handbook', 'tutorial', 'core', 'sigils', 'awaken', 'passive', 'passives']);
                       const isRpg = RPG_CMDS.has(firstWord.toLowerCase());
                       if (isRpg) {
                         const bypass = await testerSystem.canBypassRpgLock(senderJid, chatId);
@@ -11890,6 +11890,14 @@ _💡 Reply with another number from your search list!_`.trim();
                         sock, chatId, sub: cmdArgs[1], prefix: botConfig.getPrefix(),
                       }).catch(() => {});
                     } catch (e) { /* tutorial must never break commands */ }
+
+                    try {
+                      const _coinCmds = require('./rpg/systems/economy/coinCommands');
+                      if (_coinCmds.RPG_GATED.has(String(primaryCmd || '').toLowerCase()) && economy.isRegistered(senderJid) && !_coinCmds.isAwakened(senderJid) && !require('./rpg/systems/meta/tutorial').hasSession(senderJid)) {
+                        await sock.sendMessage(chatId, { text: BOT_MARKER + _coinCmds.gateMessage(botConfig.getPrefix()) }, { quoted: m });
+                        return;
+                      }
+                    } catch (e) { console.warn('[AwakenGate]', e && e.message ? e.message : e); }
 
                     const disabledCat = isCommandDisabled(primaryCmd, botConfig.getBotId());
                   // 💡 PHASE 7 FIX 2026-08-29: RPG TEST MODE LOCK - fixed category lookup
@@ -13430,6 +13438,26 @@ _💡 Reply with another number from your search list!_`.trim();
                         );
                         return;
                       }
+                    }
+
+                    if (primaryCmd === "purse" || primaryCmd === "coins" || primaryCmd === "pouch") {
+                      if (!economy.isRegistered(senderJid)) {
+                        await sock.sendMessage(chatId, { text: BOT_MARKER + `❌ You need to register first!\n\nType: \`${botConfig.getPrefix()} register <nickname>\`` });
+                        return;
+                      }
+                      await require('./rpg/systems/economy/coinCommands').purse(sock, chatId, senderJid, BOT_MARKER, botConfig.getPrefix(), m);
+                      return;
+                    }
+
+                    if (primaryCmd === "givecoin" || primaryCmd === "givecoins" || primaryCmd === "paycoin" || primaryCmd === "sendcoin") {
+                      if (!economy.isRegistered(senderJid)) {
+                        await sock.sendMessage(chatId, { text: BOT_MARKER + `❌ You need to register first!\n\nType: \`${botConfig.getPrefix()} register <nickname>\`` });
+                        return;
+                      }
+                      const _gt = getMentionOrReply(m);
+                      const _amt = cmdArgs.slice(1).filter((a) => !/^@/.test(a)).join(' ');
+                      await require('./rpg/systems/economy/coinCommands').give(sock, chatId, senderJid, _gt, _amt, BOT_MARKER, botConfig.getPrefix(), m);
+                      return;
                     }
 
                     if (primaryCmd === "awaken") {

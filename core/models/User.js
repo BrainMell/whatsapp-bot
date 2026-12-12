@@ -7,6 +7,8 @@ const UserSchema = new mongoose.Schema({
   // Basic Econ
   wallet: { type: Number, default: 1000 },
   bank: { type: Number, default: 0 },
+  coins: { type: Number, default: 0 },
+  coinsInit: { type: Boolean, default: false },
   registered: { type: Boolean, default: false },
   nickname: { type: String, default: 'Adventurer' },
 

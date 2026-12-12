@@ -1210,4 +1210,4 @@ async function deliverPendingUnlocks(jid, sock, chatId) {
     }
 }
 
-module.exports = { handleDM, notify, notifyAction, notifyCombatEnd, begin, cleanupLoadout, offerLine, recordLevelUps, deliverPendingUnlocks, TRACKS };
+module.exports = { hasSession: (jid) => sessions.has(jid), handleDM, notify, notifyAction, notifyCombatEnd, begin, cleanupLoadout, offerLine, recordLevelUps, deliverPendingUnlocks, TRACKS };
