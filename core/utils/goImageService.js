@@ -295,7 +295,7 @@ class GoImageService {
         // 💡 2026-09-15 PERF: fmt=jpeg - combat scenes were the largest PNGs
         // in the bot (1-3MB); JPEG q90 cuts WhatsApp upload time accordingly.
         // Canvas is opaque (baked background), so no alpha is lost.
-        const response = await this.client.post("/api/combat?fmt=jpeg", data, {
+        const response = await this.client.post("/api/combat?fmt=jpeg&q=93", data, {
           responseType: "arraybuffer",
           timeout: 10000, // 💡 FIX: was 5000ms - too aggressive, caused recurring
                           // "GoService Combat Error: timeout of 5000ms exceeded".
@@ -335,7 +335,7 @@ class GoImageService {
     try {
       const axios = require('axios');
       const baseURL = this.client.defaults.baseURL;
-      const response = await axios.post(baseURL + '/api/combat?fmt=jpeg', data, {
+      const response = await axios.post(baseURL + '/api/combat?fmt=jpeg&q=93', data, {
         responseType: 'arraybuffer',
         // 💡 #fec95a 2026-10-02: 10s -> 20s. This is also the animated->static
         // FALLBACK lane now; under a 20-user flood direct statics measured up
@@ -369,7 +369,7 @@ class GoImageService {
     try {
       const axios = require('axios');
       const baseURL = this.client.defaults.baseURL;
-      const response = await axios.post(baseURL + '/api/combat?fmt=jpeg', data, {
+      const response = await axios.post(baseURL + '/api/combat?fmt=jpeg&q=93', data, {
         responseType: 'json',
         timeout: Math.max(8000, Number(process.env.LAYERS_TIMEOUT_MS) || 12000),   // bounded: 25s + retry pushed solo starts past the 45s command ceiling
         headers: { 'Content-Type': 'application/json' },
@@ -592,7 +592,7 @@ class GoImageService {
     return this._enqueue(async () => {
       try {
         // 💡 2026-09-14 PERF: fmt=jpeg (see generatePortraitCard)
-        const response = await this.client.post("/api/hunt/card?fmt=jpeg", data, {
+        const response = await this.client.post("/api/hunt/card?fmt=jpeg&q=93", data, {
           responseType: "arraybuffer",
           timeout: 10000,
         });
@@ -651,7 +651,7 @@ class GoImageService {
       try {
         const axios = require('axios');
         const baseURL = this.client.defaults.baseURL;
-        const response = await axios.post(baseURL + '/api/combat/endscreen?fmt=jpeg', payload, {
+        const response = await axios.post(baseURL + '/api/combat/endscreen?fmt=jpeg&q=93', payload, {
           responseType: 'arraybuffer',
           timeout: 20000,
           headers: { 'Content-Type': 'application/json' },
@@ -667,7 +667,7 @@ class GoImageService {
     return this._enqueue(async () => {
       try {
         const response = await this.client.post(
-          "/api/combat/endscreen?fmt=jpeg",
+          "/api/combat/endscreen?fmt=jpeg&q=93",
           payload,
           {
             responseType: "arraybuffer",
@@ -694,7 +694,7 @@ class GoImageService {
       try {
         // 💡 2026-09-15 PERF: fmt=jpeg (see generateCombatImage)
         const response = await this.client.post(
-          "/api/combat/splash?fmt=jpeg",
+          "/api/combat/splash?fmt=jpeg&q=93",
           data,
           {
             responseType: "arraybuffer",
@@ -973,7 +973,7 @@ class GoImageService {
 
     const cachePath = path.join(
       cacheState.dir,
-      crypto.createHash("sha1").update("alpha3|" + String(imageUrl)).digest("hex") + ".mp4",
+      crypto.createHash("sha1").update("alpha4|" + String(imageUrl)).digest("hex") + ".mp4",
     );
 
     // 1) disk cache hit -> instant
@@ -1040,12 +1040,11 @@ class GoImageService {
             [
               "-i", inputPath,
               "-filter_complex",
-              "[0:v]fps=12,scale=800:800:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,format=rgba,split[a][b];[b]drawbox=c=0x0f1017:t=fill[bg];[bg][a]overlay=shortest=1,format=yuv420p",
+              "[0:v]fps=12,scale=800:800:force_original_aspect_ratio=decrease,format=rgba[fg];color=c=0x0f1017:s=800x800:r=12[bg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,format=yuv420p",
               "-c:v", "libx264",
               "-pix_fmt", "yuv420p",
-              "-preset", "veryfast",
-              "-crf", "21",
-              "-tune", "animation",
+              "-preset", "ultrafast",
+              "-crf", "24",
               "-movflags", "+faststart",
               "-y", outputPath,
             ],
