@@ -12,6 +12,7 @@ const RPG_GATED = new Set([
   'challenge', 'pvp', 'combat', 'summon', 'summons', 'summoncards', 'dragonlord', 'dglord', 'dragongod', 'rune', 'clinic',
   'heal', 'health', 'hospital', 'rank', 'adventurer', 'guild', 'listitem', 'unlistitem', 'buyitem', 'itemmarket', 'market',
   'upgrade', 'purse', 'coins', 'pouch', 'givecoin', 'givecoins', 'paycoin', 'sendcoin',
+  'profile', 'me', 'whois', 'cardstyle', 'setdefaultcard',
 ]);
 
 function isAwakened(jid) {
@@ -19,7 +20,8 @@ function isAwakened(jid) {
   return !!(u && u.core && u.core.awakened);
 }
 
-function gateMessage(prefix) {
+function gateMessage(prefix, registered = true) {
+  if (!registered) return `🔮 *Sign up, then awaken.*\n\nThe RPG opens only to those whose Core has awakened.\n\n1. Send *${sp(prefix)}register <nickname>*\n2. Then send *${sp(prefix)}awaken*`;
   return `🔮 *Awaken first.*\n\nThe RPG opens only to those whose Core has awakened. Send *${sp(prefix)}awaken* to begin.`;
 }
 

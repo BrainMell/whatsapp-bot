@@ -11893,8 +11893,8 @@ _💡 Reply with another number from your search list!_`.trim();
 
                     try {
                       const _coinCmds = require('./rpg/systems/economy/coinCommands');
-                      if (_coinCmds.RPG_GATED.has(String(primaryCmd || '').toLowerCase()) && economy.isRegistered(senderJid) && !_coinCmds.isAwakened(senderJid) && !require('./rpg/systems/meta/tutorial').hasSession(senderJid)) {
-                        await sock.sendMessage(chatId, { text: BOT_MARKER + _coinCmds.gateMessage(botConfig.getPrefix()) }, { quoted: m });
+                      if (_coinCmds.RPG_GATED.has(String(primaryCmd || '').toLowerCase()) && !_coinCmds.isAwakened(senderJid) && !require('./rpg/systems/meta/tutorial').hasSession(senderJid)) {
+                        await sock.sendMessage(chatId, { text: BOT_MARKER + _coinCmds.gateMessage(botConfig.getPrefix(), economy.isRegistered(senderJid)) }, { quoted: m });
                         return;
                       }
                     } catch (e) { console.warn('[AwakenGate]', e && e.message ? e.message : e); }
