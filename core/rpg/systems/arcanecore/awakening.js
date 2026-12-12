@@ -130,9 +130,35 @@ function grantStarterSkill(user) {
 
 const sp = (p) => String(p || '').trim() + ' ';
 const nameLine = (id, i) => { const c = CARD_CATALOG[id]; return `${i + 1}. ${c.icon} *${c.name}*`; };
-const nextSteps = (prefix, c, sk) => { prefix = sp(prefix); return `${c ? `${c.icon} *Class:* ${c.name} — see it with *${prefix}profile*\n` : ''}${sk ? `⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name} — view with *${prefix}skills*\n` : ''}\n🏰 *Ready for your first dungeon?* Send *${prefix}solo f* to start a solo F-rank run.`; };
+const nextSteps = (prefix, c, sk) => { prefix = sp(prefix); return `${c ? `${c.icon} *Class:* ${c.name} — see it with *${prefix}profile*\n` : ''}${sk ? `⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name} — view with *${prefix}skills*\n` : ''}\n🏰 *Ready for your first dungeon?*\n• Solo F-rank run: *${prefix}solo f*\n• With friends: *${prefix}quest f*\nEach turn pick an action with *${prefix}combat atk* (or *skill*, *defend*, *summon <id>*). Your Core hovers at your side and lights a Sigil whenever you use a skill.`; };
 
 /** .j awaken [pick] */
+// 🗡️ Step 3 of awakening: the class choice as an image card (4 themed panels + the class the player's Core resonates with)
+async function sendClassCard(deps, sock, chatId, marker, quoted, user, prefix) {
+  prefix = sp(prefix);
+  const list = starterClasses();
+  let rec = null, caption = '';
+  try {
+    const cc = require('./classCard');
+    const snap = deps.arcane.snapshot(user);
+    rec = cc.recommend(snap.core);
+    const best = list.find((c) => c.id === rec.id);
+    caption = `⚔️ *Choose your class*\n${list.map((c, i) => `${i + 1}. ${c.icon} *${c.name}*${best && c.id === best.id ? ' ⭐' : ''}`).join('\n')}\n\n⭐ *Your Core's pick: ${best ? best.name : '?'}* — its ${rec.top.map((d) => d[0] + d.slice(1).toLowerCase()).join(' and ')} magic suits how your Core is attuned. You are free to choose any path.\n\n_Reply with ${prefix}awaken <number or name>._`;
+    const png = await require('../../../utils/renderQueue').run('classCard', async () => {
+      let sprite = null;
+      try { sprite = require('./renderer').renderCoreSprite(snap.core, snap.sigils, snap.stage, { size: 220, traits: snap.state.traits }); } catch (e) { sprite = null; }
+      return cc.renderClassCard({ core: snap.core, classes: list, rec, corePng: sprite });
+    });
+    await sock.sendMessage(chatId, { image: png, caption: marker + caption }, quoted ? { quoted } : undefined);
+    return true;
+  } catch (e) {
+    console.warn('[Awakening] class card failed, text fallback:', e && e.message ? e.message : e);
+    const txt = caption || `⚔️ *Choose your starter class:*\n\n${list.map(classLine).join('\n\n')}\n\n_Reply with ${prefix}awaken <number or name>._`;
+    await sock.sendMessage(chatId, { text: marker + `${txt}\n\n${list.map(classLine).join('\n\n')}` }, quoted ? { quoted } : undefined);
+    return false;
+  }
+}
+
 async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
   prefix = sp(prefix);
   const send = (text) => sock.sendMessage(chatId, { text: marker + text }, quoted ? { quoted } : undefined);
@@ -155,16 +181,21 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
     if (!c) return send(`❌ Choose a class by number or name:\n\n${list.map(classLine).join('\n\n')}`);
     user.class = c.id; user.adventurerRank = user.adventurerRank || 'F';
     const sk = grantStarterSkill(user);
-    const ids = offerSummons(st.seed + '#starter', ['COMMON'], (id) => ownedSummon(user, id), 4);
-    st.offer = ids.length ? { ids, kind: 'starter' } : null; deps.economy.scheduleSave(jid);
-    const head = `${c.icon} You take up the path of the *${c.name}*.${sk ? `\n⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name}` : ''}`;
-    if (!ids.length) return send(`${head}\n\n${nextSteps(prefix, null, null)}`);
-    await send(head);
-    const cap = `🐾 *Choose your summon:*\n${ids.map(nameLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._`;
-    if (await offerImage(deps, sock, chatId, marker, quoted, ids, cap)) return;
-    return send(`${cap}\n\n${ids.map(summonLine).join('\n')}`);
+    st.classPending = false;
+    if ((st.summonsClaimed || 0) === 0) {              // legacy flow (class was asked first): the summon is still owed
+      const ids = offerSummons(st.seed + '#starter', ['COMMON'], (id) => ownedSummon(user, id), 4);
+      st.offer = ids.length ? { ids, kind: 'starter' } : null; deps.economy.scheduleSave(jid);
+      const head = `${c.icon} You take up the path of the *${c.name}*.${sk ? `\n⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name}` : ''}`;
+      if (!ids.length) return send(`${head}\n\n${nextSteps(prefix, null, null)}`);
+      await send(head);
+      const cap = `🐾 *Choose your summon:*\n${ids.map(nameLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._`;
+      if (await offerImage(deps, sock, chatId, marker, quoted, ids, cap)) return;
+      return send(`${cap}\n\n${ids.map(summonLine).join('\n')}`);
+    }
+    st.offer = null; deps.economy.scheduleSave(jid);
+    return send(`${c.icon} You take up the path of the *${c.name}*.\n\n${nextSteps(prefix, c, sk)}`);
   }
-  if (offer && offer.kind === 'class') return send(`⚔️ *Choose your starter class:*\n\n${starterClasses().map(classLine).join('\n\n')}\n\n_Reply with ${prefix}awaken <number or name>._`);
+  if (offer && offer.kind === 'class') { await sendClassCard(deps, sock, chatId, marker, quoted, user, prefix); return; }
   if (offer && pick) {
     const n = /^\d+$/.test(pick) ? Number(pick) : 0;
     const id = n ? offer.ids[n - 1] : offer.ids.find((x) => x === pick.toLowerCase() || CARD_CATALOG[x].name.toLowerCase() === pick.toLowerCase());
@@ -178,7 +209,14 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
     const cap = `🐾 *${g.card.icon} ${g.card.name}* answers your Core's call.\n_Use it in battle with ${prefix}combat summon ${g.card.id}._${st.summonPicks > 0 ? `\n\nYou can call another: *${prefix}awaken*` : ''}`;
     const shown = await chosenCardMedia(deps, sock, chatId, marker, quoted, g.card, cap);
     if (!shown) await send(cap);
-    if (offer.kind === 'starter') return send(nextSteps(prefix, cls, null));
+    if (offer.kind === 'starter') {
+      if (st.classPending && canChooseClass(user)) {
+        st.offer = { ids: starterClasses().map((c) => c.id), kind: 'class' }; deps.economy.scheduleSave(jid);
+        await sendClassCard(deps, sock, chatId, marker, quoted, user, prefix);
+        return;
+      }
+      return send(nextSteps(prefix, cls, null));
+    }
     return;
   }
   if (offer) {
@@ -195,16 +233,16 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
   const gp = ownedPassive(user, pid) ? null : grantPassive(deps, jid, pid);
   st.starterPassive = pid;
   const ids = offerSummons(st.seed + '#starter', ['COMMON'], (id) => ownedSummon(user, id), 4);
-  const chooseClass = canChooseClass(user);
-  st.offer = chooseClass ? { ids: starterClasses().map((c) => c.id), kind: 'class' } : (ids.length ? { ids, kind: 'starter' } : null);
+  st.classPending = canChooseClass(user);              // step 3 (class) is offered AFTER the summon is picked
+  st.offer = ids.length ? { ids, kind: 'starter' } : null;
   deps.economy.scheduleSave(jid);
-  const block = chooseClass
-    ? ['⚔️ *Choose your starter class:*', '', starterClasses().map(classLine).join('\n\n'), '', `_Reply with ${prefix}awaken <number or name>._`]
-    : [];
-  try { await deps.arcane.revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, gp, block); } catch (e) { console.warn('[Awakening] reveal failed:', e && e.message ? e.message : e); }
-  if (!chooseClass && ids.length) {
+  try { await deps.arcane.revealWithText(sock, chatId, jid, marker, prefix, quoted, snap, gp, []); } catch (e) { console.warn('[Awakening] reveal failed:', e && e.message ? e.message : e); }
+  if (ids.length) {
     const cap = `🐾 *Choose your summon:*\n${ids.map(nameLine).join('\n')}\n\n_Reply with ${prefix}awaken <number or name>._`;
     if (!(await offerImage(deps, sock, chatId, marker, quoted, ids, cap))) await send(`${cap}\n\n${ids.map(summonLine).join('\n')}`);
+  } else if (st.classPending) {
+    st.offer = { ids: starterClasses().map((c) => c.id), kind: 'class' };
+    await sendClassCard(deps, sock, chatId, marker, quoted, user, prefix);
   }
   // catch up any stage rewards an existing player has already earned
   const ev = checkUnlocks(deps, jid);
