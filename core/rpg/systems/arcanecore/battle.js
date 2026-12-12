@@ -120,7 +120,7 @@ function place(unit, side, W) {
   const d = clamp(h * 0.54, 52, 250);
   const margin = d * 0.06;
   const overflowFor = (sd) => {
-    const xx = cx + sd * (w * 0.5 + d * 0.34);
+    const xx = cx + sd * (w * 0.5 + d * 0.54);
     return xx - d / 2 < margin ? margin - (xx - d / 2) : xx + d / 2 > W - margin ? (xx + d / 2) - (W - margin) : 0;
   };
   // 2026-12-12 (owner: core sits behind the turn indicator / HP bar): a fighter near the frame edge used to push the
@@ -128,7 +128,7 @@ function place(unit, side, W) {
   // gets the core in front of it, toward the arena) and only float overhead when neither side fits.
   let sd = side;
   if (overflowFor(sd) > d * 0.22 && overflowFor(-sd) <= d * 0.22) sd = -sd;
-  let x = cx + sd * (w * 0.5 + d * 0.34);
+  let x = cx + sd * (w * 0.5 + d * 0.54);
   let y = feetY - h * 0.7;
   if (overflowFor(sd) > d * 0.22) {
     x = cx + sd * w * 0.2;
@@ -179,7 +179,7 @@ async function paintCores(ctx, anchors, players, s, opts = {}) {
         h: Math.max(40, Number(a.h) || 120) * sy,
       };
       if (!Number.isFinite(unit.cx) || !Number.isFinite(unit.feetY)) continue;
-      const side = opts.side != null ? opts.side : (unit.cx < W / 2 ? -1 : 1);
+      const side = opts.side != null ? opts.side : (unit.cx < W / 2 ? 1 : -1);   // 2026-12-12 owner: core hovers beside the fighter, IN FRONT (toward the enemy)
       const acting = !!(act && (act.attackerSide || 'player') === 'player' && Number(act.attackerIndex || 0) === a.index && (act.skillName || act.vfx || act.ult));
       drawCore(ctx, res.img, res.glow, unit, side, W, { phase, acting: acting && !isFallen(u), ult: !!(act && act.ult), fallen: isFallen(u) });
     }
