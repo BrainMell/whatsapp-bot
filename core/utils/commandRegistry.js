@@ -156,7 +156,7 @@ const COMMAND_REGISTRY = {
     { cmd: 'char', desc: 'Alias for character.', usage: 'char' },
     { cmd: 'stats', desc: 'View your detailed RPG stats.', usage: 'stats' },
     { cmd: 'kills', desc: 'The Fortune Teller’s reading: souls you sent beyond the veil. First sight needs level 40, abyss floor 31, and the reader’s fee. (Aliases: killcount, slain)', usage: 'kills | kills pay' },
-    { cmd: 'combat', desc: 'Combat actions for an active battle: attack, abilities, items, defend, rest.', usage: 'combat <atk/skill/item/def/rest> [n]' },
+    { cmd: 'combat', desc: 'Combat actions for an active battle: skills, summons, items, defend, rest.', usage: 'combat <skill/summon/item/def/rest> [n]' },
     { cmd: 'world', desc: 'The living charts: cosmology atlas and the four realms with their gates. (Alias: maps — .j wmap <place> is real-world maps)', usage: 'world [all|beyond|afterlife|abyss]' },
     { cmd: 'evolve', desc: 'Evolve your class when you meet the requirements.', usage: 'evolve' },
     { cmd: 'trial', desc: 'View and start ascension trials for your class.', usage: 'trial [start]' },

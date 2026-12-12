@@ -13601,7 +13601,7 @@ _💡 Reply with another number from your search list!_`.trim();
                           return await sock.sendMessage(chatId, {
                             text:
                               BOT_MARKER +
-                              `❌ Usage: \`${botConfig.getPrefix()} combat <attack | ability <n> | summon <#|name> | item | flee>\``,
+                              `❌ Usage: \`${botConfig.getPrefix()} combat <skill <n> | summon <#|name> | item | def | flee>\``,
                           });
                         }
 
@@ -25390,7 +25390,7 @@ const broadcastHelpers = require('./rpg/systems/shared/broadcastHelpers');
                       // (enter/resume/collect/choose/skip) stay gated during active combat.
                       const _abyssExtractors = ['retreat', 'extract', 'leave', 'exit', 'flee'];
                       if (_abyssInCombat && !_abyssReadOnly.includes(abyssSub) && !_abyssExtractors.includes(abyssSub) && !_abyssJoinable.includes(abyssSub)) {
-                        return sock.sendMessage(chatId, { text: BOT_MARKER + `⚔️ You are in active combat! Finish the round with \`${botConfig.getPrefix()} combat attack\`, or extract now with \`${botConfig.getPrefix()} abyss retreat\` (keeps 100% loot).` });
+                        return sock.sendMessage(chatId, { text: BOT_MARKER + `⚔️ You are in active combat! Finish the round with \`${botConfig.getPrefix()} combat skill 1\`, or extract now with \`${botConfig.getPrefix()} abyss retreat\` (keeps 100% loot).` });
                       }
                       // Mid-combat extraction: defuse the live encounter BEFORE the retreat runs,
                       // so loot is paid out with no zombie fight left behind (pending turn
@@ -25425,7 +25425,6 @@ const broadcastHelpers = require('./rpg/systems/shared/broadcastHelpers');
                         msg += `• Floors 50+: SSS rank, brutal\n`;
                         msg += `• Floor 100: The Abyssal God\n\n`;
                         msg += `*Combat Commands (standard):*\n`;
-                        msg += `• \`${botConfig.getPrefix()} combat attack\` - attack\n`;
                         msg += `• \`${botConfig.getPrefix()} combat skill <#>\` - use skill\n`;
                         msg += `• \`${botConfig.getPrefix()} combat item\` - use item\n`;
                         msg += `• \`${botConfig.getPrefix()} combat flee\` - flee (penalty)\n\n`;
@@ -25686,7 +25685,7 @@ _Those already below are not pulled out by the closing - only entry is gated._`;
                               playerSpriteIndex: Number(__entryUser.spriteIndex) || 0,
                               rows: [
                                 { label: 'BOSS FLOORS', value: 'EVERY 5TH' },
-                                { label: 'FIGHT', value: '.combat attack' },
+                                { label: 'SKILL', value: '.combat skill 1' },
                                 { label: 'TREASURE', value: '.abyss collect' },
                                 { label: 'EVENTS', value: '.abyss choose 1|2' },
                                 { label: 'EXTRACT', value: '.abyss retreat' },
@@ -25729,9 +25728,9 @@ _Those already below are not pulled out by the closing - only entry is gated._`;
                         const abyssSessionKey = `${chatId}_${senderJid}`;
                         const combatState = guildAdventure.getGameState(abyssSessionKey);
                         if (combatState && combatState.inCombat) {
-                          return sock.sendMessage(chatId, { text: BOT_MARKER + `⚔️ Use \`${botConfig.getPrefix()} combat attack\` to fight.` });
+                          return sock.sendMessage(chatId, { text: BOT_MARKER + `⚔️ Use \`${botConfig.getPrefix()} combat skill 1\` to fight.` });
                         }
-                        return sock.sendMessage(chatId, { text: BOT_MARKER + `⚔️ Abyss uses standard combat.\n_Start: \`${botConfig.getPrefix()} abyss enter\`\n_Attack: \`${botConfig.getPrefix()} combat attack\`_` });
+                        return sock.sendMessage(chatId, { text: BOT_MARKER + `⚔️ Abyss uses standard combat.\n_Start: \`${botConfig.getPrefix()} abyss enter\`\n_Fight: \`${botConfig.getPrefix()} combat skill 1\`_` });
                       }
 
                       // 💡 AUDIT FIX 2026-08-01 (Round 1): .g abyss resume -
@@ -25754,7 +25753,7 @@ _Those already below are not pulled out by the closing - only entry is gated._`;
                           const abyssSessionKey = `${chatId}_${senderJid}`;
                           const existingState = guildAdventure.getGameState(abyssSessionKey);
                           if (existingState && existingState.inCombat) {
-                            return sock.sendMessage(chatId, { text: BOT_MARKER + '⚠️ You are already in combat! Use `${botConfig.getPrefix()} combat attack` to fight.' });
+                            return sock.sendMessage(chatId, { text: BOT_MARKER + '⚠️ You are already in combat! Use `${botConfig.getPrefix()} combat skill 1` to fight.' });
                           }
                           await sock.sendMessage(chatId, { text: BOT_MARKER + `⚔️ *Resuming Abyss combat on floor ${run.currentFloor}...*` });
                           if (run.isCoop) {
@@ -25819,7 +25818,7 @@ _Those already below are not pulled out by the closing - only entry is gated._`;
                               msg += `_Type \`${botConfig.getPrefix()} abyss resume\` to restart the fight._\n`;
                               msg += `_Or \`${botConfig.getPrefix()} abyss retreat\` to extract._`;
                             } else {
-                              msg += `\n_Attack with \`${botConfig.getPrefix()} combat attack\`_\n_Retreat with \`${botConfig.getPrefix()} abyss retreat\`_`;
+                              msg += `\n_Fight with \`${botConfig.getPrefix()} combat skill 1\`_\n_Retreat with \`${botConfig.getPrefix()} abyss retreat\`_`;
                             }
                           } else if (encounterType === 'treasure') {
                             msg += `\n💰 *Treasure Floor!*\n_Use \`${botConfig.getPrefix()} abyss collect\` or \`${botConfig.getPrefix()} abyss skip\`_`;

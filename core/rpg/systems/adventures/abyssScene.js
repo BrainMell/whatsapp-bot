@@ -2445,7 +2445,7 @@ async function paintFloorCard(ctx, payload = {}, off = 0) {
             for (let f = floor; f <= floor + 12; f++) { if (isBossFloorMirror(f)) { nb = f; break; } }
             return [
                 { label: 'NEXT BOSS', value: nb ? `FLOOR ${nb}` : 'WATCH THE MARKS' },
-                { label: 'FIGHT', value: '.combat attack' },
+                { label: 'SKILL', value: '.combat skill 1' },
                 { label: 'TREASURE', value: '.abyss collect' },
                 { label: 'EVENTS', value: '.abyss choose 1|2' },
                 { label: 'EXTRACT', value: '.abyss retreat' },

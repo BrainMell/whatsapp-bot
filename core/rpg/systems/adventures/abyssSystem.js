@@ -344,10 +344,10 @@ async function startRun(userId, playerStats, ctx = {}) {
 
   let startMsg = '🕳️ *ABYSS RUN STARTED*\n\nYou descend into the Abyss...\n\n';
   if (encounter.type === 'combat') {
-    startMsg += '⚔️ *Floor 1 - ' + encounter.enemy.name + '*\n_HP: ' + (encounter.enemy.stats?.hp ?? encounter.enemy.hp) + '/' + (encounter.enemy.stats?.maxHp ?? encounter.enemy.maxHp) + '_\n\n_Attack with `' + P() + ' combat attack`_\n_Retreat with `' + P() + ' abyss retreat`_';
+    startMsg += '⚔️ *Floor 1 - ' + encounter.enemy.name + '*\n_HP: ' + (encounter.enemy.stats?.hp ?? encounter.enemy.hp) + '/' + (encounter.enemy.stats?.maxHp ?? encounter.enemy.maxHp) + '_\n\n_Fight with `' + P() + ' combat skill 1`_\n_Retreat with `' + P() + ' abyss retreat`_';
   } else if (encounter.type === 'wild_summon') {
     const species = encounter.wildSummonSpecies;
-    startMsg += '🐉 *Floor 1 - Wild ' + species + ' appeared!*\n_HP: ' + encounter.enemy.stats.hp + '/' + encounter.enemy.stats.maxHp + '_\n⚠️ _Defeat it to clear the floor and earn normal Abyss rewards._\n\n_Attack with `' + P() + ' combat attack`_\n_Retreat with `' + P() + ' abyss retreat`_';
+    startMsg += '🐉 *Floor 1 - Wild ' + species + ' appeared!*\n_HP: ' + encounter.enemy.stats.hp + '/' + encounter.enemy.stats.maxHp + '_\n⚠️ _Defeat it to clear the floor and earn normal Abyss rewards._\n\n_Fight with `' + P() + ' combat skill 1`_\n_Retreat with `' + P() + ' abyss retreat`_';
   } else if (encounter.type === 'treasure') {
     startMsg += `${encounter.treasure.icon} *Floor 1 - ${encounter.treasure.name}*\n_${encounter.treasure.desc}_\n\n_Collect with \`${P()} abyss collect\`_\n_Skip with \`${P()} abyss skip\`_`;
   } else if (encounter.type === 'event') {
@@ -451,7 +451,7 @@ async function startCoopRun(hostJid, playerStats, ctx = {}) {
   startMsg += `👥 *Party (1/${ABYSS_COOP_MAX}):* ${hostName}\n`;
   startMsg += `_Others descend with \`${P()} abyss join\` — join NOW or at any floor break._\n\n`;
   if (encounter.type === 'combat') {
-    startMsg += `⚔️ *Floor 1 - ${encounter.enemy.name}*\n_Attack with \`${P()} combat attack\`_\n_Retreat with \`${P()} abyss retreat\`_`;
+    startMsg += `⚔️ *Floor 1 - ${encounter.enemy.name}*\n_Fight with \`${P()} combat skill 1\`_\n_Retreat with \`${P()} abyss retreat\`_`;
   } else if (encounter.type === 'treasure') {
     startMsg += `${encounter.treasure.icon} *Floor 1 - ${encounter.treasure.name}*\n_Collect with \`${P()} abyss collect\`_`;
   } else if (encounter.type === 'event') {
@@ -912,7 +912,7 @@ function applyNextEncounter(run, nextEncounter) {
     run.currentEncounterType = 'combat';
     run.currentEncounterData = null;
     run.packQueue = Array.isArray(nextEncounter.packQueue) ? nextEncounter.packQueue : [];
-    msg += `\n🕳️ *Floor ${run.currentFloor}* - ${nextEncounter.enemy.name}\nHP: ${Math.floor(nextEncounter.enemy.stats?.hp ?? nextEncounter.enemy.hp)}/${Math.floor(nextEncounter.enemy.stats?.maxHp ?? nextEncounter.enemy.maxHp)}\n${run.packQueue.length ? `👥 *PACK FIGHT* - ${run.packQueue.length + 1} enemies, one after another (no HP reset between them)!\n` : ''}_Attack with \`${P()} combat attack\`_`;
+    msg += `\n🕳️ *Floor ${run.currentFloor}* - ${nextEncounter.enemy.name}\nHP: ${Math.floor(nextEncounter.enemy.stats?.hp ?? nextEncounter.enemy.hp)}/${Math.floor(nextEncounter.enemy.stats?.maxHp ?? nextEncounter.enemy.maxHp)}\n${run.packQueue.length ? `👥 *PACK FIGHT* - ${run.packQueue.length + 1} enemies, one after another (no HP reset between them)!\n` : ''}_Fight with \`${P()} combat skill 1\`_`;
     // 💡 LORE DROP: opener beat / humanoid bark (one max per reply)
     loreDrop = _encounterIntroDrop(nextEncounter) || null;
   } else if (nextEncounter.type === 'wild_summon') {
@@ -922,7 +922,7 @@ function applyNextEncounter(run, nextEncounter) {
       species: nextEncounter.wildSummonSpecies,
       rarity: nextEncounter.wildSummonRarity,
     };
-    msg += `\n🐉 *Floor ${run.currentFloor}* - Wild ${nextEncounter.wildSummonSpecies} appeared!\nHP: ${Math.floor(nextEncounter.enemy.stats?.hp ?? nextEncounter.enemy.hp)}/${Math.floor(nextEncounter.enemy.stats?.maxHp ?? nextEncounter.enemy.maxHp)}\n⚠️ _Defeat it to clear the floor and earn normal Abyss rewards._\n_Attack with \`${P()} combat attack\`_`;
+    msg += `\n🐉 *Floor ${run.currentFloor}* - Wild ${nextEncounter.wildSummonSpecies} appeared!\nHP: ${Math.floor(nextEncounter.enemy.stats?.hp ?? nextEncounter.enemy.hp)}/${Math.floor(nextEncounter.enemy.stats?.maxHp ?? nextEncounter.enemy.maxHp)}\n⚠️ _Defeat it to clear the floor and earn normal Abyss rewards._\n_Fight with \`${P()} combat skill 1\`_`;
   } else if (nextEncounter.type === 'treasure') {
     run.currentEnemy = null;
     run.currentEncounterType = 'treasure';

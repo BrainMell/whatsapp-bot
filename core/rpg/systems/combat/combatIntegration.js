@@ -560,10 +560,10 @@ function warlogBlock(lines) {
 // lootSystem.getItemInfo + CONSUMABLES, exactly like the pre-Task-7 block).
 function buildTurnHints(prefix, usableItems) {
     let out = `\n*ACTIONS:*\n`;
-    out += `⚔️ \`${prefix} combat atk <#>\`\n`;
     out += `✨ \`${prefix} combat skill <#>\`\n`;
     out += `🎒 \`${prefix} combat item <#>\`\n`;
     out += `🛡️ \`${prefix} combat def\`\n`;
+    out += `🃏 \`${prefix} combat summon <#|name>\`\n`;
     const items = Array.isArray(usableItems) ? usableItems : [];
     if (items.length > 0) {
         out += `\n*BAG:*\n`;

@@ -540,7 +540,6 @@ async function acceptChallenge(sock, chatId, targetJid) {
             `» ${acting.name} claims the initiative!`,
         ]) +
         `\n⏳ _Awaiting first action..._\n` +
-        `🗡️ \`${botConfig.getPrefix()} combat attack\`\n` +
         `🔮 \`${botConfig.getPrefix()} combat ability <n>\`\n` +
         `🎒 \`${botConfig.getPrefix()} combat item\`\n` +
         fleeWarning;
@@ -801,7 +800,7 @@ async function _handlePvPActionInner(sock, chatId, senderJid, action, target, m)
         if ((currentPlayer.statusEffects || []).some(e => e.type === 'silence')) {
             return {
                 success: false,
-                message: `🤐 *${currentPlayer.name}* is SILENCED and cannot use abilities! Use \`${botConfig.getPrefix()} combat attack\` instead.`
+                message: `🤐 *${currentPlayer.name}* is SILENCED and cannot use abilities! Use \`${botConfig.getPrefix()} combat def\` this turn.`
             };
         }
         if (!target || isNaN(parseInt(target))) {

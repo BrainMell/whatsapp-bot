@@ -451,7 +451,7 @@ async function _handleDMInner(sock, senderJid, chatId, txt, BOT_MARKER, opts = {
         try {
             const activeDuel = require('../pvp/pvpSystem').getRuinsDuelFor(senderJid);
             if (activeDuel) {
-                return { text: '⚔️ *The duel demands your attention.* Finish it — `combat attack` / `combat ability <n>` / `combat flee` — before you move.' };
+                return { text: '⚔️ *The duel demands your attention.* Finish it — `combat ability <n>` / `combat flee` — before you move.' };
             }
         } catch (e) { /* pvpSystem unavailable → legacy behavior */ }
         // Ruins rule: cannot move while the room's encounter is unresolved
@@ -536,7 +536,7 @@ async function _handleDMInner(sock, senderJid, chatId, txt, BOT_MARKER, opts = {
                             const pres = await require('../adventures/guildAdventure').presentRuinsBattleTo(eventDoc.eventId, roomNow.key, senderJid);
                             if (pres) return { text: pres.text, image: pres.image || undefined };
                         } catch (e) { /* fall through to the plain ack */ }
-                        return { text: `🤝 You draw steel beside your guildmates — *${mateNames}* are already locked in battle here, and now the fight is yours too!\n\`${prefix} combat atk\` on your turn.` };
+                        return { text: `🤝 You draw steel beside your guildmates — *${mateNames}* are already locked in battle here, and now the fight is yours too!\n\`${prefix} combat skill 1\` on your turn.` };
                     }
                 } else {
                     return { text: `⚔️ *This chamber is OCCUPIED.* A battle is already being fought here by ${live.players.map((p) => p.name).filter(Boolean).join(', ')} of a rival guild.\nStay put and wait for it to finish — or \`flee\` back the way you came.` };
@@ -759,7 +759,7 @@ async function _handleDMInner(sock, senderJid, chatId, txt, BOT_MARKER, opts = {
                 await sock.sendMessage(jid, scene ? { text: BOT_MARKER + cap, image: scene } : { text: BOT_MARKER + cap }).catch(() => {});
             }
         } catch (e) { /* duel scene is best-effort — the turn engine takes over */ }
-        return { text: `⚔️ *THE DUEL BEGINS!* ${begun.duel.players[0].name} vs ${begun.duel.players[1].name}.\nUse your standard combat commands: \`${prefix} combat attack\`, \`${prefix} combat ability <n>\`, \`${prefix} combat flee\`.\n_Stakes: ${CFG.PVP.WIN_GP} GP + carried relics (max ${CFG.PVP.RELIC_STEAL_CAP})._` };
+        return { text: `⚔️ *THE DUEL BEGINS!* ${begun.duel.players[0].name} vs ${begun.duel.players[1].name}.\nUse your standard combat commands: \`${prefix} combat ability <n>\`, \`${prefix} combat flee\`.\n_Stakes: ${CFG.PVP.WIN_GP} GP + carried relics (max ${CFG.PVP.RELIC_STEAL_CAP})._` };
     }
     if (/^flee$/.test(norm)) {
         const room = roomOf(eventDoc, player);
@@ -862,7 +862,7 @@ async function _handleDMInner(sock, senderJid, chatId, txt, BOT_MARKER, opts = {
                         const joined = require('../adventures/guildAdventure').joinRuinsSession(eventDoc.eventId, room.key, senderJid);
                         if (joined.ok) {
                             const mateNames = (live.players || []).map((p) => p.name).filter(Boolean).join(', ');
-                            return { text: `🤝 You draw steel beside your guildmates — *${mateNames}* are already locked in battle here!\n\`${prefix} combat atk\` on your turn.` };
+                            return { text: `🤝 You draw steel beside your guildmates — *${mateNames}* are already locked in battle here!\n\`${prefix} combat skill 1\` on your turn.` };
                         }
                     }
                     return { text: `⚔️ *This chamber is OCCUPIED.* A battle is already being fought here — stay and wait, or \`flee\` the way you came.` };

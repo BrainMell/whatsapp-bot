@@ -215,10 +215,10 @@ function stepMessage(id, prefix, track) {
             return `🎒 *That's your inventory.* Equipped gear shows ⚔️, consumables stack with ×N.\n\n` +
                 `*Step 4 - your first quest.* Real quests start with \`${p} solo f\` (solo) or \`${p} quest f\` (a group) - but I'm opening a *training quest* for you now: one docile Garden Slime, no boss, no surprises. Defeat it like a real quest and the loot is yours.`;
         case 'solo_fight':
-            return `🌱 *The slime wobbles menacingly.* This is the quest loop: the encounter opens, you act each turn, victory pays XP, Zeni and loot.\n\nAttack it: \`${p} combat atk\``;
+            return `🌱 *The slime wobbles menacingly.* This is the quest loop: the encounter opens, you act each turn, victory pays XP, Zeni and loot.\n\nStrike it with your starter skill: \`${p} combat skill 1\``;
         case 'group_quest':
             return `🎉 *Quest complete!* Loot went straight to your bag - that's the solo loop.\n\n` +
-                `*Group content.* Dungeons get deadlier with rank, and parties share the fight. I've opened a *demo raid*: three guild-mates (Rin, Boro and Pia) will fight alongside you. They act on their own - you just attack: \`${p} combat atk\``;
+                `*Group content.* Dungeons get deadlier with rank, and parties share the fight. I've opened a *demo raid*: three guild-mates (Rin, Boro and Pia) will fight alongside you. They act on their own - you just cast your starter skill: \`${p} combat skill 1\``;
         case 'shop':
             if (t === 'basics') {
                 return `🤝 *That's a raid, sort of.* More HP bars on your side, split aggro, shared victory - real group quests (\`${p} quest f\`) work the same way with real people.\n\n` +
@@ -227,10 +227,10 @@ function stepMessage(id, prefix, track) {
             return `🏆 *That's your progression loop.* Rank gates which dungeons you may enter - higher rank, deeper dungeons.\n\n` +
                 `*Step 10 - the shop.* Gear, potions and tools are sold here. Browse: \`${p} shop\``;
         case 'combat_atk':
-            return `🎯 *The dummy awaits.* Each turn you pick ONE action: attack, defend, skill, item or rest.\n\n` +
-                `*Lesson 1 - the basic attack.* Strike: \`${p} combat atk\``;
+            return `🎯 *The dummy awaits.* Each turn you pick ONE action: skill, defend, item, summon or rest.\n\n` +
+                `*Lesson 1 - your starter skill.* It has no cooldown, so it is always ready. Strike: \`${p} combat skill 1\``;
         case 'combat_def':
-            return `⚔️ *Basic attacks* are your bread and butter - free, reliable, always available.\n\n` +
+            return `⚔️ *Your starter skill* is your bread and butter - no cooldown, always available.\n\n` +
                 `*Lesson 2 - defense.* Guarding braces you against the next hit (the dummy can't hit, but real enemies will). Try: \`${p} combat def\``;
         case 'combat_skill':
             return `🛡️ *Defense* reduces incoming damage until your next turn - use it when a big hit is coming.\n\n` +
@@ -243,7 +243,7 @@ function stepMessage(id, prefix, track) {
                 `*Lesson 5 - energy.* Actions drain ⚡; \`rest\` recovers some in place. Try: \`${p} combat rest\``;
         case 'combat_finish':
             return `💤 *Rested.* Energy also refills slowly between fights.\n\n` +
-                `Finish the dummy off - any attack will do: \`${p} combat atk\``;
+                `Finish the dummy off - any skill will do: \`${p} combat skill 1\``;
         case 'ask_hospital':
             return `🏥 *When the fighting stops, heal.* Send me \`${p} hospital\` - a free full heal on a cooldown. Out in the world, HP also regenerates slowly on its own.`;
         case 'skilltree':
@@ -840,15 +840,15 @@ function stepHint(step, prefix) {
         gear: `This step is arming you.\nUse: \`${p} equip rusty_dagger\``,
         bag: `This step is your inventory.\nUse: \`${p} inventory\``,
         solo_quest: `This step opens your first training quest - it's automatic. If it stalled, send \`retry\`.`,
-        solo_fight: `Finish the training quest first - attack with \`${p} combat atk\``,
+        solo_fight: `Finish the training quest first - fight with \`${p} combat skill 1\``,
         group_quest: `The demo raid is starting - follow the instructions above.`,
         dummy_prep: `Send \`ready\` to enter the practice yard.`,
-        combat_atk: `⚔️ Not quite yet.\nThis turn is teaching you basic attacks.\nUse: \`${p} combat atk\``,
+        combat_atk: `⚔️ Not quite yet.\nThis turn is teaching you your starter skill.\nUse: \`${p} combat skill 1\``,
         combat_def: `🛡️ Not yet.\nThis turn is teaching you how to defend.\nUse: \`${p} combat def\``,
         combat_skill: `✨ Not yet.\nThis turn is teaching you skills.\nUse: \`${p} combat skill 1\``,
         combat_item: `🧪 Not yet.\nThis turn is teaching you combat items.\nUse: \`${p} combat item 1\``,
         combat_rest: `💤 Not yet.\nThis turn is teaching you energy recovery.\nUse: \`${p} combat rest\``,
-        combat_finish: `Finish the dummy off with \`${p} combat atk\``,
+        combat_finish: `Finish the dummy off with \`${p} combat skill 1\``,
         victory: `This step is healing up.\nUse: \`${p} hospital\``,
         skilltree: `This step is your skill tree.\nUse: \`${p} st\``,
         allocate: `This step is spending stat points.\nUse: \`${p} allocate atk 1\``,
@@ -911,7 +911,7 @@ async function notifyAction(jid, cmd, ctx = {}) {
         const sub = String(ctx.sub || '').toLowerCase();
         const lessonFor = { atk: 'combat_atk', attack: 'combat_atk', def: 'combat_def', defend: 'combat_def', skill: 'combat_skill', ability: 'combat_skill', item: 'combat_item', use: 'combat_item', rest: 'combat_rest' };
         const target = lessonFor[sub];
-        if (target && s.step !== target && !['combat_finish', 'retry_fight', 'dummy_prep', 'cb_ready'].includes(s.step)) {
+        if (target && s.step !== target && !['combat_finish', 'retry_fight', 'dummy_prep', 'cb_ready'].includes(s.step) && !(s.step === 'combat_atk' && target === 'combat_skill')) {
             const sock = ctx.sock;
             if (s.step === 'combat_finish' && target === 'combat_atk') return; // any attack works
             await nudge(sock, jid, stepHint(s.step, ctx.prefix));
@@ -964,6 +964,7 @@ async function notify(jid, event, ctx = {}) {
     // Delay briefly so the action result (combat image/log) lands before
     // the next instruction - never coach mid-resolution.
     // 💡 Phase C: dummy lessons live in the COMBAT track only
+    if (event === 'combat_ability' && s.step === 'combat_atk') event = 'combat_attack';   // starter skill = lesson 1
     const combatLessons = {
         combat_attack: { from: ['combat_atk'], to: 'combat_def', msg: 'combat_def' },
         combat_defend: { from: ['combat_def'], to: 'combat_skill', msg: 'combat_skill' },

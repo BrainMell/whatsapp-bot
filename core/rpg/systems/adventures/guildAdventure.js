@@ -2656,7 +2656,7 @@ async function presentRuinsBattleTo(eventId, roomKey, playerJid) {
   }
   const allies = (st.players || []).filter((p) => p.jid && p.jid !== playerJid && !p.isTutorialAlly && !p.isDead);
   if (allies.length) msg += `\n🤝 Fighting beside: ${allies.map((p) => p.name).join(', ')}\n`;
-  msg += `\n⚔️ \`${prefix} combat atk\` on your turn · \`${prefix} flee\` retreats you (the fight continues for whoever stays).`;
+  msg += `\n⚔️ \`${prefix} combat skill 1\` on your turn · \`${prefix} flee\` retreats you (the fight continues for whoever stays).`;
 
   let image = null;
   try {
@@ -8696,7 +8696,7 @@ async function handleAbyssVictory(sock, sessionKey) {
     pmsg += `❤️ Your HP carries over: ${Math.floor(run.currentHp)}/${Math.floor(run.playerSnapshot?.maxHp || 0)}\n`;
     pmsg += `🎁 +${addRewards.xp} XP, +${addRewards.gold} Zeni (pack share)\n`;
     pmsg += packLeft > 0 ? `👥 ${packLeft} more pack member(s) waiting after this one!\n\n` : '\n';
-    pmsg += `_Use \`${botConfig.getPrefix()} combat attack\` to fight!_`;
+    pmsg += `_Use \`${botConfig.getPrefix()} combat skill 1\` to fight!_`;
     // 💡 LORE DROP (abyss.md §4 pack-fight moment): "another one steps out"
     // - creature pool, low chance, delivered as its OWN message (owner
     // ruling 2026-09-20: a drop is a distinct lore event, not a tacked line).
@@ -8795,7 +8795,7 @@ async function handleAbyssVictory(sock, sessionKey) {
     if (Array.isArray(encounter.packQueue) && encounter.packQueue.length) {
       msg += `👥 *PACK FIGHT* - ${encounter.packQueue.length + 1} enemies, one after another (no HP reset between them)!\n`;
     }
-    msg += `_Use \`${botConfig.getPrefix()} combat attack\` to fight!_`;
+    msg += `_Use \`${botConfig.getPrefix()} combat skill 1\` to fight!_`;
     try { await sock.sendMessage(state.chatId, { text: msg }); } catch (e) {}
     await loreDrops.sendOwn(sock, state.chatId, __victoryDrop || __openerDrop);
     if (run.isCoop) {
@@ -8806,7 +8806,7 @@ async function handleAbyssVictory(sock, sessionKey) {
   } else if (encounter.type === 'wild_summon') {
     msg += `🐉 *Floor ${newFloor}* - Wild ${encounter.wildSummonSpecies} appeared!*\n`;
     msg += `HP: ${Math.floor(encounter.enemy.stats.hp)}/${Math.floor(encounter.enemy.stats.maxHp)}\n`;
-    msg += `_Use \`${botConfig.getPrefix()} combat attack\` to fight!_`;
+    msg += `_Use \`${botConfig.getPrefix()} combat skill 1\` to fight!_`;
     try { await sock.sendMessage(state.chatId, { text: msg }); } catch (e) {}
     if (run.isCoop) {
       await startAbyssCoopCombat(sock, state.chatId, run.hostJid || senderJid, encounter.enemy, run, newFloor);

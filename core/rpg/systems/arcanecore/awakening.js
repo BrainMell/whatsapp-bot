@@ -130,7 +130,7 @@ function grantStarterSkill(user) {
 
 const sp = (p) => String(p || '').trim() + ' ';
 const nameLine = (id, i) => { const c = CARD_CATALOG[id]; return `${i + 1}. ${c.icon} *${c.name}*`; };
-const nextSteps = (prefix, c, sk) => { prefix = sp(prefix); return `${c ? `${c.icon} *Class:* ${c.name} — see it with *${prefix}profile*\n` : ''}${sk ? `⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name} — view with *${prefix}skills*\n` : ''}\n🏰 *Ready for your first dungeon?*\n• Solo F-rank run: *${prefix}solo f*\n• With friends: *${prefix}quest f*\nEach turn pick an action with *${prefix}combat atk* (or *skill*, *defend*, *summon <id>*). Your Core hovers at your side and lights a Sigil whenever you use a skill.`; };
+const nextSteps = (prefix, c, sk) => { prefix = sp(prefix); return `${c ? `${c.icon} *Class:* ${c.name} — see it with *${prefix}profile*\n` : ''}${sk ? `⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name} — view with *${prefix}skills*\n` : ''}\n🏰 *Ready for your first dungeon?*\n• Solo F-rank run: *${prefix}solo f*\n• With friends: *${prefix}quest f*\nEach turn pick an action with *${prefix}combat skill 1* (or *defend*, *item*, *summon <id>*). Your Core hovers at your side and lights a Sigil whenever you use a skill.`; };
 
 /** .j awaken [pick] */
 // 🗡️ Step 3 of awakening: the class choice as an image card (4 themed panels + the class the player's Core resonates with)
