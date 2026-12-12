@@ -55,6 +55,14 @@
 | 32 | `stocks buy <SYM> <amt>` / `stocks sell <SYM> <amt>` | `buy stock …`, `sell stock …` | 🔒 | Whole shares only. |
 | 33 | `hospital` | `heal`, `clinic` | 🔒 | Full heal - **12h cooldown**. |
 
+### RPG coin purse (bronze / silver / gold)
+
+| Command | Aliases | Gate | Notes |
+|---------|---------|------|-------|
+| `purse` | `coins`, `pouch` | 🔒 | Coin-tower card, themed by your `cardstyle` (1-6, 8-10 have their own layout). 100 bronze = 1 silver, 100 silver = 1 gold. |
+| `givecoin @user 5g 3s 2b` | `givecoins`, `paycoin`, `sendcoin` | 🔒 | Send coins to another awakened player. |
+| `cointrade @user 5s for 2000z` | `tradecoin` | 🔒 | Swap coins for Zeni (either direction). Other player answers `cointrade accept` / `cointrade decline`; offers expire after 2 minutes; rolls back if a side can't pay. |
+
 ## Phase 2 - Inventory, Gear, Crafting
 
 | # | Command | Aliases | Gate | Notes |
