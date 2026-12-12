@@ -119,12 +119,20 @@ function place(unit, side, W) {
   const { cx, feetY, w, h } = unit;
   const d = clamp(h * 0.54, 52, 250);
   const margin = d * 0.06;
-  let x = cx + side * (w * 0.5 + d * 0.34);
+  const overflowFor = (sd) => {
+    const xx = cx + sd * (w * 0.5 + d * 0.34);
+    return xx - d / 2 < margin ? margin - (xx - d / 2) : xx + d / 2 > W - margin ? (xx + d / 2) - (W - margin) : 0;
+  };
+  // 2026-12-12 (owner: core sits behind the turn indicator / HP bar): a fighter near the frame edge used to push the
+  // core straight over its head, right on the nameplate + HP bar. Try the OPEN side first (a left-edge fighter
+  // gets the core in front of it, toward the arena) and only float overhead when neither side fits.
+  let sd = side;
+  if (overflowFor(sd) > d * 0.22 && overflowFor(-sd) <= d * 0.22) sd = -sd;
+  let x = cx + sd * (w * 0.5 + d * 0.34);
   let y = feetY - h * 0.7;
-  const overflow = x - d / 2 < margin ? margin - (x - d / 2) : x + d / 2 > W - margin ? (x + d / 2) - (W - margin) : 0;
-  if (overflow > d * 0.22) {
-    x = cx + side * w * 0.2;
-    y = feetY - h - d * 0.34;
+  if (overflowFor(sd) > d * 0.22) {
+    x = cx + sd * w * 0.2;
+    y = feetY - h - d * 0.34 - h * 0.3;   // + clearance for the overhead name/HP bar + turn marker
   } else {
     x = clamp(x, d / 2 + margin, W - d / 2 - margin);
   }
