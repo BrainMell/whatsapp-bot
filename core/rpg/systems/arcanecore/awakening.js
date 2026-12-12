@@ -33,7 +33,9 @@ const classSys = () => require('../characters/classSystem');
 const starterClasses = () => Object.values(classSys().STARTER_CLASSES);
 const classLine = (c, i) => `${i + 1}. ${c.icon} *${c.name}* [${String(c.role).replace('_', ' ')}] — HP ${c.stats.hp} · ATK ${c.stats.atk} · MAG ${c.stats.mag} · SPD ${c.stats.spd}\n   ${String(c.desc).replace(/\s+/g, ' ').trim()}`;
 // only a fresh character may choose: starter-tier class, nothing learned, level 1. Mid-game players keep what they have.
-const canChooseClass = (u) => { try { const c = classSys().getClassById(u.class); return !!c && c.tier === 'STARTER' && !Object.keys(u.skills || {}).length && (Number(u.level) || 1) <= 1; } catch (e) { return false; } };
+// 2026-12-12 fix: a brand-new account has NO class yet (economy.initializeClass runs lazily), and the old check read that as
+// "cannot choose" -> class step skipped and the player ended up classless. No/invalid class now counts as "still choosing".
+const canChooseClass = (u) => { try { const c = u.class ? classSys().getClassById(u.class) : null; if (c && c.tier !== 'STARTER') return false; return !Object.keys(u.skills || {}).length && (Number(u.level) || 1) <= 1; } catch (e) { return false; } };
 const state = (user) => user.core || {};
 const ownedPassive = (u, id) => Array.isArray(u.passiveCards) && u.passiveCards.some((e) => e && e.cardId === id);
 const ownedSummon = (u, id) => Array.isArray(u.summonCards) && u.summonCards.some((e) => e && String(e.cardId).toLowerCase() === id);
