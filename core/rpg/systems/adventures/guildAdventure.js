@@ -5920,7 +5920,7 @@ async function performAction(sock, player, action, sessionKey) {
           if (damage > overkillThreshold * 2.0) {
             const bonusGold = Math.floor(resolvedTarget.goldReward * 0.1) || 50;
             player.goldEarned = (player.goldEarned || 0) + bonusGold;
-            resultMsg += `\n⚡ *OVERKILL!* +${bonusGold} Zeni bonus!`;
+            resultMsg += `\n⚡ *OVERKILL!* +${economy.formatCoins(bonusGold)} bonus!`;
           }
 
           resolvedTarget.isDead = true;
@@ -8630,7 +8630,7 @@ async function handleAbyssVictory(sock, sessionKey) {
     for (const p of state.players) {
       try {
         if (rewards.xp > 0) progression.awardXP(p.jid, rewards.xp, `Abyss co-op F${state.abyssFloor}`);
-        if (rewards.gold > 0) economy.addMoney(p.jid, rewards.gold, `Abyss co-op F${state.abyssFloor}`, 'abyss');
+        if (rewards.gold > 0) economy.addCoins(p.jid, rewards.gold, `Abyss co-op F${state.abyssFloor}`);
       } catch (payErr) {
         console.error('[Abyss] co-op per-floor payout failed for', p.jid, payErr.message);
       }
@@ -8646,7 +8646,7 @@ async function handleAbyssVictory(sock, sessionKey) {
     // carry-over HP for the HOST fields (used by status display + solo fallback)
     run.currentHp = Math.max(1, state.players[0].stats.hp);
     run.currentEnergy = state.players[0].stats.energy || 0;
-    coopPayoutMsg = `👥 Party split: each member earned +${rewards.xp} XP, +${rewards.gold} Zeni\n`;
+    coopPayoutMsg = `👥 Party split: each member earned +${rewards.xp} XP, +${economy.formatCoins(rewards.gold)}\n`;
   } else {
     run.lootAccumulator.xp += rewards.xp;
     run.lootAccumulator.gold += rewards.gold;
@@ -8694,7 +8694,7 @@ async function handleAbyssVictory(sock, sessionKey) {
     const packLeft = run.packQueue.length;
     let pmsg = `🧸 *Pack fight! ${nextPackEnemy.name || 'Another enemy'} rushes in!*\n`;
     pmsg += `❤️ Your HP carries over: ${Math.floor(run.currentHp)}/${Math.floor(run.playerSnapshot?.maxHp || 0)}\n`;
-    pmsg += `🎁 +${addRewards.xp} XP, +${addRewards.gold} Zeni (pack share)\n`;
+    pmsg += `🎁 +${addRewards.xp} XP, +${economy.formatCoins(addRewards.gold)} (pack share)\n`;
     pmsg += packLeft > 0 ? `👥 ${packLeft} more pack member(s) waiting after this one!\n\n` : '\n';
     pmsg += `_Use \`${botConfig.getPrefix()} combat skill 1\` to fight!_`;
     // 💡 LORE DROP (abyss.md §4 pack-fight moment): "another one steps out"
@@ -8754,7 +8754,7 @@ async function handleAbyssVictory(sock, sessionKey) {
   if (run.isCoop) {
     msg += `${coopPayoutMsg}`;
   } else {
-    msg += `🎁 +${rewards.xp} XP, +${rewards.gold} Zeni${runeMsg}\n`;
+    msg += `🎁 +${rewards.xp} XP, +${economy.formatCoins(rewards.gold)}${runeMsg}\n`;
   }
   msg += `❤️ HP: ${Math.floor(run.currentHp)}/${Math.floor(run.playerSnapshot?.maxHp || 0)}\n\n`;
 
@@ -10247,7 +10247,7 @@ async function openShop(sock, sessionKey) {
   SHOP_LIST.forEach((key, i) => {
     const item = CONSUMABLES[key];
     msg += `${i + 1}. ${item.icon} *${item.name}*\n`;
-    msg += `   💰 ${botConfig.getCurrency().symbol}${item.cost} | ${item.effect}\n\n`;
+    msg += `   💰 ${economy.formatCoins(item.cost)} | ${item.effect}\n\n`;
   });
 
   msg += `━━━━━━━━━━━━\n`;
@@ -10847,7 +10847,7 @@ async function handleMerchantEncounter(sock, encounter, sessionKey) {
   encounter.shopItems.forEach((itemKey, i) => {
     const item = CONSUMABLES[itemKey];
     if (item) {
-      msg += `${i + 1}. ${item.icon} *${item.name}* - 💰 ${item.cost}\n`;
+      msg += `${i + 1}. ${item.icon} *${item.name}* - 💰 ${economy.formatCoins(item.cost)}\n`;
       msg += `   _${item.desc}_\n\n`;
     }
   });
@@ -11067,7 +11067,7 @@ async function processVotes(sock, encounter, sessionKey) {
         // 💡 FIX 2026-09-19: fire-and-forget payout - a false return (market
         // cap, unregistered account) vanished silently. Log it loudly so
         // reports like "quest money not increasing" can be diagnosed.
-        const _encPaid = economy.addMoney(player.jid, finalOutcome.gold);
+        const _encPaid = economy.addCoins(player.jid, finalOutcome.gold);
         if (_encPaid === false) {
           console.error(`[QuestPayout] Encounter gold FAILED: ${player.jid} +${finalOutcome.gold} (market cap / unregistered account).`);
         }
@@ -11084,7 +11084,7 @@ async function processVotes(sock, encounter, sessionKey) {
     }
 
     if (finalOutcome.gold)
-      msg += `\n💰 ${finalOutcome.gold > 0 ? "+" : ""}${finalOutcome.gold} gold!`;
+      msg += `\n💰 ${finalOutcome.gold > 0 ? "+" : "-"}${economy.formatCoins(Math.abs(finalOutcome.gold))}!`;
     if (finalOutcome.damage)
       msg += `\n💔 ${finalOutcome.damage} damage to party!`;
     if (finalOutcome.heal) msg += `\n💚 ${finalOutcome.heal} HP restored!`;
@@ -11456,7 +11456,7 @@ async function endAdventure(sock, sessionKey, victory = true) {
       const needsMoney = Number(trialData.cost) > 0;
       let moneyRemoved = true; // default true - no deduction needed
       if (needsMoney) {
-        moneyRemoved = economy.removeMoney(
+        moneyRemoved = economy.removeCoins(
           player.jid,
           trialData.cost,
           `Evolved to ${nextClass.name}`,
@@ -11477,13 +11477,13 @@ async function endAdventure(sock, sessionKey, victory = true) {
           try { inventorySystem.addItem(player.jid, trialData.stoneId, 1); } catch (e) {}
         }
         if (moneyOk) {
-          try { economy.addMoney(player.jid, trialData.cost); } catch (e) {}
+          try { economy.addCoins(player.jid, trialData.cost); } catch (e) {}
         }
         economy.saveUser(player.jid);
 
         let failMsg = `❌ *EVOLUTION ABORTED*\n\n`;
         failMsg += `You defeated the trial boss, but resource deduction failed.\n`;
-        failMsg += `Required: ${trialData.cost} Zeni + 1× ${trialData.stoneId.replace(/_/g, ' ')}\n\n`;
+        failMsg += `Required: ${economy.formatCoins(trialData.cost)} + 1× ${trialData.stoneId.replace(/_/g, ' ')}\n\n`;
         failMsg += `Your class has *not* changed. Try again with the required items.`;
         try {
           await sock.sendMessage(chatId, { text: failMsg });
@@ -11748,26 +11748,22 @@ async function endAdventure(sock, sessionKey, victory = true) {
         bonusGold = Math.floor(bonusGold * ratio);
         totalGoldThisRun = finalGold + bonusGold; // recalculate without guild bonus (it's absorbed)
       }
-      msg += `${player.class.icon} *${player.name}*\n  ⭐ XP: ${totalXpEarned.toLocaleString()} _(combat: ${(player.xpEarned || 0).toLocaleString()} + bonus: ${(__finalXPBase + guildBonusXp).toLocaleString()})_\n  💰 Gold: ${totalGoldThisRun.toLocaleString()}\n  🏅 GP: +${gpGain}\n${spGain > 0 ? `  🔮 Skill Points: +${spGain}\n` : ""}  ${player.isDead ? "💀 Fallen" : "✅ Survived"}\n\n`;
-      portraitPlayers.push({ name: player.name, xp: `+${totalXpEarned.toLocaleString()} XP`, zeni: `+${totalGoldThisRun.toLocaleString()} ${economy.getZENI ? economy.getZENI() : 'Z'}` });
+      msg += `${player.class.icon} *${player.name}*\n  ⭐ XP: ${totalXpEarned.toLocaleString()} _(combat: ${(player.xpEarned || 0).toLocaleString()} + bonus: ${(__finalXPBase + guildBonusXp).toLocaleString()})_\n  💰 Coins: ${economy.formatCoins(totalGoldThisRun)}\n  🏅 GP: +${gpGain}\n${spGain > 0 ? `  🔮 Skill Points: +${spGain}\n` : ""}  ${player.isDead ? "💀 Fallen" : "✅ Survived"}\n\n`;
+      portraitPlayers.push({ name: player.name, xp: `+${totalXpEarned.toLocaleString()} XP`, zeni: `+${economy.formatCoins(totalGoldThisRun)}` });
 
       // 💡 FIX 2026-09-19 (tester re-report): addMoney returns false when the
       // payout cannot be delivered (market-cap circuit breaker, unregistered
       // economy account, unresolved LID) - and the summary still printed
       // "Gold: X" while the wallet never moved. Surface delivery failures.
-      const _delivered = economy.addMoney(player.jid, totalGoldThisRun, 'Quest completion reward');
+      const _delivered = economy.addCoins(player.jid, totalGoldThisRun, 'Quest completion reward');
       if (_delivered === false) {
-        console.error(`[QuestPayout] FAILED: ${player.jid} did not receive ${totalGoldThisRun} Zeni (market cap / unregistered account / JID resolution).`);
-        msg += `  ⚠️ _Gold delivery FAILED (${totalGoldThisRun.toLocaleString()} Zeni). Your account could not be credited - tell a mod you saw this._\n\n`;
+        console.error(`[QuestPayout] FAILED: ${player.jid} did not receive ${totalGoldThisRun} coins (market cap / unregistered account / JID resolution).`);
+        msg += `  ⚠️ _Coin delivery FAILED (${economy.formatCoins(totalGoldThisRun)}). Your account could not be credited - tell a mod you saw this._\n\n`;
       }
       // 💡 FIX (tester issue a332f1): quest rewards vanish silently when the
       // player carries a system debt - addMoney's auto-debt deduction eats
       // the ENTIRE payout, but the summary still shows "Gold: X". Tell the
       // player where their gold went instead of leaving them confused.
-      const _rewardUser = economy.getUser(player.jid);
-      if (_rewardUser && _rewardUser.debt && _rewardUser.debt.amount > 0) {
-        msg += `  💸 _Your earnings went to debt repayment. Remaining debt: ${Number(_rewardUser.debt.amount).toLocaleString()} Zeni._\n\n`;
-      }
       // 💡 FIX (tester issue a332f1): quest-end HP was never written back to
       // the persistent pool (only per-encounter combat ends were). Potions
       // used after the last fight - or ending the quest between floors -
@@ -11842,12 +11838,12 @@ async function endAdventure(sock, sessionKey, victory = true) {
 
       // Add guild bonus to display message if applicable
       if (guildBonusGold > 0 || guildBonusXp > 0) {
-        msg += `🏰 *Guild Bonus:* +${guildBonusGold.toLocaleString()} gold, +${guildBonusXp.toLocaleString()} XP\n`;
+        msg += `🏰 *Guild Bonus:* +${economy.formatCoins(guildBonusGold)}, +${guildBonusXp.toLocaleString()} XP\n`;
       }
     } else {
       // Dead player - no gold, no guild bonus
-      msg += `${player.class.icon} *${player.name}*\n  ⭐ XP: ${finalXP}\n  💰 Gold: 0\n  🏅 GP: +0\n  💀 Fallen\n\n`;
-      portraitPlayers.push({ name: `${player.name} (fallen)`, xp: `+${Number(finalXP || 0).toLocaleString()} XP`, zeni: `+0 ${economy.getZENI ? economy.getZENI() : 'Z'}` });
+      msg += `${player.class.icon} *${player.name}*\n  ⭐ XP: ${finalXP}\n  💰 Coins: 0b\n  🏅 GP: +0\n  💀 Fallen\n\n`;
+      portraitPlayers.push({ name: `${player.name} (fallen)`, xp: `+${Number(finalXP || 0).toLocaleString()} XP`, zeni: `+${economy.formatCoins(0)}` });
       // 💡 FIX #1 (PRIMARY BUG): Dead-but-carried player was ALWAYS getting
       // questsFailed++ here - even when the party WON. A player who died
       // in encounter 2 but was carried to victory by their party would
@@ -11923,7 +11919,6 @@ async function endAdventure(sock, sessionKey, victory = true) {
       END_DEBUG(`endAdventure portrait card render start`);
       const goService = require('../../../utils/goImageService');
       const fmt = (n) => Number(n || 0).toLocaleString();
-      const ZS = economy.getZENI ? economy.getZENI() : 'Z';
       const buf = await goService.generatePortraitCard({
         kind: 'QUEST',
         nickname: state.players[0]?.name || 'The Party',
@@ -11999,12 +11994,12 @@ const handleBuy = async (chatId, senderJid, itemIndex) => {
   }
 
   const item = CONSUMABLES[itemKey];
-  const balance = economy.getBalance(senderJid);
+  const balance = economy.getCoins(senderJid);
   if (balance < item.cost) {
-    return `❌ Insufficient funds! Need ${botConfig.getCurrency().symbol}${item.cost}`;
+    return `❌ Not enough coins! Need ${economy.formatCoins(item.cost)}`;
   }
 
-  economy.removeMoney(senderJid, item.cost);
+  economy.removeCoins(senderJid, item.cost);
 
   if (item.effect === "bundle" && item.items) {
     for (const subKey of item.items) {
@@ -12959,7 +12954,7 @@ async function _applyAbilityEffectCore(
           if (!player.isEnemy) {
             player.goldEarned = (player.goldEarned || 0) + bonusGold;
           }
-          msg += `⚡ *OVERKILL!* +${bonusGold} Zeni execution bonus!\n`;
+          msg += `⚡ *OVERKILL!* +${economy.formatCoins(bonusGold)} execution bonus!\n`;
         }
 
         msg += `💀 ${target.name} has been defeated!\n`;
@@ -13232,7 +13227,7 @@ async function _applyAbilityEffectCore(
           if (!player.isEnemy) {
             player.goldEarned = (player.goldEarned || 0) + bonusGold;
           }
-          msg += `⚡ *OVERKILL!* +${bonusGold} Zeni execution bonus!\n`;
+          msg += `⚡ *OVERKILL!* +${economy.formatCoins(bonusGold)} execution bonus!\n`;
         }
 
         msg += `💀 ${target.name} defeated!\n`;

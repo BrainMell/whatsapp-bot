@@ -864,7 +864,7 @@ const EVOLVED_CLASSES = {
         stats: { hp: 105, atk: 7, def: 8, mag: 12, spd: 10, luck: 25, crit: 9 },
         requirement: { level: 15, questsCompleted: 15, trialBoss: 'GOLDEN_GOLEM' },
         evolutionCost: 0,
-        passive: { name: 'Market Advantage', desc: `Earn 50% more Zeni.`, effect: 'gold_find', value: 50 },
+        passive: { name: 'Market Advantage', desc: `Earn 50% more coins.`, effect: 'gold_find', value: 50 },
         evolves_into: ['TYCOON'],
     },
     TYCOON: {
@@ -878,7 +878,7 @@ const EVOLVED_CLASSES = {
         stats: { hp: 300, atk: 25, def: 30, mag: 40, spd: 25, luck: 100, crit: 30 },
         requirement: { level: 50, questsCompleted: 100, goldEarned: 500000, gold: 200000, trialBoss: 'TREASURE_HOARDER' },
         evolutionCost: 200000,
-        passive: { name: 'Infinite Capital', desc: `Earns Zeni each turn in combat.`, effect: 'gold_find', value: 100 },
+        passive: { name: 'Infinite Capital', desc: `Earns coins each turn in combat.`, effect: 'gold_find', value: 100 },
         // SHELVED: evolves_into: ['PLUTOCRAT'],
     },
 
@@ -1393,11 +1393,11 @@ function canEvolve(currentClassId, userLevel, questsCompleted, dragonsKilled = 0
 
             // Gold on hand (one-time cost)
             if (req.gold && (userContext.gold || 0) < req.gold) {
-                missing.push(`${req.gold.toLocaleString()} Gold`);
+                missing.push(require('../economy/economy').formatCoins(req.gold));
             }
             // Lifetime gold earned (e.g. Tycoon requires 500k earned)
             if (req.goldEarned && (userContext.goldEarned || 0) < req.goldEarned) {
-                missing.push(`${req.goldEarned.toLocaleString()} Gold Earned (lifetime)`);
+                missing.push(`${require('../economy/economy').formatCoins(req.goldEarned)} Earned (lifetime)`);
             }
             // Lifetime dragon kills (e.g. Dragon God requires 200)
             if (req.dragonsKilled && (dragonsKilled || 0) < req.dragonsKilled) {

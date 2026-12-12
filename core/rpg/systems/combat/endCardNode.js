@@ -504,6 +504,17 @@ function ground(c, theme, cx, gy, rx, win) {
   void theme;
 }
 
+function coinText(n) {
+  const g = Math.floor(n / 100);
+  const sv = Math.floor((n % 100) / 10);
+  const b = n % 10;
+  const parts = [];
+  if (g) parts.push(`${g.toLocaleString('en-US')}g`);
+  if (sv) parts.push(`${sv}s`);
+  if (b || !parts.length) parts.push(`${b}b`);
+  return parts.join(' ');
+}
+
 async function renderEndCard(o = {}) {
   ensureFonts();
   const win = !!o.victory;
@@ -619,7 +630,7 @@ async function renderEndCard(o = {}) {
   const ty = py + 62;
   const gold = Math.floor(Number(o.gold) || 0);
   const xp = Math.floor(Number(o.xp) || 0);
-  tile(c, T, px + 30, ty, tw, 100, win ? 'ZENI EARNED' : 'ZENI LOST', win ? `+${gold.toLocaleString('en-US')}` : '0', (cc, x, y) => coin(cc, x, y, 24, T));
+  tile(c, T, px + 30, ty, tw, 100, win ? 'COINS EARNED' : 'COINS LOST', win ? `+${coinText(gold)}` : '0', (cc, x, y) => coin(cc, x, y, 24, T));
   tile(c, T, px + 30 + tw + 20, ty, tw, 100, 'EXPERIENCE', win ? `+${xp.toLocaleString('en-US')}` : '0', (cc, x, y) => star(cc, x, y, 26, T.accent));
   const third = win
     ? (o.floor > 0 ? ['DEPTH', `FLOOR ${o.floor}`] : ['RANK', `${String(o.rank || '-').toUpperCase()}-RANK`])

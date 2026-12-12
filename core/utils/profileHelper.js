@@ -49,6 +49,7 @@ async function buildCardData(userId, userName, pfpUrl = "") {
         playerIndex: Math.max(0, Math.floor(Number(economyUser && economyUser.spriteIndex) || 0)),
         guildName: require('../rpg/systems/guildwar/guilds').getUserGuild(userId) || "",
         wallet: economyUser.wallet || 0,
+        coins: require('../rpg/systems/economy/economy').getCoins(userId),
         bank: economyUser.bank || 0,
         zeniSymbol: botConfig.getCurrency().symbol,
         questsWon: economyUser.questsWon || 0,

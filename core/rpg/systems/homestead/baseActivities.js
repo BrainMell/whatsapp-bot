@@ -107,10 +107,10 @@ async function run(kind, userId, tier, cd = {}) {
     }
     const zeni = R.zeni[0] + Math.floor(Math.random() * (R.zeni[1] - R.zeni[0] + 1)) * tier;
     let paid = 0;
-    try { if (economy.addMoney(userId, zeni, kind === 'fish' ? 'Pond: fishing' : 'Hunting grounds')) paid = zeni; } catch (e) { /* best-effort */ }
+    try { if (economy.addCoins(userId, zeni, kind === 'fish' ? 'Pond: fishing' : 'Hunting grounds')) paid = zeni; } catch (e) { /* best-effort */ }
     const lines = Object.entries(found).map(([id, q]) => (kind === 'fish' ? itemLine(id, q) : `${q}× ${(NEW_ITEMS[id] || lootSystem.getItemInfo(id)).name}`));
     if (!lines.length) return { ok: false, text: full ? '❌ Your bag is full — sell or store some items first.' : '🌫️ Nothing bit this time.' };
-    if (paid) lines.push(`+${paid.toLocaleString()} ZENI`);
+    if (paid) lines.push(`+${economy.formatCoins(paid)}`);
     const text = `${R.head}\nYou ${R.verb}…\n\n${lines.map((l) => `• ${l}`).join('\n')}${full ? '\n\n⚠️ Bag full — some of the haul was left behind.' : ''}`;
     const out = { ok: true, text, banner: { head: R.head.replace(/^[^\w]+/, ''), lines }, drops: found };
     if (kind === 'hunt') { out.dailyUsed = (cd.huntDay === utcDay(now) ? (cd.huntCount || 0) : 0) + 1; out.dailyDay = utcDay(now); }

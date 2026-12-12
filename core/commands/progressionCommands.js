@@ -721,11 +721,11 @@ async function handleAllocateCommand(sock, chatId, senderJid, args, m) {
 }
 
 /*
- * Handle ${getPrefix()} respec - reset allocated stat points for Zeni
+ * Handle ${getPrefix()} respec - reset allocated stat points for coins
  * 💡 ECONOMY SINK (Item #4): Previously stat allocation was permanent
- * (no way to undo). Now players can pay Zeni to respec. Cost scales
+ * (no way to undo). Now players can pay coins to respec. Cost scales
  * with level so it's a meaningful sink at high levels:
- *   level 10 = 10K, level 50 = 50K, level 100 = 100K Zeni.
+ *   level 10 = 10K, level 50 = 50K, level 100 = 100K coins.
  */
 async function handleRespecCommand(sock, chatId, senderJid, m) {
   try {
@@ -750,29 +750,29 @@ async function handleRespecCommand(sock, chatId, senderJid, m) {
 
     // Cost: 1K × level. Level 10 = 10K, level 50 = 50K, level 100 = 100K.
     const RESPEC_COST = 1000 * Math.max(1, level); // 💡 Rebalanced 2026-08-17: 100K×L at L50 = 5M (impossible). 1K×L at L50 = 50K (~2 days).
-    const balance = economy.getBalance(senderJid);
+    const balance = economy.getCoins(senderJid);
 
     if (balance < RESPEC_COST) {
       return await sock.sendMessage(chatId, {
-        text: getBotMarker() + `❌ Not enough Zeni!\n\nRespec Cost: ${RESPEC_COST.toLocaleString()}\nYour Balance: ${balance.toLocaleString()}\n\n_Respec cost scales with level: 1K × level._`
+        text: getBotMarker() + `❌ Not enough coins!\n\nRespec Cost: ${economy.formatCoins(RESPEC_COST)}\nYour Balance: ${economy.formatCoins(balance)}\n\n_Respec cost scales with level: 1K × level._`
       }, { quoted: m });
     }
 
-    // Deduct Zeni first (sink)
-    economy.removeMoney(senderJid, RESPEC_COST, 'Stat respec');
+    // Deduct coins first (sink)
+    economy.removeCoins(senderJid, RESPEC_COST, 'Stat respec');
 
     // Now reset stats
     const result = progression.resetStats(senderJid);
     if (!result.success) {
       // Refund on failure
-      economy.addMoney(senderJid, RESPEC_COST, 'Respec refund');
+      economy.addCoins(senderJid, RESPEC_COST, 'Respec refund');
       return await sock.sendMessage(chatId, {
-        text: getBotMarker() + `❌ Respec failed: ${result.message}. Zeni refunded.`
+        text: getBotMarker() + `❌ Respec failed: ${result.message}. Coins refunded.`
       }, { quoted: m });
     }
 
     let successMsg = `🔄 *STAT RESPEC COMPLETE!*\n\n`;
-    successMsg += `💰 Cost: ${RESPEC_COST.toLocaleString()} Zeni\n`;
+    successMsg += `💰 Cost: ${economy.formatCoins(RESPEC_COST)}\n`;
     successMsg += `📊 Points Refunded: ${result.pointsRefunded}\n`;
     successMsg += `💎 Total Points Available: ${result.totalPoints}\n\n`;
     successMsg += `Use \`${getPrefix()} allocate <stat> [amount]\` to reinvest.`;

@@ -171,7 +171,7 @@ function lockedText(s) {
     t += `━━━━━━━━━━━━━━━\n`;
     t += `${s.levelOk ? '✅' : '⭕'} Reach level *${SIGHT_LEVEL}* · yours: *${s.level}*\n`;
     t += `${s.floorOk ? '✅' : '⭕'} Face the deep floors · deepest: *${s.bestFloor ? 'floor ' + s.bestFloor : 'none yet'}* (need floor ${SIGHT_DEEP_FLOOR})\n`;
-    t += `${s.feeOk ? '✅' : '⭕'} Pay the reader's fee · *${READER_FEE.toLocaleString()} Zeni*\n`;
+    t += `${s.feeOk ? '✅' : '⭕'} Pay the reader's fee · *${economy.formatCoins(READER_FEE)}**\n`;
     t += `━━━━━━━━━━━━━━━\n`;
     if (!s.feeOk && s.levelOk && s.floorOk) {
         t += `\n💰 Only the coins remain. \`${P_} kills pay\` and the reader accepts.`;
@@ -209,13 +209,13 @@ async function payFee(sock, chatId, userId) {
     if (!user) {
         return sock.sendMessage(chatId, { text: `❌ Not registered! Use \`${P()} register\` first.` });
     }
-    if ((user.wallet || 0) < READER_FEE) {
+    if (economy.getCoins(userId) < READER_FEE) {
         return sock.sendMessage(chatId, {
             text: framed('Three coins, adventurer. You are short, and the dead are patient.') +
-                `\n\n💡 The reader's fee is *${READER_FEE.toLocaleString()} Zeni*. You carry *${(user.wallet || 0).toLocaleString()}*.`,
+                `\n\n💡 The reader's fee is *${economy.formatCoins(READER_FEE)}**. You carry *${economy.formatCoins(economy.getCoins(userId))}**.`,
         });
     }
-    const removed = economy.removeMoney(userId, READER_FEE, "The reader's fee (three coins)");
+    const removed = economy.removeCoins(userId, READER_FEE, "The reader's fee (three coins)");
     if (!removed) {
         return sock.sendMessage(chatId, { text: `❌ The coins could not be taken. Try again.` });
     }
@@ -227,7 +227,7 @@ async function payFee(sock, chatId, userId) {
         // 💡 ATOMIC DISCIPLINE (same as the guild-loan rework): never take
         // money without recording it. If the state write fails, the coins
         // go back - the player must never pay for a reading that won't open.
-        try { economy.addMoney(userId, READER_FEE, "Reader's fee refund (recording failed)"); } catch (e2) {}
+        try { economy.addCoins(userId, READER_FEE, "Reader's fee refund (recording failed)"); } catch (e2) {}
         try { console.error('[soulReader] fee state write failed, refunded:', e.message); } catch (_) {}
         return sock.sendMessage(chatId, {
             text: `❌ The reader could not record the payment. The three coins were returned to your purse - try again.`,

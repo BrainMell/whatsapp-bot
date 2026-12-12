@@ -66,7 +66,7 @@ const GUILD_UPGRADES = {
     name: 'Treasury',
     maxLevel: 5,
     baseCost: 100000, // 💡 Rebalanced 2026-08-17
-    benefit: 'Gives all members +10% Zeni bonus from quests per level.'
+    benefit: 'Gives all members +10% coin bonus from quests per level.'
   }
 };
 
@@ -400,7 +400,7 @@ function generateDailyBoard(guildName) {
   
   if (guild.type === 'MERCHANT') {
     const targetZeni = Math.floor((guild.level * 5000) + (guild.members.length * 2000));
-    targets.push({ type: 'EARN_ZENI', count: targetZeni, current: 0, label: 'Earn Zeni' });
+    targets.push({ type: 'EARN_ZENI', count: targetZeni, current: 0, label: 'Earn Coins' });
   } else if (guild.type === 'RESEARCH') {
     const targetItems = Math.floor((guild.level * 2) + guild.members.length);
     targets.push({ type: 'CRAFT_ITEMS', count: targetItems, current: 0, label: 'Craft Items' });
@@ -1307,7 +1307,7 @@ async function displayGuildBoard(sock, chatId, userJid) {
       msg += `✅ *STATUS:* COMPLETED!\n\n`;
   } else if (guild.dailyBoard.rewards) {
       msg += `🎁 *REWARDS (Shared):*\n`;
-      msg += `💰 ${guild.dailyBoard.rewards.gold} Zeni\n`;
+      msg += `💰 ${economy.formatCoins(guild.dailyBoard.rewards.gold)}\n`;
       msg += `⭐ ${guild.dailyBoard.rewards.xp} Guild XP\n\n`;
   }
   
@@ -1436,7 +1436,7 @@ function upgradeGuildBuilding(userJid, buildingId) {
   // of guild BALANCE (gold/Zeni). Guild XP is for leveling the guild itself;
   // building upgrades should use the guild bank balance.
   if ((guild.balance || 0) < cost) {
-    return { success: false, message: `❌ Not enough guild funds! Need: ${cost.toLocaleString()} Zeni, Have: ${(guild.balance || 0).toLocaleString()} Zeni` };
+    return { success: false, message: `❌ Not enough guild funds! Need: ${economy.formatCoins(cost)}, Have: ${economy.formatCoins(guild.balance || 0)}` };
   }
 
   // Deduct from guild BALANCE (not points/XP) and level up
@@ -1514,7 +1514,7 @@ function getGuildGuide(prefix) {
   msg += `• Boss kills: +10 XP\n`;
   msg += `• PvP wins: +5 XP\n`;
   msg += `• Item sales: +5% of value as XP\n`;
-  msg += `• Donations: +1 XP per 100K Zeni (max 100 XP per donation)\n\n`;
+  msg += `• Donations: +1 XP per 100K bronze (max 100 XP per donation)\n\n`;
   msg += `Guild level perks:\n`;
   msg += `• L2: +5% XP for all members\n`;
   msg += `• L3: +5% gold for all members\n`;
@@ -1536,7 +1536,7 @@ function getGuildGuide(prefix) {
   msg += `Set roles: \`${prefix} guild role @user <recruit|member|officer>\`\n\n`;
 
   msg += `*GUILD BANK & LOANS*\n`;
-  msg += `• \`${prefix} guild donate <amount>\` - Donate Zeni to guild bank\n`;
+  msg += `• \`${prefix} guild donate <amount>\` - Donate coins to guild bank\n`;
   msg += `• \`${prefix} guild loan <amount>\` - Borrow (max 10% of bank, 7-day repayment)\n`;
   msg += `• \`${prefix} guild loan list\` - View your active loans\n`;
   msg += `• \`${prefix} guild loan repay <amount>\` - Repay early\n`;
@@ -1563,7 +1563,7 @@ function getGuildGuide(prefix) {
   msg += `• \`${prefix} war\` - View this week's event\n`;
   msg += `• Earn points from dungeons, bosses, PvP, raids, Abyss\n`;
   msg += `• 4 rotating events: Tournament, Clash, Hunt, Siege\n`;
-  msg += `• Rewards: 1st=5M Zeni + buff, 2nd-3rd=2M, 4th-8th=500K\n\n`;
+  msg += `• Rewards: 1st=5M bronze + buff, 2nd-3rd=2M, 4th-8th=500K\n\n`;
 
   msg += `*OTHER COMMANDS*\n`;
   msg += `• \`${prefix} guild members\` - View roster\n`;

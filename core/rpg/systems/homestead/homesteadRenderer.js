@@ -1362,7 +1362,7 @@ function renderArchitectCard(ctx, canvas, o) {
         ctx.restore();
         ctx.textAlign = 'left';
         ctx.fillStyle = '#e8d5a3'; ctx.font = '26px Cinzel'; ctx.fillText(b.name, x + 250, y + 62);
-        ctx.fillStyle = '#f0c05a'; ctx.font = '24px Cinzel'; ctx.fillText(`◆ ${b.price.toLocaleString()}`, x + 250, y + 100);
+        ctx.fillStyle = '#f0c05a'; ctx.font = '24px Cinzel'; ctx.fillText(`◆ ${require('../economy/economy').formatCoins(b.price)}`, x + 250, y + 100, 260);
         ctx.fillStyle = locked ? '#e07060' : '#7ec8a0'; ctx.font = '17px Medieval';
         ctx.fillText(locked ? `🔒 needs ${rooms.HOUSE_NAMES[b.minHouse]} (house ${b.minHouse})` : `✔ open at house ${b.minHouse}`, x + 250, y + 132);
         ctx.fillStyle = '#b8a070'; ctx.font = '15px Medieval';
@@ -1412,7 +1412,7 @@ async function renderCatalogPage(page, pages, opts = {}) {
     if (opts.balance != null) {
         ctx.font = '22px Cinzel';
         ctx.fillStyle = '#f0c05a';
-        ctx.fillText(`${Number(opts.balance).toLocaleString()} ZENI`, W / 2, 196);
+        ctx.fillText(require('../economy/economy').formatCoins(opts.balance), W / 2, 196);
     }
 
     const items = opts.items || catalogSorted();
@@ -1491,7 +1491,7 @@ async function renderCatalogPage(page, pages, opts = {}) {
 
         ctx.font = '26px Cinzel';
         ctx.fillStyle = '#f0c05a';
-        ctx.fillText(`◆ ${it.price.toLocaleString()}`, x + cw / 2, y + 288);
+        ctx.fillText(`◆ ${require('../economy/economy').formatCoins(it.price)}`, x + cw / 2, y + 288, cw - 24);
 
         if (it.comfort > 0) {
             ctx.font = '16px Medieval';

@@ -674,17 +674,17 @@ async function performCraft(userId, recipeId, requiredStation = 'CRAFT') {
     const goldCost = getRecipeGoldCost(recipe);
 
     if (goldCost > 0) {
-      const userGold = economy.getGold(userId);
+      const userGold = economy.getCoins(userId);
       if (userGold < goldCost) {
         return {
           success: false,
-          message: `❌ You need ${goldCost.toLocaleString()} Zeni to craft this (have ${userGold.toLocaleString()}).`,
+          message: `❌ You need ${economy.formatCoins(goldCost)} to craft this (have ${economy.formatCoins(userGold)}).`,
         };
       }
       // 💡 QA FIX: check return value - removeMoney returns false if wallet insufficient
-      const deductResult = economy.removeMoney(userId, goldCost, `Craft: ${recipe.name}`);
+      const deductResult = economy.removeCoins(userId, goldCost, `Craft: ${recipe.name}`);
       if (!deductResult) {
-        return { success: false, message: '❌ Zeni deduction failed. You may not have enough Zeni.' };
+        return { success: false, message: '❌ Coin deduction failed. You may not have enough coins.' };
       }
     }
 
@@ -707,8 +707,8 @@ async function performCraft(userId, recipeId, requiredStation = 'CRAFT') {
             for (const [rid, rq] of removedIngredients) {
                 await inventorySystem.addItem(userId, rid, rq);
             }
-            if (goldCost > 0) economy.addMoney(userId, goldCost, `Craft refund: ${recipe.name}`);
-            return { success: false, message: `❌ Failed to consume ${ingId}. Materials and Zeni refunded.` };
+            if (goldCost > 0) economy.addCoins(userId, goldCost, `Craft refund: ${recipe.name}`);
+            return { success: false, message: `❌ Failed to consume ${ingId}. Materials and coins refunded.` };
         }
         removedIngredients.push([ingId, reducedQty]);
     }
@@ -732,7 +732,7 @@ async function performCraft(userId, recipeId, requiredStation = 'CRAFT') {
         for (const [ingId, rq] of removedIngredients) {
             await inventorySystem.addItem(userId, ingId, rq);
         }
-        if (goldCost > 0) economy.addMoney(userId, goldCost, `Craft refund: ${recipe.name}`);
+        if (goldCost > 0) economy.addCoins(userId, goldCost, `Craft refund: ${recipe.name}`);
         return addResult;
     }
 
@@ -751,7 +751,7 @@ async function performCraft(userId, recipeId, requiredStation = 'CRAFT') {
     } catch (e) {}
 
     const typeLabel = recipe.category === 'COOKING' ? 'COOKING' : (recipe.category === 'BREWING' ? 'BREWING' : 'CRAFT');
-    const goldCostMsg = goldCost > 0 ? `\n💸 Zeni cost: ${goldCost.toLocaleString()}` : '';
+    const goldCostMsg = goldCost > 0 ? `\n💸 Coin cost: ${economy.formatCoins(goldCost)}` : '';
 
     // 💡 LORE DROP (lore_drop_system.md §2/§3, 8% on a high-frequency surface):
     // category follows the recipe family - BREWING/COOKING -> brewing pool,

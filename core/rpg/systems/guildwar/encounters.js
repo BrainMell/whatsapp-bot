@@ -499,7 +499,7 @@ async function resolveInput(eventDoc, player, room, input, { sock, chatId, groq 
             await awardRoomRelic(eventDoc, player, room);
             if (P.zeni) await points.award(eventDoc.eventId, player.jid, 5, 'discovery');
             feed.queue(eventDoc.eventId, 'normal', `⛏️ Dust and bone give way — ${player.name} digs something old out of a ${roomFlavor(room)}.`);
-            return { handled: true, afterImage: await clearedScene(eventDoc, player, room), text: `⛏️ You unearth it! ${P.zeni ? 'A small cache of Zeni comes with it. ' : ''}Check \`relics\` - hand it in with \`handin\` when ready.` };
+            return { handled: true, afterImage: await clearedScene(eventDoc, player, room), text: `⛏️ You unearth it! ${P.zeni ? 'A small cache of coins comes with it. ' : ''}Check \`relics\` - hand it in with \`handin\` when ready.` };
         }
         case 'reward': {
             if (norm !== 'take') return { handled: false };

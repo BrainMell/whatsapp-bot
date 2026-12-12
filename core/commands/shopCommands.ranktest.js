@@ -186,7 +186,7 @@ async function displayShop(sock, chatId, category = 'all') {
         const flat = []; // displayed order - powers `.buy <#>`
         const renderEntry = (item, statStr) => {
             flat.push(item);
-            msg += `*${flat.length}.* ${item.icon} *${item.name}* - ${Z}${item.cost.toLocaleString()} · \`${item.id}\`\n`;
+            msg += `*${flat.length}.* ${item.icon} *${item.name}* - ${economy.formatCoins(item.cost)} · \`${item.id}\`\n`;
             if (statStr) msg += '   ⚙️ ' + statStr + '\n';
         };
         msg += '*EGGS*\n';
@@ -242,7 +242,7 @@ async function displayShop(sock, chatId, category = 'all') {
             rememberShopList(chatId, results.map(r => r.item));
             results.forEach(({ item }, i) => {
                 const rarIcon = RARITY_ICONS[item.rarity] || '⚪';
-                msg += `*${i + 1}.* ${item.icon} ${rarIcon} *${item.name}* - ${Z}${item.cost.toLocaleString()}${item.category === 'SUMMON' ? ' 🥚' : ''}\n`;
+                msg += `*${i + 1}.* ${item.icon} ${rarIcon} *${item.name}* - ${economy.formatCoins(item.cost)}${item.category === 'SUMMON' ? ' 🥚' : ''}\n`;
                 if (item.desc) msg += `   _${item.desc.slice(0, 70)}${item.desc.length > 70 ? '…' : ''}_\n`;
                 msg += `   🆔 \`${item.id}\`\n`;
             });
@@ -287,7 +287,7 @@ async function displayShop(sock, chatId, category = 'all') {
         rememberShopList(chatId, filteredItems.map(([, item]) => item));
         filteredItems.forEach(([key, item], index) => {
             const rarIcon = RARITY_ICONS[item.rarity] || '⚪';
-            msg += `*${index + 1}.* ${item.icon} ${rarIcon} *${item.name}* - ${Z}${item.cost.toLocaleString()}\n`;
+            msg += `*${index + 1}.* ${item.icon} ${rarIcon} *${item.name}* - ${economy.formatCoins(item.cost)}\n`;
             const meta = [];
             if (item.reqLevel && item.reqLevel > 1) meta.push(`Lv ${item.reqLevel}`);
             if (item.slot) meta.push(item.slot.replace('_', ' '));
@@ -378,10 +378,10 @@ async function buyItem(sock, chatId, senderJid, input) {
     }
 
     // Check balance
-    const balance = economy.getBalance(senderJid);
+    const balance = economy.getCoins(senderJid);
     if (balance < item.cost) {
         await sock.sendMessage(chatId, {
-            text: `❌ Insufficient funds!\n\nNeed: ${getZENI()}${item.cost.toLocaleString()}\nYou have: ${getZENI()}${balance.toLocaleString()}`
+            text: `❌ Insufficient funds!\n\nNeed: ${economy.formatCoins(item.cost)}\nYou have: ${economy.formatCoins(balance)}`
         });
         return;
     }
@@ -428,30 +428,30 @@ async function buyItem(sock, chatId, senderJid, input) {
 
         if (nonRollbackable.includes(item.type)) {
             // Deduct FIRST, then apply effect
-            const paid = economy.removeMoney(senderJid, item.cost, `Bought ${item.id}`);
+            const paid = economy.removeCoins(senderJid, item.cost, `Bought ${item.id}`);
             if (!paid) {
                 await sock.sendMessage(chatId, {
-                    text: `❌ Purchase failed: insufficient funds (your wallet may have changed).`
+                    text: `❌ Purchase failed: insufficient funds (your coins may have changed).`
                 });
                 return;
             }
             // Effect was already applied above - if we reach here, payment succeeded.
         } else {
             // EQUIPMENT: can be rolled back if payment fails
-            const paid = economy.removeMoney(senderJid, item.cost, `Bought ${item.id}`);
+            const paid = economy.removeCoins(senderJid, item.cost, `Bought ${item.id}`);
             if (!paid) {
                 try {
                     await inventorySystem.removeItem(senderJid, item.id, 1);
                 } catch (e) { /* best effort */ }
                 await sock.sendMessage(chatId, {
-                    text: `❌ Purchase failed: your wallet balance changed during the transaction.`
+                    text: `❌ Purchase failed: your coin balance changed during the transaction.`
                 });
                 return;
             }
         }
 
         await sock.sendMessage(chatId, {
-            text: `✅ *PURCHASE SUCCESSFUL!*\n\n${result.message}\n\n💸 Paid: ${getZENI()}${item.cost.toLocaleString()}`
+            text: `✅ *PURCHASE SUCCESSFUL!*\n\n${result.message}\n\n💸 Paid: ${economy.formatCoins(item.cost)}`
         });
     } else {
         await sock.sendMessage(chatId, { text: result.message });
@@ -670,7 +670,7 @@ async function displayCharacter(sock, chatId, senderJid, senderName, targetJid =
             guildTitle: _guildCard.title
         });
         if (styledBuffer && styledBuffer.length > 0) {
-            const styledCaption = `👤 *${user.nickname || finalName}* - ${classData?.icon || '🛡️'} ${classData?.name || 'Adventurer'}\n⭐ Lv.${charSheet?.level || 1} | 🏆 ${rank}-Rank | 💰 ${getZENI()}${(user.wallet || 0).toLocaleString()}\n\n🎨 Card style: *#${user.cardStyle || profileCardRenderer.getDefaultStyle()}* - change with \`${getPrefix()} cardstyle\``;
+            const styledCaption = `👤 *${user.nickname || finalName}* - ${classData?.icon || '🛡️'} ${classData?.name || 'Adventurer'}\n⭐ Lv.${charSheet?.level || 1} | 🏆 ${rank}-Rank | 💰 ${economy.formatCoins(user.coins || 0)}\n\n🎨 Card style: *#${user.cardStyle || profileCardRenderer.getDefaultStyle()}* - change with \`${getPrefix()} cardstyle\``;
             await sock.sendMessage(chatId, {
                 image: styledBuffer,
                 caption: styledCaption,
@@ -767,7 +767,7 @@ async function displayCharacter(sock, chatId, senderJid, senderName, targetJid =
         msg += `Use \`${getPrefix()} evolve\` to see paths.`;
     } else if (classData && classData.tier === 'EVOLVED') {
         msg += `\n━━━━━━━━━━━━━━━\n`;
-        msg += `💡 *Can ascend at Level 50 with 100 quests + 100K Zeni + a trial boss kill!*\n`;
+        msg += `💡 *Can ascend at Level 50 with 100 quests + ${economy.formatCoins(100000)} + a trial boss kill!*\n`;
         msg += `Use \`${getPrefix()} evolve\` to see paths.`;
     }
 

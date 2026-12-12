@@ -28,7 +28,7 @@ function payloadFor(name, guild, style) {
             { label: 'ARCHETYPE', value: String(guild.type || 'ADVENTURER').toUpperCase() },
             { label: 'LEADER', value: guild.owner ? '@' + guild.owner.split('@')[0] : 'UNKNOWN' },
             { label: 'MEMBERS', value: `${(guild.members || []).length}/${memberCap}` },
-            { label: 'BANK', value: `${(guild.balance || 0).toLocaleString()} ZENI` },
+            { label: 'BANK', value: require('../economy/economy').formatCoins(guild.balance || 0) },
         ],
         buildings: [
             { name: 'HALL', level: (guild.buildings?.hall?.level) || 0 },

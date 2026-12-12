@@ -240,7 +240,7 @@ async function startRun(userId, playerStats, ctx = {}) {
         const economy = require('../economy/economy');
         const loot = existing.lootAccumulator || {};
         if (loot.xp > 0) progression.awardXP(userId, loot.xp, 'Abyss (auto-retreat)');
-        if (loot.gold > 0) economy.addMoney(userId, loot.gold, 'Abyss (auto-retreat)', 'abyss');
+        if (loot.gold > 0) economy.addCoins(userId, loot.gold, 'Abyss (auto-retreat)');
         // Add to leaderboard
         const score = existing.currentFloor * 100 + (existing.monstersKilled || 0) * 5;
         await addToLeaderboard(userId, existing.currentFloor, existing.monstersKilled, existing.bossesKilled, score, 'retreat');
@@ -805,6 +805,7 @@ function generateFloorEnemy(floor, ctx = {}) {
 
 // ─── PROCESS TREASURE COLLECTION ──────────────────────────────────────────
 async function processTreasure(userId) {
+  const economy = require('../economy/economy');
   const run = await AbyssRun.findOne(activeRunFilter(userId));
   if (!run) return { success: false, message: '❌ No active Abyss run.' };
   if (run.currentEncounterType !== 'treasure') {
@@ -818,7 +819,7 @@ async function processTreasure(userId) {
 
   if (treasure.gold) {
     run.lootAccumulator.gold += treasure.gold;
-    msg += `💰 +${treasure.gold} Zeni\n`;
+    msg += `💰 +${economy.formatCoins(treasure.gold)}\n`;
   }
   if (treasure.xp) {
     run.lootAccumulator.xp += treasure.xp;
@@ -837,7 +838,7 @@ async function processTreasure(userId) {
     const roll = Math.random();
     if (roll < 0.4 && treasure.gold) {
       run.lootAccumulator.gold += treasure.gold;
-      msg += `💰 +${treasure.gold} Zeni (jackpot!)\n`;
+      msg += `💰 +${economy.formatCoins(treasure.gold)} (jackpot!)\n`;
     } else if (roll < 0.7 && treasure.xp) {
       run.lootAccumulator.xp += treasure.xp;
       msg += `✨ +${treasure.xp} XP (jackpot!)\n`;
@@ -853,15 +854,15 @@ async function processTreasure(userId) {
           }
         } else {
           run.lootAccumulator.gold += Math.floor(treasure.gold * 0.5);
-          msg += `💰 +${Math.floor(treasure.gold * 0.5)} Zeni (consolation)\n`;
+          msg += `💰 +${economy.formatCoins(Math.floor(treasure.gold * 0.5))} (consolation)\n`;
         }
       } catch (e) {
         run.lootAccumulator.gold += Math.floor(treasure.gold * 0.5);
-        msg += `💰 +${Math.floor(treasure.gold * 0.5)} Zeni\n`;
+        msg += `💰 +${economy.formatCoins(Math.floor(treasure.gold * 0.5))}\n`;
       }
     } else {
       run.lootAccumulator.gold += Math.floor(treasure.gold * 0.3);
-      msg += `💰 +${Math.floor(treasure.gold * 0.3)} Zeni (small find)\n`;
+      msg += `💰 +${economy.formatCoins(Math.floor(treasure.gold * 0.3))} (small find)\n`;
     }
   }
 
@@ -942,6 +943,7 @@ function applyNextEncounter(run, nextEncounter) {
 }
 
 async function processEventChoice(userId, choiceId) {
+  const economy = require('../economy/economy');
   const run = await AbyssRun.findOne(activeRunFilter(userId));
   if (!run) return { success: false, message: '❌ No active Abyss run.' };
   if (run.currentEncounterType !== 'event') {
@@ -990,7 +992,7 @@ async function processEventChoice(userId, choiceId) {
     }
     run.lootAccumulator.gold += choice.rewards.gold;
     run.lootAccumulator.xp += choice.rewards.xp;
-    msg += `💰 +${choice.rewards.gold} Zeni, ✨ +${choice.rewards.xp} XP\n`;
+    msg += `💰 +${economy.formatCoins(choice.rewards.gold)}, ✨ +${choice.rewards.xp} XP\n`;
     msg += `❤️ HP: ${Math.floor(run.currentHp)}/${Math.floor(run.playerSnapshot.maxHp)}\n`;
   }
 
@@ -1058,6 +1060,7 @@ async function processSkip(userId) {
 // ─── PROCESS DEATH ────────────────────────────────────────────────────────
 // Player died - lose 90% of loot, keep 10%, run ends as 'failed'
 async function processDeath(userId, run, deathMsg) {
+  const economy = require('../economy/economy');
   if (run.status !== 'active') return { success: false, message: 'Run already ended.' };
   const keptXp = Math.floor(run.lootAccumulator.xp * 0.10);
   const keptGold = Math.floor(run.lootAccumulator.gold * 0.10);
@@ -1070,14 +1073,14 @@ async function processDeath(userId, run, deathMsg) {
   deathMsg += `👑 Bosses Slain: ${run.bossesKilled}\n`;
   deathMsg += `📊 Score: ${score}\n\n`;
   deathMsg += `💀 Death Penalty: Lost 90% of run loot\n`;
-  deathMsg += `🎁 Kept: ${keptXp} XP, ${keptGold} Zeni\n`;
+  deathMsg += `🎁 Kept: ${keptXp} XP, ${economy.formatCoins(keptGold)}\n`;
 
   // Award the kept loot
   try {
     const economy = require('../economy/economy');
     const progression = require('../characters/progression');
     if (keptXp > 0) progression.awardXP(userId, keptXp);
-    if (keptGold > 0) economy.addMoney(userId, keptGold, 'Abyss run (10% death recovery)');
+    if (keptGold > 0) economy.addCoins(userId, keptGold, 'Abyss run (10% death recovery)');
   } catch (e) {
     console.error('[Abyss] Failed to award death recovery:', e.message);
   }
@@ -1123,6 +1126,7 @@ async function processDeath(userId, run, deathMsg) {
 // ─── RETREAT ──────────────────────────────────────────────────────────────
 // Player retreats - keep 100% of loot, run ends as 'completed'
 async function retreat(userId) {
+  const economy = require('../economy/economy');
   const run = await AbyssRun.findOne(activeRunFilter(userId));
   if (!run) {
     return { success: false, message: '❌ No active Abyss run to retreat from.' };
@@ -1148,7 +1152,7 @@ async function retreat(userId) {
   msg += `📊 Score: ${score}\n\n`;
   msg += `🎁 Rewards Kept (100%):\n`;
   msg += `• ${keptXp.toLocaleString()} XP\n`;
-  msg += `• ${keptGold.toLocaleString()} Zeni\n`;
+  msg += `• ${economy.formatCoins(keptGold)}\n`;
   if (run.lootAccumulator.runes.length > 0) {
     msg += `• ${run.lootAccumulator.runes.length} runes\n`;
   }
@@ -1158,7 +1162,7 @@ async function retreat(userId) {
     const economy = require('../economy/economy');
     const progression = require('../characters/progression');
     if (keptXp > 0) progression.awardXP(userId, keptXp);
-    if (keptGold > 0) economy.addMoney(userId, keptGold, 'Abyss run (retreat)');
+    if (keptGold > 0) economy.addCoins(userId, keptGold, 'Abyss run (retreat)');
   } catch (e) {
     console.error('[Abyss] Failed to award retreat loot:', e.message);
   }

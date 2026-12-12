@@ -2633,7 +2633,7 @@ async function renderAbyssResultCard(payload = {}) {
         const ledgerRows = cleared
             ? [
                 { label: 'XP EARNED', value: `+${Math.max(0, Number(payload.keptXp) || 0).toLocaleString()}` },
-                { label: 'ZENI EARNED', value: `+${Math.max(0, Number(payload.keptGold) || 0).toLocaleString()}` },
+                { label: 'COINS EARNED', value: `+${require('../economy/economy').formatCoins(Math.max(0, Number(payload.keptGold) || 0))}` },
                 { label: 'RUNES', value: String(Math.max(0, Number(payload.runes) || 0)) },
                 { label: 'MONSTERS', value: String(Math.max(0, Number(payload.monstersKilled) || 0)) },
                 { label: 'BOSSES', value: String(Math.max(0, Number(payload.bossesKilled) || 0)) },
@@ -2641,7 +2641,7 @@ async function renderAbyssResultCard(payload = {}) {
             ]
             : [
             { label: 'XP KEPT', value: `+${Math.max(0, Number(payload.keptXp) || 0).toLocaleString()}` },
-            { label: 'ZENI KEPT', value: `+${Math.max(0, Number(payload.keptGold) || 0).toLocaleString()}` },
+            { label: 'COINS KEPT', value: `+${require('../economy/economy').formatCoins(Math.max(0, Number(payload.keptGold) || 0))}` },
             { label: 'RUNES', value: String(Math.max(0, Number(payload.runes) || 0)) },
             { label: 'MONSTERS', value: String(Math.max(0, Number(payload.monstersKilled) || 0)) },
             { label: 'BOSSES', value: String(Math.max(0, Number(payload.bossesKilled) || 0)) },

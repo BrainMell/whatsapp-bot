@@ -307,7 +307,7 @@ function specFor(ctx, rec, st, extra = {}) {
     const next = d.levels.find((l) => l.level === st.level + 1);
     const P = ctx.prefix || '.j';
     const idx = rec.structures.indexOf(st) + 1;
-    const rows = [['Level', `${st.level} / ${d.levels.length}`], ['Next upgrade', next ? `${next.price.toLocaleString()} ZENI` : (d.noUpgrade ? '—' : 'Maxed')]];
+    const rows = [['Level', `${st.level} / ${d.levels.length}`], ['Next upgrade', next ? `${economy.formatCoins(next.price)}` : (d.noUpgrade ? '—' : 'Maxed')]];
     const acts = (HINTS[st.type] ? HINTS[st.type](P) : [`${P} base upgrade #${idx}`]);
     try {
         if (st.type === 'mines') rows.push(['Mines yield', ['×1.00', '×1.25', '×1.50'][st.level - 1] || '×1.00']);
@@ -397,7 +397,7 @@ async function zoomIn(ctx, rec, st) {
     const next = d.levels.find((l) => l.level === st.level + 1);
     const idx = rec.structures.indexOf(st) + 1;
     const cap = `🏗️ *${d.name}* — ${lv.name} (Lv.${st.level}) · #${idx}\n` +
-        (next ? `⬆️ Next: *${next.name}* — ${next.price.toLocaleString()} ZENI → \`${ctx.prefix} base upgrade #${idx}\`` : (d.noUpgrade ? '' : '✨ Fully upgraded.')) +
+        (next ? `⬆️ Next: *${next.name}* — ${economy.formatCoins(next.price)} → \`${ctx.prefix} base upgrade #${idx}\`` : (d.noUpgrade ? '' : '✨ Fully upgraded.')) +
         (st.type === 'pond' ? `\n🎣 Cast a line: \`${ctx.prefix} base fish\`` : '') +
         (st.type === 'hunting' ? `\n🏹 Ride out: \`${ctx.prefix} base hunt\` (a stronger Barracks means a stronger party)` : '');
     let media = null;
@@ -527,12 +527,12 @@ async function cmdBuild(ctx, rec, args) {
     await waitOpLock(ctx.senderJid);
     opLocks.add(ctx.senderJid);
     try {
-        const balance = economy.getBalance(ctx.senderJid);
+        const balance = economy.getCoins(ctx.senderJid);
         if (balance < lv1.price) {
-            return ctx.reply(`💰 Not enough ZENI — the *${lv1.name}* costs *${lv1.price.toLocaleString()}* and you have *${balance.toLocaleString()}*.`);
+            return ctx.reply(`💰 Not enough coins — the *${lv1.name}* costs *${economy.formatCoins(lv1.price)}* and you have *${economy.formatCoins(balance)}*.`);
         }
-        if (!economy.removeMoney(ctx.senderJid, lv1.price, `Base: built ${lv1.name}`)) {
-            return ctx.reply(`💰 Not enough ZENI — the *${lv1.name}* costs *${lv1.price.toLocaleString()}* and you have *${balance.toLocaleString()}*.`);
+        if (!economy.removeCoins(ctx.senderJid, lv1.price, `Base: built ${lv1.name}`)) {
+            return ctx.reply(`💰 Not enough coins — the *${lv1.name}* costs *${economy.formatCoins(lv1.price)}* and you have *${economy.formatCoins(balance)}*.`);
         }
         try {
             const st = { uid: uid(), type, level: 1, x: plot.x, y: plot.y };
@@ -544,8 +544,8 @@ async function cmdBuild(ctx, rec, args) {
             if (type === 'medbay') { try { await Base.updateOne({ userId: ctx.senderJid }, { $set: { 'cooldowns.potion': Date.now() } }); } catch (e) { /* clock start is best-effort */ } }
         } catch (writeErr) {
             console.error('[base] build delivery failed — refunding:', writeErr.message);
-            economy.addMoney(ctx.senderJid, lv1.price, `Base: refund ${lv1.name}`);
-            return ctx.reply('🔥 The builders returned your ZENI (ledger write failed). Nothing was lost — try again.');
+            economy.addCoins(ctx.senderJid, lv1.price, `Base: refund ${lv1.name}`);
+            return ctx.reply('🔥 The builders returned your coins (ledger write failed). Nothing was lost — try again.');
         }
         return viewBase(ctx, { celebrate: { type, x: plot.x, y: plot.y, level: 1, prev: 0 }, hint: `The *${lv1.name}* rises on plot #${plot.id}!` });
     } finally {
@@ -567,12 +567,12 @@ async function cmdUpgrade(ctx, rec, args) {
     await waitOpLock(ctx.senderJid);
     opLocks.add(ctx.senderJid);
     try {
-        const balance = economy.getBalance(ctx.senderJid);
+        const balance = economy.getCoins(ctx.senderJid);
         if (balance < next.price) {
-            return ctx.reply(`💰 Not enough ZENI — *${next.name}* costs *${next.price.toLocaleString()}* and you have *${balance.toLocaleString()}*.`);
+            return ctx.reply(`💰 Not enough coins — *${next.name}* costs *${economy.formatCoins(next.price)}* and you have *${economy.formatCoins(balance)}*.`);
         }
-        if (!economy.removeMoney(ctx.senderJid, next.price, `Base: upgraded ${d.name} L${next.level}`)) {
-            return ctx.reply(`💰 Not enough ZENI — *${next.name}* costs *${next.price.toLocaleString()}* and you have *${balance.toLocaleString()}*.`);
+        if (!economy.removeCoins(ctx.senderJid, next.price, `Base: upgraded ${d.name} L${next.level}`)) {
+            return ctx.reply(`💰 Not enough coins — *${next.name}* costs *${economy.formatCoins(next.price)}* and you have *${economy.formatCoins(balance)}*.`);
         }
         try {
             const r = await Base.updateOne(
@@ -583,8 +583,8 @@ async function cmdUpgrade(ctx, rec, args) {
             st.level = next.level;
         } catch (writeErr) {
             console.error('[base] upgrade write failed — refunding:', writeErr.message);
-            economy.addMoney(ctx.senderJid, next.price, `Base: refund upgrade ${d.name}`);
-            return ctx.reply('🔥 The ledger refused the deed — your ZENI was returned. Try again.');
+            economy.addCoins(ctx.senderJid, next.price, `Base: refund upgrade ${d.name}`);
+            return ctx.reply('🔥 The ledger refused the deed — your coins were returned. Try again.');
         }
         return viewBase(ctx, { celebrate: { type: st.type, x: st.x, y: st.y, level: next.level, prev: next.level - 1 }, hint: `The *${d.name}* is now *${next.name}* (Lv.${next.level})!` });
     } finally {
@@ -598,7 +598,7 @@ function cmdInfo(ctx, rec) {
         const d = structDef(st.type);
         const lv = d.levels.find((l) => l.level === st.level) || d.levels[0];
         const next = d.levels.find((l) => l.level === st.level + 1);
-        return `#${i + 1} *${d.name}* — ${lv.name} (Lv.${st.level}) @ (${st.x},${st.y})${next ? `\n    ⬆️ ${next.name}: ${next.price.toLocaleString()} ZENI → \`${ctx.prefix} base upgrade #${i + 1}\`` : ' ✨ max'}`;
+        return `#${i + 1} *${d.name}* — ${lv.name} (Lv.${st.level}) @ (${st.x},${st.y})${next ? `\n    ⬆️ ${next.name}: ${economy.formatCoins(next.price)} → \`${ctx.prefix} base upgrade #${i + 1}\`` : ' ✨ max'}`;
     });
     const buildable = BUILDABLE.filter((b) => !rec.structures.some((s) => s.type === b));
     return ctx.reply(

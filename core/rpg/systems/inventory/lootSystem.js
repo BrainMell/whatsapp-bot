@@ -759,7 +759,7 @@ const ITEM_DATABASE = {
     'void_crystal': { name: 'Void Crystal', description: 'Absorbs all surrounding light.', rarity: 'RARE', value: 1200, type: 'MATERIAL' },
     'boss_essence': { name: 'Boss Essence', description: 'A concentrated core of a defeated lord.', rarity: 'EPIC', value: 3000, type: 'MATERIAL' },
     'legendary_shard': { name: 'Legendary Shard', description: 'A fragment of an ancient artifact.', rarity: 'LEGENDARY', value: 8000, type: 'MATERIAL' },
-    'gold_pile': { name: 'Pile of Gold', description: 'Glinting Zeni coins.', rarity: 'COMMON', value: 1, type: 'MATERIAL' },
+    'gold_pile': { name: 'Pile of Gold', description: 'Glinting coins.', rarity: 'COMMON', value: 1, type: 'MATERIAL' },
     'spider_silk': { name: 'Spider Silk', description: 'Strong, sticky silk from giant spiders.', rarity: 'COMMON', value: 80, type: 'MATERIAL' },
     'fire_shard': { name: 'Fire Shard', description: 'A small piece of elemental fire.', rarity: 'UNCOMMON', value: 300, type: 'MATERIAL' },
     'ice_shard': { name: 'Ice Shard', description: 'A small piece of elemental ice.', rarity: 'UNCOMMON', value: 300, type: 'MATERIAL' },

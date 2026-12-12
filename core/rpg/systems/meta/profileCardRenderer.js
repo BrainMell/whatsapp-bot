@@ -288,7 +288,7 @@ function buildCardData(params) {
   if (!displayName && waName) displayName = waName;
   if (!displayName && nickname) displayName = nickname;
   if (!displayName) displayName = 'Adventurer';
-  const zeni = Math.max(0, Math.round((Number(user?.wallet) || 0) + (Number(user?.bank) || 0)));
+  const zeni = Math.max(0, Math.floor(Number(user?.coins) || 0));
   const pw = Math.max(0, Number(user?.pvpWins) || 0);
   const pl = Math.max(0, Number(user?.pvpLosses) || 0);
   const cls = (classData?.name || 'Adventurer');
@@ -306,7 +306,7 @@ function buildCardData(params) {
     LV: String(level || 1),
     RANK: String(rank || 'F'),
     RANKX: `${rank || 'F'} RANK`,
-    ZENI: zeni.toLocaleString('en-US'),
+    ZENI: require('../economy/economy').formatCoins(zeni),
     PVPD: `${pw}W - ${pl}L`,
     PVPA: `${pw}W - ${pl}L`,
     PVPH: `${pw}W-${pl}L`,
@@ -522,7 +522,7 @@ async function runOps(ctx, ops, D, styleId) {
         }
         case 'facts1': {
           const rows = [
-            ['icon_coin.png', 'ZENI', D.ZENI],
+            ['icon_coin.png', 'COINS', D.ZENI],
             ['icon_bow.png', 'PVP', D.PVPA],
           ];
           if (D.GUILD) rows.push(['icon_armor.png', 'GUILD', D.GUILD]);
@@ -546,7 +546,7 @@ async function runOps(ctx, ops, D, styleId) {
           break;
         }
         case 'zenipill6': {
-          const zt = `${D.ZENI}  ZENI`;
+          const zt = `${D.ZENI}  COINS`;
           const size = fitFont(ctx, 'dogica_b', 28, zt, 400);
           ctx.font = FONT_FNS.dogica_b(size);
           const zw = ctx.measureText(zt).width;

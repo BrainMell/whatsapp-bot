@@ -44,7 +44,7 @@ async function displayBlacksmith(sock, chatId, userId) {
     const user = economy.getUser(userId);
     
     let msg = `🔨 *BLACKSMITH REPAIR SERVICE* 🔨\n`;
-    msg += `Wallet: 💰 ${getZENI()}${(user.wallet || 0).toLocaleString()}\n\n`;
+    msg += `Coins: 💰 ${economy.formatCoins(economy.getCoins(userId))}\n\n`;
     msg += `Here is the status of your equipped gear:\n\n`;
     
     let totalCost = 0;
@@ -61,7 +61,7 @@ async function displayBlacksmith(sock, chatId, userId) {
             
             msg += `*${index}.* ${conditionIcon} *${item.name}* (${slot.toUpperCase()})\n`;
             msg += `   ⚙️ Durability: ${Math.ceil(curDur)}/${maxDur}\n`;
-            msg += `   💰 Repair Cost: ${getZENI()}${repairCost.toLocaleString()}\n\n`;
+            msg += `   💰 Repair Cost: ${economy.formatCoins(repairCost)}\n\n`;
             
             totalCost += repairCost;
             itemsList.push({ index, slot, item, cost: repairCost });
@@ -73,7 +73,7 @@ async function displayBlacksmith(sock, chatId, userId) {
         msg += `❌ You do not have any gear equipped to repair!\n`;
     } else {
         msg += `━━━━━━━━━━━━━━━━━━━━\n`;
-        msg += `🛠️ *Repair All Cost:* ${getZENI()}${totalCost.toLocaleString()}\n\n`;
+        msg += `🛠️ *Repair All Cost:* ${economy.formatCoins(totalCost)}\n\n`;
         msg += `💡 *How to repair:* \n`;
         msg += `- Repair single slot: \`${getPrefix()} repair <slot_name>\` or \`${getPrefix()} repair <#>\`\n`;
         msg += `  Example: \`${getPrefix()} repair main_hand\` or \`${getPrefix()} repair 1\`\n`;
@@ -90,7 +90,7 @@ async function displayBlacksmith(sock, chatId, userId) {
     try {
         const c = await smithCard(userId, {
             head: 'FORGE READY',
-            lines: [`Wallet: ${getZENI()}${(user.wallet || 0).toLocaleString()}`, `Repair with \`${getPrefix()} repair <slot|#>\``],
+            lines: [`Coins: ${economy.formatCoins(economy.getCoins(userId))}`, `Repair with \`${getPrefix()} repair <slot|#>\``],
         }, 'browse');
         if (_cardOk(c)) {
             await sock.sendMessage(chatId, { image: c.buffer, caption: forgeTxt });
@@ -132,12 +132,12 @@ async function repair(sock, chatId, userId, target) {
             return await sock.sendMessage(chatId, { text: `✅ All your equipped gear is already at full durability!` });
         }
         
-        if (user.wallet < totalCost) {
-            return await sock.sendMessage(chatId, { text: `❌ Insufficient Zeni! You need 💰 ${getZENI()}${totalCost.toLocaleString()} but only have 💰 ${getZENI()}${(user.wallet || 0).toLocaleString()}.` });
+        if (economy.getCoins(userId) < totalCost) {
+            return await sock.sendMessage(chatId, { text: `❌ Not enough coins! You need 💰 ${economy.formatCoins(totalCost)} but only have 💰 ${economy.formatCoins(economy.getCoins(userId))}.` });
         }
         
         // Deduct money
-        economy.removeMoney(userId, totalCost, `Repaired all equipped gear`);
+        economy.removeCoins(userId, totalCost, `Repaired all equipped gear`);
         
         // Repair all items
         for (const entry of toRepair) {
@@ -147,7 +147,7 @@ async function repair(sock, chatId, userId, target) {
         economy.saveUser(userId);
         
         let successMsg = `🔨 *REPAIRS COMPLETE!* 🔨\n━━━━━━━━━━━━━━━━━━━━\n`;
-        successMsg += `Successfully repaired all equipped items for 💰 ${getZENI()}${totalCost.toLocaleString()}.\n`;
+        successMsg += `Successfully repaired all equipped items for 💰 ${economy.formatCoins(totalCost)}.\n`;
         successMsg += `Your gear is now in pristine condition! ✨`;
 
         // 💡 LORE DROP: blacksmith voice (12%) - own message box
@@ -158,7 +158,7 @@ async function repair(sock, chatId, userId, target) {
         try {
             const c = await smithCard(userId, {
                 head: 'REPAIRS COMPLETE',
-                lines: [`${toRepair.length} item${toRepair.length === 1 ? '' : 's'} restored`, `Cost: ${getZENI()}${totalCost.toLocaleString()}`],
+                lines: [`${toRepair.length} item${toRepair.length === 1 ? '' : 's'} restored`, `Cost: ${economy.formatCoins(totalCost)}`],
             }, 'repair');
             if (_cardOk(c)) {
                 await sock.sendMessage(chatId, { image: c.buffer, caption: successMsg });
@@ -207,18 +207,18 @@ async function repair(sock, chatId, userId, target) {
         return await sock.sendMessage(chatId, { text: `✅ *${selectedItem.name}* is already at full durability!` });
     }
     
-    if (user.wallet < cost) {
-        return await sock.sendMessage(chatId, { text: `❌ Insufficient Zeni! You need 💰 ${getZENI()}${cost.toLocaleString()} to repair this item.` });
+    if (economy.getCoins(userId) < cost) {
+        return await sock.sendMessage(chatId, { text: `❌ Not enough coins! You need 💰 ${economy.formatCoins(cost)} to repair this item.` });
     }
     
     // Deduct and repair
-    economy.removeMoney(userId, cost, `Repaired ${selectedItem.name}`);
+    economy.removeCoins(userId, cost, `Repaired ${selectedItem.name}`);
     durabilitySystem.repairItem(selectedItem);
     economy.saveUser(userId);
     
     let successMsg = `🔨 *REPAIRS COMPLETE!* 🔨\n━━━━━━━━━━━━━━━━━━━━\n`;
-    successMsg += `Successfully repaired *${selectedItem.name}* (${selectedSlot.toUpperCase()}) for 💰 ${getZENI()}${cost.toLocaleString()}.\n`;
-    successMsg += `Remaining Wallet: 💰 ${getZENI()}${(user.wallet || 0).toLocaleString()}`;
+    successMsg += `Successfully repaired *${selectedItem.name}* (${selectedSlot.toUpperCase()}) for 💰 ${economy.formatCoins(cost)}.\n`;
+    successMsg += `Remaining Coins: 💰 ${economy.formatCoins(economy.getCoins(userId))}`;
 
     // 💡 LORE DROP: blacksmith voice (12%) - own message box
     let __loreDrop = null;
@@ -228,7 +228,7 @@ async function repair(sock, chatId, userId, target) {
     try {
         const c = await smithCard(userId, {
             head: 'REPAIR COMPLETE',
-            lines: [`${selectedItem.name}`.slice(0, 56), `Cost: ${getZENI()}${cost.toLocaleString()}`],
+            lines: [`${selectedItem.name}`.slice(0, 56), `Cost: ${economy.formatCoins(cost)}`],
         }, 'repair');
         if (_cardOk(c)) {
             await sock.sendMessage(chatId, { image: c.buffer, caption: successMsg });
@@ -345,12 +345,12 @@ async function inspectItem(sock, chatId, userId, target) {
             caption += `Type: *${cardData.class}*\n`;
             caption += `Condition: ⚙️ *${cardData.xp}/${cardData.xpNeeded}* (${Math.round(cardData.xp/cardData.xpNeeded*100)}%)\n`;
             if (isEquippedItem) {
-                caption += `💰 Repair Cost: ${getZENI()}${cardData.wallet.toLocaleString()}\n`;
+                caption += `💰 Repair Cost: ${economy.formatCoins(cardData.wallet)}\n`;
                 if (item.durabilityTraits && item.durabilityTraits.length > 0) {
                     caption += `🧬 Traits: *${item.durabilityTraits.join(', ')}*\n`;
                 }
             } else {
-                caption += `💰 Value: ${getZENI()}${cardData.bank.toLocaleString()}\n`;
+                caption += `💰 Value: ${economy.formatCoins(cardData.bank)}\n`;
             }
             caption += `\n📝 _${cardData.guildName}_\n━━━━━━━━━━━━━━━━━━━━`;
             
@@ -386,13 +386,13 @@ async function inspectItem(sock, chatId, userId, target) {
         if (item.durabilityTraits && item.durabilityTraits.length > 0) {
             msg += `✨ Traits: ${item.durabilityTraits.join(', ')}\n`;
         }
-        msg += `💰 Repair Cost: ${getZENI()}${repairCost.toLocaleString()}\n`;
+        msg += `💰 Repair Cost: ${economy.formatCoins(repairCost)}\n`;
     } else {
         msg += `⚙️ Durability: _In storage (Pristine)_\n`;
     }
     
     const value = itemInfo.value || item.value || 0;
-    msg += `💰 Base Value: ${getZENI()}${value.toLocaleString()}\n`;
+    msg += `💰 Base Value: ${economy.formatCoins(value)}\n`;
     
     msg += `\n📝 _${itemInfo.description || 'No description available.'}_\n`;
     msg += `━━━━━━━━━━━━━━━━━━━━`;

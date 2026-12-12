@@ -4,6 +4,7 @@
 
 const combatImageGen = require('./combatImageGenerator');
 const botConfig = require('../../../../botConfig');
+const economy = require('../economy/economy');
 const fs = require('fs');
 // 💡 WAR LOG toggle storage (2026-10-20): per-chat preference in the shared
 // system KV — read is a pure in-memory cache hit (no DB on the hot path),
@@ -683,7 +684,7 @@ function generateEndCaption(players, enemies, victory, rewards) {
         
         if (rewards) {
             caption += `🎁 *REWARDS*\n`;
-            caption += `💰 ${ZENI}${rewards.gold.toLocaleString()} ${botConfig.getCurrency().name}\n`;
+            caption += `💰 ${economy.formatCoins(rewards.gold)}\n`;
             caption += `⭐ ${rewards.xp.toLocaleString()} XP\n`;
             if (rewards.items?.length > 0) {
                 caption += `📦 ${rewards.items.map(i => i.name).join(', ')}\n`;

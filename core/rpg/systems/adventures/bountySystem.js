@@ -61,10 +61,10 @@ async function _placeBountyInner(placerJid, targetJid, amount, placerLevel, targ
     return { success: false, message: '❌ You cannot place a bounty on yourself.' };
   }
   if (!Number.isFinite(amount) || amount < MIN_BOUNTY) {
-    return { success: false, message: `❌ Minimum bounty is ${MIN_BOUNTY.toLocaleString()} Zeni.` };
+    return { success: false, message: `❌ Minimum bounty is ${require('../economy/economy').formatCoins(MIN_BOUNTY)}.` };
   }
   if (amount > MAX_BOUNTY) {
-    return { success: false, message: `❌ Maximum bounty is ${MAX_BOUNTY.toLocaleString()} Zeni.` };
+    return { success: false, message: `❌ Maximum bounty is ${require('../economy/economy').formatCoins(MAX_BOUNTY)}.` };
   }
   if (!(Number(targetLevel) >= 20)) {
     return { success: false, message: `❌ Target must be at least level 20. (They are L${targetLevel})` };
@@ -88,13 +88,13 @@ async function _placeBountyInner(placerJid, targetJid, amount, placerLevel, targ
 
   // Check placer has funds
   const economy = require('../economy/economy');
-  const placerWallet = economy.getGold(placerJid);
+  const placerWallet = economy.getCoins(placerJid);
   if (placerWallet < amount) {
-    return { success: false, message: `❌ You need ${amount.toLocaleString()} Zeni in your wallet (have ${placerWallet.toLocaleString()}).` };
+    return { success: false, message: `❌ You need ${economy.formatCoins(amount)} (have ${economy.formatCoins(placerWallet)}).` };
   }
 
   // Deduct from placer
-  if (!economy.removeMoney(placerJid, amount, `Bounty placed on ${targetJid}`)) {
+  if (!economy.removeCoins(placerJid, amount, `Bounty placed on ${targetJid}`)) {
     return { success: false, message: '❌ Could not deduct the bounty amount from your wallet.' };
   }
 
@@ -111,15 +111,15 @@ async function _placeBountyInner(placerJid, targetJid, amount, placerLevel, targ
   try {
     await bounty.save();
   } catch (e) {
-    // 2026-10-31 hammer: save failed after the Zeni was taken - refund instead of silently destroying it.
-    economy.addMoney(placerJid, amount, `Bounty placement failed (refund)`);
-    return { success: false, message: '❌ Failed to record the bounty. Your Zeni was refunded.' };
+    // 2026-10-31 hammer: save failed after the coins were taken - refund instead of silently destroying it.
+    economy.addCoins(placerJid, amount, `Bounty placement failed (refund)`);
+    return { success: false, message: '❌ Failed to record the bounty. Your coins were refunded.' };
   }
 
   return {
     success: true,
     bounty,
-    message: `💰 *BOUNTY PLACED*\n\nTarget: @${economy.getDisplayName(targetJid)}\nAmount: ${amount.toLocaleString()} Zeni\nExpires: ${new Date(bounty.expiresAt).toLocaleDateString()}\n\n_Hunters can claim with \`${P()} bounty claim @target\`_`,
+    message: `💰 *BOUNTY PLACED*\n\nTarget: @${economy.getDisplayName(targetJid)}\nAmount: ${economy.formatCoins(amount)}\nExpires: ${new Date(bounty.expiresAt).toLocaleDateString()}\n\n_Hunters can claim with \`${P()} bounty claim @target\`_`,
   };
 }
 
@@ -177,7 +177,7 @@ async function claimBounty(hunterJid, targetJid) {
     const afterTax = bounty.amount - economyTax;
     const fee = Math.floor(afterTax * HUNTER_FEE_PCT);
     const hunterPayout = afterTax - fee;
-    if (!economy.addMoney(hunterJid, hunterPayout, `Bounty claim (10% tax + ${HUNTER_FEE_PCT*100}% fee): ${bounty.bountyId}`)) {
+    if (!economy.addCoins(hunterJid, hunterPayout, `Bounty claim (10% tax + ${HUNTER_FEE_PCT*100}% fee): ${bounty.bountyId}`)) {
       // 2026-10-31 hammer: payout failed (unregistered hunter) - put the bounty back instead of burning it.
       await Bounty.updateOne({ _id: bounty._id }, { $set: { status: 'active' } });
       continue;
@@ -213,7 +213,7 @@ async function claimBounty(hunterJid, targetJid) {
     totalFee,
     totalTax,
     claimedBounties,
-    message: `💰 *BOUNTY CLAIMED!*\n\nYou defeated @${economy.getDisplayName(targetJid)} and collected ${totalClaimed.toLocaleString()} Zeni!\nEconomy tax (10%): ${totalTax.toLocaleString()} Zeni evaporated.\nHunter fee (${HUNTER_FEE_PCT*100}%): ${totalFee.toLocaleString()} Zeni to your guild treasury.\nBounties claimed: ${claimedBounties.length}`,
+    message: `💰 *BOUNTY CLAIMED!*\n\nYou defeated @${economy.getDisplayName(targetJid)} and collected ${economy.formatCoins(totalClaimed)}!\nEconomy tax (10%): ${economy.formatCoins(totalTax)} evaporated.\nHunter fee (${HUNTER_FEE_PCT*100}%): ${economy.formatCoins(totalFee)} to your guild treasury.\nBounties claimed: ${claimedBounties.length}`,
   };
 }
 
@@ -236,13 +236,13 @@ async function failedHuntPenalty(hunterJid, targetJid) {
     return { success: true, penaltyPaid: 0 };
   }
   const economy = require('../economy/economy');
-  const hunterWallet = economy.getGold(hunterJid);
+  const hunterWallet = economy.getCoins(hunterJid);
   // Hunter pays min(penalty, wallet) - can't go negative
   const actualPenalty = Math.min(penalty, hunterWallet);
   if (actualPenalty > 0) {
-    economy.removeMoney(hunterJid, actualPenalty, `Failed bounty hunt penalty: ${targetJid}`);
+    economy.removeCoins(hunterJid, actualPenalty, `Failed bounty hunt penalty: ${targetJid}`);
     // Penalty goes to the target (consolation for being attacked)
-    economy.addMoney(targetJid, actualPenalty, `Failed bounty hunt consolation from ${hunterJid}`);
+    economy.addCoins(targetJid, actualPenalty, `Failed bounty hunt consolation from ${hunterJid}`);
   }
 
   // 💡 AUDIT FIX 2026-08-01: increment defendersWon + auto-terminate at threshold.
@@ -269,7 +269,7 @@ async function failedHuntPenalty(hunterJid, targetJid) {
     success: true,
     penaltyPaid: actualPenalty,
     defendedBounties,
-    message: `💸 You lost the duel and paid ${actualPenalty.toLocaleString()} Zeni penalty (10% of bounty) to @${economy.getDisplayName(targetJid)}.${defenseMsg}`,
+    message: `💸 You lost the duel and paid ${economy.formatCoins(actualPenalty)} penalty (10% of bounty) to @${economy.getDisplayName(targetJid)}.${defenseMsg}`,
   };
 }
 
@@ -295,11 +295,11 @@ async function expireOldBounties() {
       ).catch(() => null);
       if (!__exp) continue;
       // Refund placer
-      economy.addMoney(bounty.placerJid, bounty.amount, `Bounty expired (refund): ${bounty.bountyId}`);
+      economy.addCoins(bounty.placerJid, bounty.amount, `Bounty expired (refund): ${bounty.bountyId}`);
       expiredCount++;
       refundedTotal += bounty.amount;
     }
-    console.log(`[BountySystem] Expired ${expiredCount} bounties, refunded ${refundedTotal.toLocaleString()} Zeni.`);
+    console.log(`[BountySystem] Expired ${expiredCount} bounties, refunded ${refundedTotal.toLocaleString()} bronze.`);
   } catch (e) {
     console.error('[BountySystem] Expire failed:', e.message);
   }
@@ -327,10 +327,10 @@ async function cancelBounty(placerJid, bountyId) {
   const economy = require('../economy/economy');
   const cancelFee = Math.floor(bounty.amount * 0.10); // 10% cancellation fee
   const refund = bounty.amount - cancelFee;
-  economy.addMoney(placerJid, refund, `Bounty cancelled (refund): ${bountyId}`);
+  economy.addCoins(placerJid, refund, `Bounty cancelled (refund): ${bountyId}`);
   return {
     success: true,
-    message: `✅ Cancelled bounty. Refunded ${refund.toLocaleString()} Zeni (10% cancellation fee: ${cancelFee.toLocaleString()}).`,
+    message: `✅ Cancelled bounty. Refunded ${economy.formatCoins(refund)} (10% cancellation fee: ${economy.formatCoins(cancelFee)}).`,
   };
 }
 
@@ -382,10 +382,10 @@ async function adminCancelBounty(bountyId) {
     const economy = require('../economy/economy');
     bounty.status = 'cancelled';
     await bounty.save();
-    economy.addMoney(bounty.placerJid, bounty.amount, `Admin bounty cancel (full refund): ${bountyId}`);
+    economy.addCoins(bounty.placerJid, bounty.amount, `Admin bounty cancel (full refund): ${bountyId}`);
     return {
       success: true,
-      message: `✅ Admin-cancelled bounty ${bountyId}. Full refund (${bounty.amount.toLocaleString()} Zeni) issued to placer.`,
+      message: `✅ Admin-cancelled bounty ${bountyId}. Full refund (${economy.formatCoins(bounty.amount)}) issued to placer.`,
     };
   } catch (e) {
     return { success: false, message: `❌ Failed: ${e.message}` };

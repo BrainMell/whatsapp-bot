@@ -118,7 +118,7 @@ async function cmdBrowse(senderJid, reply, args = []) {
     if (l.kind === 'item') msg += `${l.itemName} ×${l.quantity} (${l.itemRarity})`;
     else if (l.kind === 'rune') msg += `Rune: ${l.runeLabel}`;
     else msg += `${l.itemName || 'Legacy listing'}`;
-    msg += `\n   💰 ${ZENI()}${l.price.toLocaleString()} · 👤 @${economy.getDisplayName(l.sellerId)} · 🆔 \`${l.listingId}\`\n`;
+    msg += `\n   💰 ${economy.formatCoins(l.price)} · 👤 @${economy.getDisplayName(l.sellerId)} · 🆔 \`${l.listingId}\`\n`;
   });
   msg += `━━━━━━━━━━━━━━━\n💡 Buy: \`market buy <id|#>\` • Filter: \`market runes\` • Your listings: \`market my\``;
   const mentions = active.map(l => l.sellerId);
@@ -176,7 +176,7 @@ async function sellItem(senderJid, reply, args) {
   const price = parseInt(args[1]);
   const qty = args[2] !== undefined ? parseInt(args[2]) : 1;
   if (isNaN(slot) || slot < 1 || isNaN(price) || price < MIN_LISTING || isNaN(qty) || qty < 1 || price > MAX_LISTING) {
-    return reply(`❌ Usage: \`market sell item <bagSlot#> <price> [qty]\` — price ${MIN_LISTING.toLocaleString()}-${MAX_LISTING.toLocaleString()}. Look up slot numbers in your bag.`), true;
+    return reply(`❌ Usage: \`market sell item <bagSlot#> <price> [qty]\` — price ${economy.formatCoins(MIN_LISTING)}-${economy.formatCoins(MAX_LISTING)}. Look up slot numbers in your bag.`), true;
   }
   const items = getInventorySlotList(senderJid);
   if (items.length === 0) return reply('❌ Your inventory is empty.'), true;
@@ -199,7 +199,7 @@ async function sellItem(senderJid, reply, args) {
     return reply(
       `🛒 *LISTED FOR SALE!*\n\n` +
       `📦 ${target.name} ×${qty}\n` +
-      `🏷️ ${ZENI()}${price.toLocaleString()} (${ZENI()}${perUnit.toLocaleString()}/ea)\n` +
+      `🏷️ ${economy.formatCoins(price)} (${economy.formatCoins(perUnit)}/ea)\n` +
       `👤 @${economy.getDisplayName(senderJid)}\n\n` +
       `💡 Buyers: \`market buy <id|#>\` · Cancel: \`market cancel <id>\`\n_10% tax on sale._`
     ), true;
@@ -236,7 +236,7 @@ async function sellRune(senderJid, reply, args) {
     rune.marketPrice = price;
     await rune.save();
     return reply(
-      `💎 *RUNE LISTED FOR SALE!*\n\n${rt && rt.icon ? rt.icon + ' ' : ''}${label}\n🏷️ ${ZENI()}${price.toLocaleString()}\n🆔 \`${'see market my'}\`\n\n💡 Buyers: \`market buy <id>\`\n_10% tax on sale._`
+      `💎 *RUNE LISTED FOR SALE!*\n\n${rt && rt.icon ? rt.icon + ' ' : ''}${label}\n🏷️ ${economy.formatCoins(price)}\n🆔 \`${'see market my'}\`\n\n💡 Buyers: \`market buy <id>\`\n_10% tax on sale._`
     ), true;
   } catch (err) {
     console.error('[PlayerMarket] rune listing failed:', err);
@@ -269,9 +269,9 @@ async function cmdBuy(senderJid, reply, args = []) {
   if (!listing) return reply(`❌ No active listing matching "${query}".`), true;
   if (listing.sellerId === senderJid) return reply('❌ You cannot buy your own listing. Use `market cancel <id>` to cancel it.'), true;
 
-  const balance = economy.getBalance(senderJid);
+  const balance = economy.getCoins(senderJid);
   if (balance < listing.price) {
-    return reply(`❌ Insufficient funds! Need ${ZENI()}${listing.price.toLocaleString()}, have ${ZENI()}${balance.toLocaleString()}.`), true;
+    return reply(`❌ Insufficient funds! Need ${economy.formatCoins(listing.price)}, have ${economy.formatCoins(balance)}.`), true;
   }
   // 🃏 SUMMONS OVERHAUL (2026-11-06): summon listings are retired — legacy
   // active ones can only be cancelled by their seller, not bought.
@@ -301,16 +301,16 @@ async function cmdBuy(senderJid, reply, args = []) {
     await PlayerMarket.updateOne({ _id: claimed._id, status: 'pending' }, { $set: { status: 'active' }, $unset: { buyerId: 1 } }).catch(() => {});
   };
 
-  // Pay FIRST (abort if the wallet changed mid-transaction)
-  const paid = economy.removeMoney(senderJid, claimed.price, `Market purchase (${claimed.kind}): ${claimed.listingId}`);
+  // Pay FIRST (abort if the coins changed mid-transaction)
+  const paid = economy.removeCoins(senderJid, claimed.price, `Market purchase (${claimed.kind}): ${claimed.listingId}`);
   if (!paid) {
     await releaseClaim();
-    return reply('❌ Purchase failed: wallet balance changed during transaction. Try again.'), true;
+    return reply('❌ Purchase failed: coin balance changed during transaction. Try again.'), true;
   }
   // Credit seller (roll back buyer on failure)
-  const credited = economy.addMoney(claimed.sellerId, sellerGets, `Market sale (${claimed.kind}): ${claimed.listingId} (after 10% tax)`);
+  const credited = economy.addCoins(claimed.sellerId, sellerGets, `Market sale (${claimed.kind}): ${claimed.listingId} (after 10% tax)`);
   if (!credited) {
-    economy.addMoney(senderJid, claimed.price, `Market purchase rollback (seller credit failed)`);
+    economy.addCoins(senderJid, claimed.price, `Market purchase rollback (seller credit failed)`);
     await releaseClaim();
     return reply('❌ Purchase failed: seller could not be credited. Try again later.'), true;
   }
@@ -338,8 +338,8 @@ async function cmdBuy(senderJid, reply, args = []) {
     }
   } catch (e) {
     // full rollback (buyer refund + checked seller clawback)
-    economy.addMoney(senderJid, claimed.price, `Market purchase rollback (${e.message})`);
-    const clawedBack = economy.removeMoney(claimed.sellerId, sellerGets, `Market sale rollback (${e.message})`);
+    economy.addCoins(senderJid, claimed.price, `Market purchase rollback (${e.message})`);
+    const clawedBack = economy.removeCoins(claimed.sellerId, sellerGets, `Market sale rollback (${e.message})`);
     if (!clawedBack) {
       console.error(`[PlayerMarket] ROLLBACK INCOMPLETE: seller ${claimed.sellerId} could not be clawed back ${sellerGets} for ${claimed.listingId} - listing left pending`);
       const why = e.message === 'INVENTORY_FULL' ? 'your inventory is full' : e.message === 'SUMMON_GONE' ? 'the summon no longer exists' : e.message === 'RUNE_GONE' ? 'the rune no longer exists' : 'the transfer failed';
@@ -362,7 +362,7 @@ async function cmdBuy(senderJid, reply, args = []) {
     : `${claimed.summonLabel} (Lv.${claimed.summonLevel})`;
   return reply(
     `✅ *PURCHASE COMPLETE!*\n\n${KIND_ICON[claimed.kind]} ${label}\n` +
-    `💰 Paid: ${ZENI()}${claimed.price.toLocaleString()} (10% tax: ${ZENI()}${taxAmount.toLocaleString()})\n` +
+    `💰 Paid: ${economy.formatCoins(claimed.price)} (10% tax: ${economy.formatCoins(taxAmount)})\n` +
     `👤 Seller: @${economy.getDisplayName(claimed.sellerId)}`
   ), true;
 }
@@ -434,7 +434,7 @@ async function cmdMy(senderJid, reply) {
     if (l.kind === 'item') msg += `${l.itemName} ×${l.quantity}`;
     else if (l.kind === 'rune') msg += `Rune: ${l.runeLabel}`;
     else msg += `${l.itemName || 'Legacy listing'}`;
-    msg += ` — ${ZENI()}${l.price.toLocaleString()} · 🆔 \`${l.listingId}\`\n`;
+    msg += ` — ${economy.formatCoins(l.price)} · 🆔 \`${l.listingId}\`\n`;
   });
   msg += `\n💡 Cancel: \`market cancel <id|#>\``;
   return reply(msg), true;

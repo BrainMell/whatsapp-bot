@@ -24118,15 +24118,15 @@ Admins can:
                           return sock.sendMessage(chatId, { text: BOT_MARKER + `❌ Could not locate your economy account (JID: \`${senderJid}\`). Nothing was charged. Try the bot you registered with, or ask a mod.` });
                         }
 
-                        const userWallet = economy.getGold(senderJid);
+                        const userWallet = economy.getCoins(senderJid);
                         if (userWallet < amount) {
-                          return sock.sendMessage(chatId, { text: BOT_MARKER + `❌ You only have *${userWallet.toLocaleString()}* Zeni in your wallet.\n_Requested donation: ${amount.toLocaleString()}._` });
+                          return sock.sendMessage(chatId, { text: BOT_MARKER + `❌ You only have *${economy.formatCoins(userWallet)}* in your purse.\n_Requested donation: ${amount.toLocaleString()}._` });
                         }
                         // Checked debit: a racing balance change can no longer
                         // credit the guild from an empty wallet.
-                        const donated = economy.removeMoney(senderJid, amount, `Donation to ${userGuild}`);
+                        const donated = economy.removeCoins(senderJid, amount, `Donation to ${userGuild}`);
                         if (!donated) {
-                          return sock.sendMessage(chatId, { text: BOT_MARKER + `❌ You only have *${economy.getGold(senderJid).toLocaleString()}* Zeni in your wallet.` });
+                          return sock.sendMessage(chatId, { text: BOT_MARKER + `❌ You only have *${economy.formatCoins(economy.getCoins(senderJid))}* in your purse.` });
                         }
                         guild.balance = (guild.balance || 0) + amount;
                         // 💡 GW-OVERHAUL 2026-10-03: donation→XP conversion REMOVED
@@ -24136,14 +24136,14 @@ Admins can:
                         // wallet (never take money without recording it).
                         const persisted = await guilds.syncGuild(userGuild);
                         if (!persisted) {
-                          economy.addMoney(senderJid, amount, 'Guild donation refund (bank persist failed)');
+                          economy.addCoins(senderJid, amount, 'Guild donation refund (bank persist failed)');
                           await guilds.refreshGuildMoney(userGuild);
                           console.error(`[GuildDonate] persist FAILED for ${userGuild}: ${amount} refunded to ${senderJid}`);
-                          return sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Donation failed: the guild bank could not be saved. Your wallet was refunded - nothing was lost. Try again shortly.' });
+                          return sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Donation failed: the guild bank could not be saved. Your coins were refunded - nothing was lost. Try again shortly.' });
                         }
                         let msg = `┏━━━━━━━━━━━━━━━━━┓\n┃ 🏛️ *DONATION RECEIVED*\n┗━━━━━━━━━━━━━━━━━┛\n\n`;
-                        msg += `💰 Donated: *${amount.toLocaleString()} Zeni* → *${userGuild}*\n`;
-                        msg += `🏦 Guild bank: *${((guild.balance) || 0).toLocaleString()} Zeni*\n`;
+                        msg += `💰 Donated: *${economy.formatCoins(amount)}* → *${userGuild}*\n`;
+                        msg += `🏦 Guild bank: *${economy.formatCoins(guild.balance || 0)}*\n`;
                         // 💡 FIX-PASS-2 (2026-10-03): removed the 'Guild XP' line -
                         // it referenced xpAward, deleted with the donation→XP
                         // conversion (owner ban: GP is earned, not bought). The

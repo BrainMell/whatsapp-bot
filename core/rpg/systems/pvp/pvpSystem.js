@@ -306,11 +306,11 @@ function cancelDuel(chatId) {
     // Refund stakes
     if (duel.stake > 0 && duel.players) {
         for (const p of duel.players) {
-            try { economy.addMoney(p.jid, duel.stake, 'Duel cancel refund'); } catch (e) {}
+            try { economy.addCoins(p.jid, duel.stake, 'Duel cancel refund'); } catch (e) {}
         }
     }
     activeDuels.delete(duel?.chatId || chatId);
-    return { success: true, message: `🚫 Duel cancelled.${duel.stake > 0 ? ` Stakes of ${botConfig.getCurrency().symbol}${duel.stake.toLocaleString()} refunded to both players.` : ''}` };
+    return { success: true, message: `🚫 Duel cancelled.${duel.stake > 0 ? ` Stakes of ${economy.formatCoins(duel.stake)} refunded to both players.` : ''}` };
 }
 
 // ==========================================
@@ -353,8 +353,8 @@ function challengePlayer(chatId, challengerJid, targetJid, stake = 0, opts = {})
 
     if (stake > 0) {
         const user = economy.getUser(resolvedChallenger);
-        if ((user?.wallet || 0) < stake) {
-            return { success: false, message: `❌ Insufficient funds! You need ${botConfig.getCurrency().symbol}${stake.toLocaleString()} to stake.` };
+        if (economy.getCoins(resolvedChallenger) < stake) {
+            return { success: false, message: `❌ Not enough coins! You need ${economy.formatCoins(stake)} to stake.` };
         }
         // Also check the target's wallet upfront - if they obviously can't
         // afford the stake, refuse the challenge instead of wasting 2 minutes
@@ -362,8 +362,8 @@ function challengePlayer(chatId, challengerJid, targetJid, stake = 0, opts = {})
         // rejection. This is a soft check; the target's wallet could change
         // between challenge and accept, so we still re-verify at accept time.
         const target = economy.getUser(resolvedTarget);
-        if ((target?.wallet || 0) < stake) {
-            return { success: false, message: `❌ ${target?.nickname || economy.getDisplayName(resolvedTarget)} doesn't have enough Zeni to match that stake!` };
+        if (economy.getCoins(resolvedTarget) < stake) {
+            return { success: false, message: `❌ ${target?.nickname || economy.getDisplayName(resolvedTarget)} doesn't have enough coins to match that stake!` };
         }
     }
 
@@ -406,8 +406,8 @@ async function acceptChallenge(sock, chatId, targetJid) {
     const cleanupAndFail = (msg) => {
         duelInvites.delete(chatId);
         if (stakesEscrowed && invite.stake > 0) {
-            try { economy.addMoney(invite.challenger, invite.stake, 'Duel accept-failure refund (challenger)'); } catch (e) {}
-            try { economy.addMoney(resolvedTarget, invite.stake, 'Duel accept-failure refund (target)'); } catch (e) {}
+            try { economy.addCoins(invite.challenger, invite.stake, 'Duel accept-failure refund (challenger)'); } catch (e) {}
+            try { economy.addCoins(resolvedTarget, invite.stake, 'Duel accept-failure refund (target)'); } catch (e) {}
             console.warn(`[PvP] Refunded ${invite.stake} stakes to both players after failed accept: ${msg}`);
         }
         return { success: false, message: msg + (stakesEscrowed && invite.stake > 0 ? '\n💸 Stakes refunded.' : '') };
@@ -424,14 +424,14 @@ async function acceptChallenge(sock, chatId, targetJid) {
     if (invite.stake > 0) {
         const challenger = economy.getUser(invite.challenger);
         const target = economy.getUser(resolvedTarget);
-        if ((challenger?.wallet || 0) < invite.stake) {
-            return cleanupAndFail('❌ Challenger no longer has enough Zeni for the stake!');
+        if (economy.getCoins(invite.challenger) < invite.stake) {
+            return cleanupAndFail('❌ Challenger no longer has enough coins for the stake!');
         }
-        if ((target?.wallet || 0) < invite.stake) {
-            return cleanupAndFail(`❌ You need ${botConfig.getCurrency().symbol}${invite.stake.toLocaleString()} to accept!`);
+        if (economy.getCoins(resolvedTarget) < invite.stake) {
+            return cleanupAndFail(`❌ You need ${economy.formatCoins(invite.stake)} to accept!`);
         }
-        economy.removeMoney(invite.challenger, invite.stake);
-        economy.removeMoney(resolvedTarget, invite.stake);
+        economy.removeCoins(invite.challenger, invite.stake);
+        economy.removeCoins(resolvedTarget, invite.stake);
         // 💡 FIX 2026-08-31: mark stakes as taken so later failures refund them
         stakesEscrowed = true;
     }
@@ -1169,9 +1169,9 @@ async function _handlePvPActionInner(sock, chatId, senderJid, action, target, m)
         // 2. Money Loss: 10% of wallet (max 5K) - rebalanced 2026-08-17
         let moneyLost = 0;
         if (fleeingUser) {
-            moneyLost = Math.min(5000, Math.floor((fleeingUser.wallet || 0) * 0.10)); // 💡 Rebalanced 2026-08-17: 50% of wallet was brutal. Now 10% capped at 5K.
+            moneyLost = Math.min(5000, Math.floor(economy.getCoins(fleeingJid) * 0.10)); // 💡 Rebalanced 2026-08-17: 50% of wallet was brutal. Now 10% capped at 5K.
             if (moneyLost > 0) {
-                economy.removeMoney(fleeingJid, moneyLost, "PvP Flee Penalty");
+                economy.removeCoins(fleeingJid, moneyLost, "PvP Flee Penalty");
             }
         }
 
@@ -1232,7 +1232,7 @@ async function _handlePvPActionInner(sock, chatId, senderJid, action, target, m)
                 if (bountyCheckOnStayer.length > 0) {
                     const penaltyResult = await bountySystem.failedHuntPenalty(fleeingJid, stayingJid);
                     if (penaltyResult.success && penaltyResult.penaltyPaid > 0) {
-                        let fleePenaltyMsg = `\n\n💸 *BOUNTY HUNT FAILED:* ${fleeingUser.nickname || economy.getDisplayName(fleeingJid)} paid ${penaltyResult.penaltyPaid.toLocaleString()} ${ZENI} penalty for fleeing.`;
+                        let fleePenaltyMsg = `\n\n💸 *BOUNTY HUNT FAILED:* ${fleeingUser.nickname || economy.getDisplayName(fleeingJid)} paid ${economy.formatCoins(penaltyResult.penaltyPaid)} penalty for fleeing.`;
                         if (penaltyResult.defendedBounties && penaltyResult.defendedBounties.length > 0) {
                             fleePenaltyMsg += `\n🛡️ *BOUNTY DEFENDED!* 3 challengers defeated - bounty cleared!`;
                         }
@@ -1248,12 +1248,12 @@ async function _handlePvPActionInner(sock, chatId, senderJid, action, target, m)
         let rewardMsg = ''; // (ZENI hoisted above — 2026-11-01 TDZ fix)
         if (duel.stake > 0) {
             const pot = duel.stake * 2;
-            economy.addMoney(stayingJid, pot);
-            rewardMsg = `💰 Won ${ZENI}${pot.toLocaleString()} (staked pot)`;
+            economy.addCoins(stayingJid, pot);
+            rewardMsg = `💰 Won ${economy.formatCoins(pot)} (staked pot)`;
         } else {
             const goldBonus = Math.floor(150 + (currentPlayer.level * 40));
-            economy.addMoney(stayingJid, goldBonus);
-            rewardMsg = `💰 ${ZENI}${goldBonus.toLocaleString()} prize`;
+            economy.addCoins(stayingJid, goldBonus);
+            rewardMsg = `💰 ${economy.formatCoins(goldBonus)} prize`;
         }
 
         const xpGain = Math.floor(80 + (currentPlayer.level * 15));
@@ -1264,7 +1264,7 @@ async function _handlePvPActionInner(sock, chatId, senderJid, action, target, m)
         let fleeMsg = `🏃 *${currentPlayer.name}* has fled from the duel!\n\n` +
                       `⚠️ *Flee Penalties Applied to ${currentPlayer.name}:*\n` +
                       `   » ⭐ XP Lost: \`-${xpLost}\` XP (capped at level minimum)\n` +
-                      `   » 💵 Wallet Lost: \`-${ZENI}${moneyLost.toLocaleString()}\` (50% of wallet)\n` +
+                      `   » 💵 Coins Lost: \`-${economy.formatCoins(moneyLost)}\` (50% of wallet)\n` +
                       `   » 🎒 Item Lost: \`${itemLostName}\` (random item from bag)\n\n` +
                       `👑 *Winner:* *${opponent.name}* by forfeit!\n` +
                       `🎁 *Rewards for ${opponent.name}:*\n` +
@@ -1292,7 +1292,7 @@ async function _handlePvPActionInner(sock, chatId, senderJid, action, target, m)
                     loserIndex: Number(currentPlayer.spriteIndex) || 0,
                     ledger: [
                         { label: 'Result', value: 'BY FORFEIT' },
-                        { label: 'Prize', value: `+${pot.toLocaleString()} ${ZENI}` },
+                        { label: 'Prize', value: `+${economy.formatCoins(pot)}` },
                         { label: 'Glory', value: `+${xpGain} XP` },
                     ],
                 });
@@ -1783,13 +1783,13 @@ async function finishDuel(chatId, duel, winner, loser) {
     if (duel.stake > 0) {
         const pot = duel.stake * 2;
         prizeValue = pot;
-        economy.addMoney(winner.jid, pot);
-        rewardMsg = `💰 Won ${ZENI}${pot.toLocaleString()} (staked pot)`;
+        economy.addCoins(winner.jid, pot);
+        rewardMsg = `💰 Won ${economy.formatCoins(pot)} (staked pot)`;
     } else {
         const goldBonus = Math.floor(150 + (loser.level * 40));
         prizeValue = goldBonus;
-        economy.addMoney(winner.jid, goldBonus);
-        rewardMsg = `💰 ${ZENI}${goldBonus.toLocaleString()} prize`;
+        economy.addCoins(winner.jid, goldBonus);
+        rewardMsg = `💰 ${economy.formatCoins(goldBonus)} prize`;
     }
 
     progression.addXP(winner.jid, xpGain, 'PvP Victory');
@@ -1841,7 +1841,7 @@ async function finishDuel(chatId, duel, winner, loser) {
                 // The winner was a bounty target who just defeated a hunter
                 const penaltyResult = await bountySystem.failedHuntPenalty(loser.jid, winner.jid);
                 if (penaltyResult.success && penaltyResult.penaltyPaid > 0) {
-                    failedHuntMsg = `\n💸 *BOUNTY HUNT FAILED:* ${loser.name} paid ${penaltyResult.penaltyPaid.toLocaleString()} ${ZENI} penalty to ${winner.name}.`;
+                    failedHuntMsg = `\n💸 *BOUNTY HUNT FAILED:* ${loser.name} paid ${economy.formatCoins(penaltyResult.penaltyPaid)} penalty to ${winner.name}.`;
                     if (penaltyResult.defendedBounties && penaltyResult.defendedBounties.length > 0) {
                         failedHuntMsg += `\n🛡️ *BOUNTY DEFENDED!* ${winner.name} defeated 3 challengers - bounty cleared!`;
                     }
@@ -1888,7 +1888,7 @@ async function finishDuel(chatId, duel, winner, loser) {
             loserIndex: Number(loser.spriteIndex) || 0,
             ledger: [
                 { label: 'Defeated', value: String(loser.name || 'Foe') },
-                { label: 'Prize', value: `+${prizeValue.toLocaleString()} ${ZENI}` },
+                { label: 'Prize', value: `+${economy.formatCoins(prizeValue)}` },
                 { label: 'Glory', value: `+${xpGain} XP` },
                 ...(bountyShort ? [{ label: 'Bounty', value: bountyShort }] : []),
             ].slice(0, 4),
@@ -1976,9 +1976,9 @@ setInterval(() => {
             let refundMsg = '';
             if (duel.stake > 0 && duel.players) {
                 for (const p of duel.players) {
-                    try { economy.addMoney(p.jid, duel.stake, 'Duel timeout refund'); } catch (e) {}
+                    try { economy.addCoins(p.jid, duel.stake, 'Duel timeout refund'); } catch (e) {}
                 }
-                refundMsg = `\n💸 Stakes of ${botConfig.getCurrency().symbol}${duel.stake.toLocaleString()} refunded to both players.`;
+                refundMsg = `\n💸 Stakes of ${economy.formatCoins(duel.stake)} refunded to both players.`;
             }
             const engine = require('../../../engine');
             const sock = engine.getSock();

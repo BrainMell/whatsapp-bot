@@ -215,7 +215,7 @@ function stepMessage(id, prefix, track) {
             return `🎒 *That's your inventory.* Equipped gear shows ⚔️, consumables stack with ×N.\n\n` +
                 `*Step 4 - your first quest.* Real quests start with \`${p} solo f\` (solo) or \`${p} quest f\` (a group) - but I'm opening a *training quest* for you now: one docile Garden Slime, no boss, no surprises. Defeat it like a real quest and the loot is yours.`;
         case 'solo_fight':
-            return `🌱 *The slime wobbles menacingly.* This is the quest loop: the encounter opens, you act each turn, victory pays XP, Zeni and loot.\n\nStrike it with your starter skill: \`${p} combat skill 1\``;
+            return `🌱 *The slime wobbles menacingly.* This is the quest loop: the encounter opens, you act each turn, victory pays XP, coins and loot.\n\nStrike it with your starter skill: \`${p} combat skill 1\``;
         case 'group_quest':
             return `🎉 *Quest complete!* Loot went straight to your bag - that's the solo loop.\n\n` +
                 `*Group content.* Dungeons get deadlier with rank, and parties share the fight. I've opened a *demo raid*: three guild-mates (Rin, Boro and Pia) will fight alongside you. They act on their own - you just cast your starter skill: \`${p} combat skill 1\``;
@@ -266,9 +266,9 @@ function stepMessage(id, prefix, track) {
                 `*Now the practice yard:* ONE Training Dummy. It can't hit back, and when it dies the fight is over - nothing else can ever spawn.\n\nSend \`ready\` when you're in.`;
         case 'money':
             return `🧾 *Purchased!* Bought items land in your inventory (\`${p} inventory\`).\n\n` +
-                `*Step 12 - making Zeni.* The loop: *do activities → earn Zeni → buy gear → tackle harder content.* Beginner income: quest rewards, fight loot, the daily payout, and selling junk drops (\`${p} sell <item>\`).\n\nSend \`next\` when ready.`;
+                `*Step 12 - making coins.* The loop: *do activities → earn coins → buy gear → tackle harder content.* Beginner income: quest rewards, fight loot, the daily payout, and selling junk drops (\`${p} sell <item>\`).\n\nSend \`next\` when ready.`;
         case 'daily':
-            return `*Step 13 - the daily.* Free Zeni and items, once every day. Claim: \`${p} daily\``;
+            return `*Step 13 - the daily.* Free zeni and items, once every day. Claim: \`${p} daily\``;
         case 'sell':
             return `💰 *Claimed!* The daily is reliable rent - don't skip days.\n\n` +
                 `*Step 14 - selling.* Junk drops still have value. Sell your spare potion: \`${p} sell minor_potion\`\n\n_(Already used it? Send \`next\` to move on.)_`;
@@ -346,12 +346,12 @@ function stepMessage(id, prefix, track) {
         // ══ TRACK: guild (L18) — Guilds & Rivals ══
         case 'gl_guild':
             return `${PREFIX} *GUILDS & RIVALS*\n\n` +
-                `Guilds are the social backbone: shared perks (+XP, +Zeni, member capacity), a treasury, and a war front.\n\n` +
+                `Guilds are the social backbone: shared perks (+XP, +coins, member capacity), a treasury, and a war front.\n\n` +
                 `*Step 1 - find a banner.* Create or join: \`${p} guild\``;
         case 'gl_duel':
             return `⚔️ *Step 2 - duels.* Challenge another adventurer: \`${p} duel @user [stake]\`. HP is equalized for fairness by default - bragging rights (or Zeni) on the line, no real death.\n\nSend \`next\` to continue.`;
         case 'gl_bounty':
-            return `🏴‍☠️ *Step 3 - bounties.* Wealthy players become targets: anyone can place a Zeni bounty (\`${p} bounty\`), hunters collect by winning PvP against the target. Level 20+ targets only. Hoard responsibly.\n\nSend \`next\` to graduate.`;
+            return `🏴‍☠️ *Step 3 - bounties.* Wealthy players become targets: anyone can place a coin bounty (\`${p} bounty\`), hunters collect by winning PvP against the target. Level 20+ targets only. Hoard responsibly.\n\nSend \`next\` to graduate.`;
 
         // ══ TRACK: abyss (L20) — The Abyss ══
         case 'ab_gates':
@@ -378,7 +378,7 @@ function stepMessage(id, prefix, track) {
         // ══ TRACK: ascend (L50) — Ascension ══
         case 'as_intro':
             return `${PREFIX} *ASCENSION*\n\n` +
-                `Level 50. The final gate: *100 completed quests, 100 victories, 100K Zeni and one last trial boss*. Meet it and your class transcends into its ascended form.\n\nCheck the requirements: \`${p} evolve\` · Trials: \`${p} trial\`\n\nSend \`next\` to finish.`;
+                `Level 50. The final gate: *100 completed quests, 100 victories, 100K bronze and one last trial boss*. Meet it and your class transcends into its ascended form.\n\nCheck the requirements: \`${p} evolve\` · Trials: \`${p} trial\`\n\nSend \`next\` to finish.`;
 
         default:
             return null;

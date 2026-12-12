@@ -476,11 +476,11 @@ async function resetSkills(sock, chatId, senderJid) {
     // while staying accessible for low-level players experimenting with
     // their first class.
     const RESET_COST = 500 * Math.max(1, level * level);
-    const balance = economy.getBalance(senderJid);
+    const balance = economy.getCoins(senderJid);
     
     if (balance < RESET_COST) {
         await sock.sendMessage(chatId, { 
-            text: `❌ Not enough Zeni!\n\nReset Cost: ${RESET_COST.toLocaleString()}\nYour Balance: ${balance.toLocaleString()}` 
+            text: `❌ Not enough coins!\n\nReset Cost: ${economy.formatCoins(RESET_COST)}\nYour Balance: ${economy.formatCoins(balance)}` 
         });
         return;
     }
@@ -493,11 +493,11 @@ async function resetSkills(sock, chatId, senderJid) {
     // already credited every recorded point.
     user.skillSpend = {};
     user.skillPoints = totalPoints;
-    economy.removeMoney(senderJid, RESET_COST);
+    economy.removeCoins(senderJid, RESET_COST);
     economy.saveUser(senderJid);
     
     await sock.sendMessage(chatId, { 
-        text: `🔄 *SKILLS RESET!*\n\n💰 Cost: ${RESET_COST.toLocaleString()} Zeni\n📊 Points Restored: ${totalPoints}\n\n💡 Use \`${getPrefix()} skill tree\` to reinvest!` 
+        text: `🔄 *SKILLS RESET!*\n\n💰 Cost: ${economy.formatCoins(RESET_COST)}\n📊 Points Restored: ${totalPoints}\n\n💡 Use \`${getPrefix()} skill tree\` to reinvest!` 
     });
 }
 
@@ -1188,7 +1188,7 @@ async function learnSkill(sock, chatId, senderJid, skillId) {
 
     if (!economy.hasItem(senderJid, 'essence_mirror')) {
         await sock.sendMessage(chatId, { 
-            text: `❌ The 🪞 *Essence Mirror* is required to borrow abilities from other class trees.\n\n💰 Available in the shop for 100,000 Zeni.` 
+            text: `❌ The 🪞 *Essence Mirror* is required to borrow abilities from other class trees.\n\n💰 Available in the shop for ${economy.formatCoins(100000)}.` 
         });
         return;
     }
@@ -1307,7 +1307,7 @@ async function handleEvolve(sock, chatId, senderJid, senderName, args) {
         user.stats?.dragonsKilled || 0,
         user.completedTrials || [],
         {
-            gold: user.wallet || 0,
+            gold: user.coins || 0,
             goldEarned: user.stats?.totalEarned || 0,
             victories: user.questsWon || user.stats?.questsWon || 0, // 💡 QA FIX: was falling back to gamesWon (gambling wins), not quest wins
             undeadKills: user.stats?.undeadKills || 0,
@@ -1338,7 +1338,7 @@ async function handleEvolve(sock, chatId, senderJid, senderName, args) {
         allPaths.forEach((evo, i) => {
             text += `*${i + 1}. ${evo.icon} ${evo.name}*\n`;
             text += `   📝 ${evo.desc}\n`;
-            text += `   🎭 ${evo.role}  |  💰 ${evo.evolutionCost.toLocaleString()} Zeni\n`;
+            text += `   🎭 ${evo.role}  |  💰 ${economy.formatCoins(evo.evolutionCost)}\n`;
             if (evo.passive) text += `   ⚡ *${evo.passive.name}:* _${evo.passive.desc}_\n`;
             if (evo.evolves_into && evo.evolves_into.length > 0) {
                 const nextTierNames = evo.evolves_into.map(evoId => {
@@ -1386,10 +1386,10 @@ async function handleEvolve(sock, chatId, senderJid, senderName, args) {
         return sock.sendMessage(chatId, { text: `❌ Special item required: *${chosen.requirement.item}*` });
     }
 
-    const balance = economy.getBalance(senderJid);
+    const balance = economy.getCoins(senderJid);
     if (balance < chosen.evolutionCost) {
         return sock.sendMessage(chatId, { 
-            text: `❌ Need ${chosen.evolutionCost.toLocaleString()} Zeni! (Have: ${balance.toLocaleString()})` 
+            text: `❌ Need ${economy.formatCoins(chosen.evolutionCost)}! (Have: ${economy.formatCoins(balance)})` 
         });
     }
 
@@ -1433,7 +1433,7 @@ async function handleEvolve(sock, chatId, senderJid, senderName, args) {
                         redirectMsg += `• Level ${dragonLord.requirement.level}\n`;
                         redirectMsg += `• ${dragonLord.requirement.questsCompleted} quests completed\n`;
                         redirectMsg += `• ${dragonLord.requirement.dragonsKilled} dragons killed\n`;
-                        redirectMsg += `• ${dragonLord.requirement.gold.toLocaleString()} Zeni\n`;
+                        redirectMsg += `• ${economy.formatCoins(dragonLord.requirement.gold)}\n`;
                         redirectMsg += `• Trial: ${dragonLord.requirement.trialBoss.replace(/_/g, ' ')}\n\n`;
                         redirectMsg += `Use \`${getPrefix()} evolve\` and pick the Dragon Lord path to begin your trial.`;
                     } else {
@@ -1523,7 +1523,7 @@ async function handleEvolve(sock, chatId, senderJid, senderName, args) {
         }
     }
     const paid = chosen.evolutionCost > 0
-      ? economy.removeMoney(senderJid, chosen.evolutionCost, `Evolved to ${chosen.name}`)
+      ? economy.removeCoins(senderJid, chosen.evolutionCost, `Evolved to ${chosen.name}`)
       : true; // 💡 FIX: 17 T2 classes have evolutionCost: 0. removeMoney
               // returns false for amount <= 0, which aborted every free
               // T2 evolution. Skip the call entirely when cost is 0.
@@ -1534,7 +1534,7 @@ async function handleEvolve(sock, chatId, senderJid, senderName, args) {
             await inventorySystem.addItem(senderJid, chosen.requirement.item, 1);
         }
         return sock.sendMessage(chatId, {
-            text: `❌ Failed to deduct ${chosen.evolutionCost.toLocaleString()} Zeni - your wallet may have changed. Evolution cancelled.`
+            text: `❌ Failed to deduct ${economy.formatCoins(chosen.evolutionCost)} - your coins may have changed. Evolution cancelled.`
         });
     }
     

@@ -1091,6 +1091,7 @@ function getUser(userId) {
     return null;
   }
   healAdventurerNickname(user);
+  ensureCoins(user);
   
   // 💡 Ensure all fields exist (Lazy Migration)
   if (!user.stats) {

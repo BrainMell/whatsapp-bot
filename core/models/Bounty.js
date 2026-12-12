@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
-// 💡 Phase 6: Bounty - Zeni bounty placed on a player. Claimed via PvP.
-// Max 3 active bounties per target. 7-day expiry with Zeni refund.
+// 💡 Phase 6: Bounty - Coin bounty placed on a player. Claimed via PvP.
+// Max 3 active bounties per target. 7-day expiry with coin refund.
 // Targets with bounties cannot use the bank (forces wallet carry = risk).
 //
 // 💡 AUDIT FIX 2026-08-01: added `defendersWon` counter + `defended` status.
@@ -13,7 +13,7 @@ const BountySchema = new mongoose.Schema({
   bountyId: { type: String, required: true, unique: true }, // e.g. "bounty_1700000000_abc"
   targetJid: { type: String, required: true, index: true },
   placerJid: { type: String, required: true },
-  amount: { type: Number, required: true }, // Zeni
+  amount: { type: Number, required: true }, // coins (bronze)
   placedAt: { type: Date, default: Date.now },
   expiresAt: { type: Date, required: true }, // 7 days from placedAt
   status: { type: String, enum: ['active', 'claimed', 'expired', 'cancelled', 'defended'], default: 'active' },

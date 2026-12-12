@@ -317,15 +317,15 @@ function upgradeInventory(userId) {
     const upgradesApplied = (currentSlots - INVENTORY_CONFIG.BASE_SLOTS) / INVENTORY_CONFIG.SLOTS_PER_UPGRADE;
     const cost = Math.floor(INVENTORY_CONFIG.UPGRADE_COST_BASE * Math.pow(INVENTORY_CONFIG.UPGRADE_COST_SCALING, upgradesApplied));
     
-    if (user.wallet < cost) {
+    if (economy.getCoins(userId) < cost) {
         return {
             success: false,
-            message: `❌ Not enough Zeni! Need: ${cost.toLocaleString()}, Have: ${(user.wallet || 0).toLocaleString()}`
+            message: `❌ Not enough coins! Need: ${economy.formatCoins(cost)}, Have: ${economy.formatCoins(economy.getCoins(userId))}`
         };
     }
     
     // Apply upgrade
-    economy.removeMoney(userId, cost);
+    economy.removeCoins(userId, cost);
     user.inventorySlots = Math.min(currentSlots + INVENTORY_CONFIG.SLOTS_PER_UPGRADE, INVENTORY_CONFIG.MAX_SLOTS);
     economy.saveUser(userId);
     
@@ -1182,7 +1182,7 @@ function sellItem(userId, itemId, quantity = 1) {
         guilds.updateBoardProgress(guildName, 'EARN_ZENI', sellValue);
     }
     
-    economy.addMoney(userId, sellValue);
+    economy.addCoins(userId, sellValue);
     
     return {
         success: true,

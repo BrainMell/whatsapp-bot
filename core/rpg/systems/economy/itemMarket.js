@@ -109,7 +109,7 @@ async function cmdListItem(senderJid, reply, args = []) {
     return reply(
       `🛒 *ITEM LISTED FOR SALE!*\n\n` +
       `📦 ${target.name} ×${qty}\n` +
-      `🏷️ Total Price: ${ZENI()}${price.toLocaleString()} (${ZENI()}${perUnit.toLocaleString()}/ea)\n` +
+      `🏷️ Total Price: ${economy.formatCoins(price)} (${economy.formatCoins(perUnit)}/ea)\n` +
       `👤 Seller: @${economy.getDisplayName(senderJid)}\n\n` +
       `💡 Other players can buy with \`buyitem <#>\` once the market page refreshes.`
     ), true;
@@ -181,9 +181,9 @@ async function cmdBuyItem(senderJid, reply, args = []) {
   if (!listing) return reply(`❌ No active listing #${num}.`), true;
   if (listing.sellerId === senderJid) return reply('❌ You cannot buy your own listing. Use `unlistitem <#>` to cancel it.'), true;
 
-  const balance = economy.getBalance(senderJid);
+  const balance = economy.getCoins(senderJid);
   if (balance < listing.price) {
-    return reply(`❌ Insufficient funds! Need ${ZENI()}${listing.price.toLocaleString()}, have ${ZENI()}${balance.toLocaleString()}.`), true;
+    return reply(`❌ Insufficient funds! Need ${economy.formatCoins(listing.price)}, have ${economy.formatCoins(balance)}.`), true;
   }
 
   // 💡 FIX 2026-10-31: atomic claim. The old flow read status:'active', moved
@@ -208,16 +208,16 @@ async function cmdBuyItem(senderJid, reply, args = []) {
   const sellerGets = claimed.price - taxAmount;
 
   // Pay FIRST. If buyer's wallet changes mid-transaction, abort.
-  const paid = economy.removeMoney(senderJid, claimed.price, `Bought item ${claimed.itemId} ×${claimed.quantity} on market`);
+  const paid = economy.removeCoins(senderJid, claimed.price, `Bought item ${claimed.itemId} ×${claimed.quantity} on market`);
   if (!paid) {
     await releaseClaim();
-    return reply('❌ Purchase failed: wallet balance changed during transaction. Try again.'), true;
+    return reply('❌ Purchase failed: coin balance changed during transaction. Try again.'), true;
   }
 
   // Credit seller. If this fails, roll back buyer payment.
-  const credited = economy.addMoney(claimed.sellerId, sellerGets, `Sold item ${claimed.itemId} ×${claimed.quantity} (after 10% tax)`);
+  const credited = economy.addCoins(claimed.sellerId, sellerGets, `Sold item ${claimed.itemId} ×${claimed.quantity} (after 10% tax)`);
   if (!credited) {
-    economy.addMoney(senderJid, claimed.price, `Item purchase rollback (seller credit failed)`);
+    economy.addCoins(senderJid, claimed.price, `Item purchase rollback (seller credit failed)`);
     await releaseClaim();
     return reply('❌ Purchase failed: seller could not be credited. Try again later.'), true;
   }
@@ -229,8 +229,8 @@ async function cmdBuyItem(senderJid, reply, args = []) {
   });
   if (!transferred || !transferred.success) {
     // Roll back money (buyer refund + checked seller clawback)
-    economy.addMoney(senderJid, claimed.price, `Item purchase rollback (inventory full)`);
-    const clawedBack = economy.removeMoney(claimed.sellerId, sellerGets, `Item sale rollback (buyer inventory full)`);
+    economy.addCoins(senderJid, claimed.price, `Item purchase rollback (inventory full)`);
+    const clawedBack = economy.removeCoins(claimed.sellerId, sellerGets, `Item sale rollback (buyer inventory full)`);
     if (!clawedBack) {
       // 💡 FIX 2026-10-31: checked clawback - if the seller already spent the
       // credit we keep the listing PENDING (escrow preserved, sale blocked) and
@@ -258,7 +258,7 @@ async function cmdBuyItem(senderJid, reply, args = []) {
   return reply(
     `✅ *PURCHASE COMPLETE!*\n\n` +
     `📦 ${claimed.itemName} ×${claimed.quantity}\n` +
-    `💰 Paid: ${ZENI()}${claimed.price.toLocaleString()} (10% tax: ${ZENI()}${taxAmount.toLocaleString()})\n` +
+    `💰 Paid: ${economy.formatCoins(claimed.price)} (10% tax: ${economy.formatCoins(taxAmount)})\n` +
     `👤 Seller: @${economy.getDisplayName(claimed.sellerId)}`
   ), true;
 }
@@ -286,7 +286,7 @@ async function cmdItemMarket(senderJid, reply, args = []) {
     const num = skip + i + 1;
     const perUnit = l.quantity > 0 ? Math.floor(l.price / l.quantity) : l.price;
     msg += `*${num}.* ${l.itemName} ×${l.quantity} (${l.itemRarity})\n`;
-    msg += `   💰 ${ZENI()}${l.price.toLocaleString()} (${ZENI()}${perUnit.toLocaleString()}/ea) · 👤 @${economy.getDisplayName(l.sellerId)}\n`;
+    msg += `   💰 ${economy.formatCoins(l.price)} (${economy.formatCoins(perUnit)}/ea) · 👤 @${economy.getDisplayName(l.sellerId)}\n`;
   });
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));

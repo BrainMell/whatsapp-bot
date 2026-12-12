@@ -584,9 +584,9 @@ async function distributeRewards(raid) {
       // the reward silently vanished while the summary still claimed it.
       // Log failures so ops can see them; retry once via the canonical JID.
       let paid = false;
-      try { paid = economy.addMoney(a.jid, goldReward, `Raid reward (${label})`); } catch (e) {}
+      try { paid = economy.addCoins(a.jid, goldReward, `Raid reward (${label})`); } catch (e) {}
       if (!paid) {
-        try { paid = economy.addMoney(economy.resolveJid ? economy.resolveJid(a.jid) : a.jid, goldReward, `Raid reward (${label})`); } catch (e) {}
+        try { paid = economy.addCoins(economy.resolveJid ? economy.resolveJid(a.jid) : a.jid, goldReward, `Raid reward (${label})`); } catch (e) {}
       }
       if (!paid) console.warn(`[RaidRewards] FAILED to pay ${goldReward} to ${a.jid} (${label})`);
     }
@@ -597,10 +597,10 @@ async function distributeRewards(raid) {
 
     // Show top 10 in summary
     if (i < 10) {
-      summary += `${label}: ${a.jid.split('@')[0]}\n  ⭐ ${xpReward.toLocaleString()} XP | 💰 ${goldReward.toLocaleString()} Zeni${runeDrop ? ' | 💎 Rune' : ''}\n`;
+      summary += `${label}: ${a.jid.split('@')[0]}\n  ⭐ ${xpReward.toLocaleString()} XP | 💰 ${economy.formatCoins(goldReward)}${runeDrop ? ' | 💎 Rune' : ''}\n`;
     }
   }
-  summary += `\n_${sorted.length - 10} other participants received 2.5K XP + 5K Zeni._`;
+  summary += `\n_${sorted.length - 10} other participants received 2.5K XP + ${economy.formatCoins(5000)}._`;
   return { summary };
 }
 
@@ -618,7 +618,7 @@ async function distributeConsolationRewards(raid) {
       progression.awardXP(a.jid, 2500);
       // 💡 FIX 2026-08-31: check the return - silent failure paid nothing
       // while the message said everyone got consolation rewards.
-      const consoPaid = economy.addMoney(a.jid, 5000, 'Raid consolation');
+      const consoPaid = economy.addCoins(a.jid, 5000, 'Raid consolation');
       if (!consoPaid) console.warn(`[RaidConsolation] FAILED to pay 5000 to ${a.jid}`);
       guildPerks.awardGuildXp(a.jid, 10, 'Raid consolation');
     } catch (e) {}

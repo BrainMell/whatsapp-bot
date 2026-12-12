@@ -127,7 +127,7 @@ async function displayEvolutionTree(sock, chatId, classId) {
         const req = targetClass.requirement;
         if (req.level) msg += `• Level ${req.level}\n`;
         if (req.questsCompleted) msg += `• ${req.questsCompleted} Quests Completed\n`;
-        if (req.gold) msg += `• ${req.gold.toLocaleString()} Zeni\n`;
+        if (req.gold) msg += `• ${require('../rpg/systems/economy/economy').formatCoins(req.gold)}\n`;
         if (req.kills) msg += `• ${req.kills} Kills\n`;
         if (req.victories) msg += `• ${req.victories} PvP Victories\n`;
         if (req.dragonsKilled) msg += `• ${req.dragonsKilled} Dragons Slain\n`;

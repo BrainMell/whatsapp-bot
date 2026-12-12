@@ -10,7 +10,7 @@
 //    .home                          → OUTDOOR BASE MAP (delegates to baseBuilder)
 //    .home house [#id]              → enter a house interior by structure id
 //    .home catalog [page]           outfitter card pages
-//    .home buy <name>               buy furniture / theme with ZENI (atomic)
+//    .home buy <name>               buy furniture / theme with coins (atomic)
 //    .home place <name> [x y]       place owned furniture (auto-spot / auto-relocate)
 //    .home select                  owned-furniture NAMES card (placed vs storage)
 //    .home select <name>           select placed piece → grid preview (image);
@@ -400,7 +400,7 @@ async function viewRoom(ctx, rec, opts = {}) {
 
 async function cmdCatalog(ctx, rec, args) {
     const items = CAT().items;
-    const balance = economy.getBalance(ctx.senderJid);
+    const balance = economy.getCoins(ctx.senderJid);
     const houseLv = await houseLevel(ctx.senderJid);
     // search mode: `.home catalog <word>` — a non-numeric first arg filters the
     // shop by name/id (renderer draws the term in the header, architect page off)
@@ -420,10 +420,10 @@ async function cmdCatalog(ctx, rec, args) {
         const buf = await renderer.renderCatalogPage(page - 1, pages, { balance, houseLv, items: hits, searchTerm: term });
         const slice = hits.slice((page - 1) * 12, page * 12);
         lastShop.set(ctx.senderJid, { ids: slice.map((it) => it.id), ts: Date.now() });
-        const list = slice.map((it, i) => `${i + 1}. ${it.name} — ◆${it.price.toLocaleString()}${houseLv < rooms.itemMinHouse(it) ? ' 🔒' : ''}`).join('\n');
+        const list = slice.map((it, i) => `${i + 1}. ${it.name} — ${economy.formatCoins(it.price)}${houseLv < rooms.itemMinHouse(it) ? ' 🔒' : ''}`).join('\n');
         return ctx.sock.sendMessage(ctx.chatId, {
             image: buf,
-            caption: `🔍 *Outfitter:* "${term}" — ${hits.length} match${hits.length === 1 ? '' : 'es'} (page ${page}/${pages})\n💰 Your purse: *${Number(balance).toLocaleString()} ZENI*\n\n` +
+            caption: `🔍 *Outfitter:* "${term}" — ${hits.length} match${hits.length === 1 ? '' : 'es'} (page ${page}/${pages})\n💰 Your purse: *${economy.formatCoins(balance)}*\n\n` +
                 `${list}\n\n` +
                 `_${ctx.prefix} home buy <number|name> — buy it • ${ctx.prefix} home catalog — full shop_`,
         }, { quoted: ctx.m });
@@ -436,14 +436,14 @@ async function cmdCatalog(ctx, rec, args) {
     let cap;
     if (page === pages) {
         // architect page — no numbered cards, no shop session
-        cap = `🏗️ *The Architect* — page ${page}/${pages}\n💰 Your purse: *${Number(balance).toLocaleString()} ZENI*\n\n` +
+        cap = `🏗️ *The Architect* — page ${page}/${pages}\n💰 Your purse: *${economy.formatCoins(balance)}*\n\n` +
             `_Expand with \`${ctx.prefix} home rooms\` — annexes, loft, second-floor walls_`;
     } else {
         // names in the caption too (owner 21:34Z) + shop session for buy-by-number
         const slice = items.slice((page - 1) * 12, page * 12);
         lastShop.set(ctx.senderJid, { ids: slice.map((it) => it.id), ts: Date.now() });
-        const list = slice.map((it, i) => `${i + 1}. ${it.name} — ◆${it.price.toLocaleString()}${houseLv < rooms.itemMinHouse(it) ? ' 🔒' : ''}`).join('\n');
-        cap = `🛒 *Homestead Outfitter* — page ${page}/${pages} — 🏠 House Lv.${houseLv}\n💰 Your purse: *${Number(balance).toLocaleString()} ZENI*\n\n` +
+        const list = slice.map((it, i) => `${i + 1}. ${it.name} — ${economy.formatCoins(it.price)}${houseLv < rooms.itemMinHouse(it) ? ' 🔒' : ''}`).join('\n');
+        cap = `🛒 *Homestead Outfitter* — page ${page}/${pages} — 🏠 House Lv.${houseLv}\n💰 Your purse: *${economy.formatCoins(balance)}*\n\n` +
             `${list}\n\n` +
             `_${ctx.prefix} home buy <number|name> — buy it • ${ctx.prefix} home catalog ${page < pages - 1 ? page + 1 : 1} — turn the page_`;
     }
@@ -490,13 +490,13 @@ async function cmdBuy(ctx, rec, args) {
     await waitOpLock(ctx.senderJid);
     opLocks.add(ctx.senderJid);
     try {
-        const balance = economy.getBalance(ctx.senderJid);
+        const balance = economy.getCoins(ctx.senderJid);
         if (balance < it.price) {
-            return ctx.reply(`💰 Not enough ZENI — *${it.name}* costs *${it.price.toLocaleString()}* and you have *${balance.toLocaleString()}*.\n_Earn more by hunting, quests and games._`);
+            return ctx.reply(`💰 Not enough coins — *${it.name}* costs *${economy.formatCoins(it.price)}* and you have *${economy.formatCoins(balance)}*.\n_Earn more by hunting, quests and games._`);
         }
         // 1. conditional debit (economy.removeMoney re-checks the wallet synchronously)
-        if (!economy.removeMoney(ctx.senderJid, it.price, `Homestead: bought ${it.name}`)) {
-            return ctx.reply(`💰 Not enough ZENI — *${it.name}* costs *${it.price.toLocaleString()}* and you have *${balance.toLocaleString()}*.`);
+        if (!economy.removeCoins(ctx.senderJid, it.price, `Homestead: bought ${it.name}`)) {
+            return ctx.reply(`💰 Not enough coins — *${it.name}* costs *${economy.formatCoins(it.price)}* and you have *${economy.formatCoins(balance)}*.`);
         }
         // 2. deliver the item (single atomic $push of ONE instance)
         try {
@@ -510,12 +510,12 @@ async function cmdBuy(ctx, rec, args) {
         } catch (writeErr) {
             // 3. compensate: money back before reporting failure
             console.error('[homestead] buy delivery failed — refunding:', writeErr.message);
-            economy.addMoney(ctx.senderJid, it.price, `Homestead: refund ${it.name}`);
-            return ctx.reply(`🔥 The outfitter dropped your ZENI back on the counter (storage write failed). Nothing was lost — try again.`);
+            economy.addCoins(ctx.senderJid, it.price, `Homestead: refund ${it.name}`);
+            return ctx.reply(`🔥 The outfitter dropped your coins back on the counter (storage write failed). Nothing was lost — try again.`);
         }
         pendingPlace.set(ctx.senderJid, it.id);
         setSelectionMode(ctx.senderJid, true);
-        return ctx.reply(`${RARITY_STAR[it.rarity]} Bought *${it.name}* for *${it.price.toLocaleString()}* ZENI!\n\nPlacement mode is on: just type *place* to set it down, or *place 3 4* for a spot. (Full form: \`${ctx.prefix} home place ${it.id} <x> <y>\`)`);
+        return ctx.reply(`${RARITY_STAR[it.rarity]} Bought *${it.name}* for *${economy.formatCoins(it.price)}*!\n\nPlacement mode is on: just type *place* to set it down, or *place 3 4* for a spot. (Full form: \`${ctx.prefix} home place ${it.id} <x> <y>\`)`);
     } finally {
         opLocks.delete(ctx.senderJid);
     }
@@ -527,7 +527,7 @@ async function cmdPlace(ctx, rec, args) {
     if (!it) return ctx.reply(`❌ Place what? Try: \`${ctx.prefix} home place bed_noble\` — owned pieces: ${rec.owned.length ? rec.owned.map((o) => o.id).join(', ') : '_none, visit the catalog_'} `);
     const inst = rec.owned.find((o) => o.id === it.id);
     if (!inst) {
-        return ctx.reply(`📦 You don't own *${it.name}* yet.\nBuy it: \`${ctx.prefix} home buy ${it.id}\` (${it.price.toLocaleString()} ZENI)`);
+        return ctx.reply(`📦 You don't own *${it.name}* yet.\nBuy it: \`${ctx.prefix} home buy ${it.id}\` (${economy.formatCoins(it.price)})`);
     }
 
     let x, y, relocated = null;
@@ -1018,7 +1018,7 @@ async function cmdThemes(ctx, rec, args) {
     if (!args[0] || args[0] === 'list') {
         const lines = Object.entries(renderer.THEMES).map(([id, t]) => {
             const owned = rec.themesOwned.includes(id);
-            return `${owned ? '✅' : '🔒'} *${t.name}* — ${t.price === 0 ? 'free' : t.price.toLocaleString() + ' ZENI'}${owned ? '' : `  →  \`${ctx.prefix} home theme ${id}\``}`;
+            return `${owned ? '✅' : '🔒'} *${t.name}* — ${t.price === 0 ? 'free' : economy.formatCoins(t.price)}${owned ? '' : `  →  \`${ctx.prefix} home theme ${id}\``}`;
         });
         return ctx.reply(`🎨 *Homestead Themes*\n\n${lines.join('\n')}\n\n_Switch: \`${ctx.prefix} home theme <id>\` — buying an unowned theme applies it instantly._`);
     }
@@ -1032,11 +1032,11 @@ async function cmdThemes(ctx, rec, args) {
     }
     const hlT = await houseLevel(ctx.senderJid);
     if (hlT < rooms.themeMinHouse(theme)) return ctx.reply(`🔒 *${theme.name}* needs a *${rooms.HOUSE_NAMES[rooms.themeMinHouse(theme)]}* (house Lv.${rooms.themeMinHouse(theme)}).`);
-    const balance = economy.getBalance(ctx.senderJid);
+    const balance = economy.getCoins(ctx.senderJid);
     if (balance < theme.price) {
-        return ctx.reply(`💰 Not enough ZENI — *${theme.name}* costs *${theme.price.toLocaleString()}* and you have *${balance.toLocaleString()}*.`);
+        return ctx.reply(`💰 Not enough coins — *${theme.name}* costs *${economy.formatCoins(theme.price)}* and you have *${economy.formatCoins(balance)}*.`);
     }
-    economy.removeMoney(ctx.senderJid, theme.price, `Homestead: theme ${theme.name}`);
+    economy.removeCoins(ctx.senderJid, theme.price, `Homestead: theme ${theme.name}`);
     rec.theme = id;
     rec.themesOwned.push(id);
     await Homestead.updateOne(
@@ -1059,7 +1059,7 @@ async function cmdBuild(ctx, rec, args) {
     const hl = await houseLevel(ctx.senderJid);
     const annex = rooms.annexList(rec);
     const sub = String(args[0] || '').toLowerCase();
-    const bal = economy.getBalance(ctx.senderJid);
+    const bal = economy.getCoins(ctx.senderJid);
 
     if (!sub || sub === 'list' || sub === 'shop') {
         const lock = (b) => hl >= b.minHouse ? '' : `  🔒 needs *${rooms.HOUSE_NAMES[b.minHouse]}* (house Lv.${b.minHouse})`;
@@ -1069,11 +1069,11 @@ async function cmdBuild(ctx, rec, args) {
             return `${rooms.SIDES[k].name}: ${a ? `✅ ${a.kind === 'walled' ? 'walled annex' : 'open extension'}` : '— empty'}`;
         }).join('  •  ');
         return ctx.reply(
-            `🏗️ *HOMESTEAD ARCHITECT* — your house is a *${rooms.HOUSE_NAMES[hl] || 'Hovel'}* (Lv.${hl})\n💰 ${Number(bal).toLocaleString()} ZENI\n\n` +
-            `🚪 *${B.annex_walled.name}* — ${B.annex_walled.price.toLocaleString()} ZENI${lock(B.annex_walled)}\n   ${B.annex_walled.desc}\n   \`${P} home rooms annex <east|south|north|west> walled\`\n\n` +
-            `🌿 *${B.annex_open.name}* — ${B.annex_open.price.toLocaleString()} ZENI${lock(B.annex_open)}\n   ${B.annex_open.desc}\n   \`${P} home rooms annex <east|south|north|west> open\`\n\n` +
-            `🪜 *${B.loft.name}* — ${B.loft.price.toLocaleString()} ZENI${lock(B.loft)}${rec.upper ? '  ✅ built' : ''}\n   ${B.loft.desc}\n   \`${P} home rooms loft\`\n\n` +
-            `🧱 *${B.loft_walls.name}* — ${B.loft_walls.price.toLocaleString()} ZENI${lock(B.loft_walls)}${rec.upperWalls ? '  ✅ built' : ''}\n   ${B.loft_walls.desc}\n   \`${P} home rooms loftwalls\`\n\n` +
+            `🏗️ *HOMESTEAD ARCHITECT* — your house is a *${rooms.HOUSE_NAMES[hl] || 'Hovel'}* (Lv.${hl})\n💰 ${economy.formatCoins(bal)}\n\n` +
+            `🚪 *${B.annex_walled.name}* — ${economy.formatCoins(B.annex_walled.price)}${lock(B.annex_walled)}\n   ${B.annex_walled.desc}\n   \`${P} home rooms annex <east|south|north|west> walled\`\n\n` +
+            `🌿 *${B.annex_open.name}* — ${economy.formatCoins(B.annex_open.price)}${lock(B.annex_open)}\n   ${B.annex_open.desc}\n   \`${P} home rooms annex <east|south|north|west> open\`\n\n` +
+            `🪜 *${B.loft.name}* — ${economy.formatCoins(B.loft.price)}${lock(B.loft)}${rec.upper ? '  ✅ built' : ''}\n   ${B.loft.desc}\n   \`${P} home rooms loft\`\n\n` +
+            `🧱 *${B.loft_walls.name}* — ${economy.formatCoins(B.loft_walls.price)}${lock(B.loft_walls)}${rec.upperWalls ? '  ✅ built' : ''}\n   ${B.loft_walls.desc}\n   \`${P} home rooms loftwalls\`\n\n` +
             `Rooms: ${sides}\nRoom slots at this house level: *${annex.length}/${rooms.annexAllowance(hl)}* (upgrade the house for more)\n\n` +
             `_Move furniture upstairs: \`${P} home select <item>\` then \`${P} home to loft\` (or \`${P} home loft\`)._`);
     }
@@ -1114,15 +1114,15 @@ async function cmdBuild(ctx, rec, args) {
     await waitOpLock(ctx.senderJid);
     opLocks.add(ctx.senderJid);
     try {
-        if (!economy.removeMoney(ctx.senderJid, b.price, `Homestead: ${b.name}`)) {
-            return ctx.reply(`💰 Not enough ZENI — *${b.name}* costs *${b.price.toLocaleString()}* and you have *${Number(economy.getBalance(ctx.senderJid)).toLocaleString()}*.`);
+        if (!economy.removeCoins(ctx.senderJid, b.price, `Homestead: ${b.name}`)) {
+            return ctx.reply(`💰 Not enough coins — *${b.name}* costs *${economy.formatCoins(b.price)}* and you have *${economy.formatCoins(economy.getCoins(ctx.senderJid))}*.`);
         }
         try {
             const r = await Homestead.updateOne({ userId: ctx.senderJid }, { ...apply, $set: { ...(apply.$set || {}), updatedAt: Date.now() } }, { upsert: true });
             if (!r.acknowledged) throw new Error('write not acknowledged');
         } catch (e) {
-            economy.addMoney(ctx.senderJid, b.price, `Homestead: refund ${b.name}`);
-            return ctx.reply('🔥 The builders dropped your ZENI back on the counter (write failed). Nothing was lost — try again.');
+            economy.addCoins(ctx.senderJid, b.price, `Homestead: refund ${b.name}`);
+            return ctx.reply('🔥 The builders dropped your coins back on the counter (write failed). Nothing was lost — try again.');
         }
         after();
     } finally { opLocks.delete(ctx.senderJid); }
@@ -1180,7 +1180,7 @@ function cmdHelp(ctx) {
         `• \`${p} home\` — your outdoor base map\n` +
         `• \`${p} home house\` / \`${p} house\` — enter your house interior\n` +
         `• \`${p} home catalog\` — furniture outfitter • \`${p} home catalog <word>\` — search it\n` +
-        `• \`${p} home buy <name>\` — buy with ZENI\n` +
+        `• \`${p} home buy <name>\` — buy with coins\n` +
         `• \`${p} home place <name> [x y]\` — place furniture\n` +
         `• \`${p} home select\` / \`${p} home inv [page]\` — YOUR FURNITURE (numbered list, names in the caption)\n` +
         `• \`${p} home select <number|name>\` — select a piece (selection holds 5 min)\n` +

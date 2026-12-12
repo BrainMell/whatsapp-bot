@@ -165,7 +165,7 @@ async function displayCharacterSheet(sock, chatId, senderJid, senderName) {
             : '';
           await sock.sendMessage(chatId, {
             image: cardBuffer,
-            caption: `👤 *${senderName}* - ${classData?.icon || '🛡️'} ${classData?.name || 'Adventurer'}\n⭐ Lv.${economy.displayLevel(senderJid, sheet?.level) ?? '??'} | 🏆 ${sheet?.adventurerRank || 'F'}-Rank | 💰 ${getCurrency().symbol}${(economyUser?.wallet || 0).toLocaleString()}${allocHint}`,
+            caption: `👤 *${senderName}* - ${classData?.icon || '🛡️'} ${classData?.name || 'Adventurer'}\n⭐ Lv.${economy.displayLevel(senderJid, sheet?.level) ?? '??'} | 🏆 ${sheet?.adventurerRank || 'F'}-Rank | 💰 ${economy.formatCoins(economyUser?.coins || 0)}${allocHint}`,
             mentions: [senderJid]
           });
           return;
@@ -183,7 +183,7 @@ async function displayCharacterSheet(sock, chatId, senderJid, senderName) {
                 let captionMsg = `👤 *Character:* ${cardData.nickname}\n`;
                 captionMsg += `🛡️ *Class:* ${classData?.icon || '🛡️'} ${classData?.name || 'Adventurer'}\n`;
                 captionMsg += `⭐ *Level:* ${sheet?.level || 1}  |  🏆 *Rank:* ${cardData.rank}\n`;
-                captionMsg += `💰 *Zeni:* ${getCurrency().symbol}${(economyUser?.wallet || 0).toLocaleString()}\n\n`;
+                captionMsg += `💰 *Coins:* ${economy.formatCoins(economyUser?.coins || 0)}\n\n`;
                 captionMsg += `*STATS:*\n`;
                 // 💡 PERSISTENT HP SYSTEM (2026-07-31): Show current/max HP.
                 // If currentHP < maxHP, show in red/warning format.
@@ -254,7 +254,7 @@ async function displayCharacterSheet(sock, chatId, senderJid, senderName) {
     // Basic info
     msg += `🎭 *${senderName}*\n`;
     msg += `${classData?.icon || '🛡️'} ${classData?.name || 'Adventurer'} | 🏆 ${sheet?.adventurerRank || 'F'}-Rank\n`;
-    msg += `⭐ Level ${sheet?.level || 1} | 💰 ${getCurrency().symbol}${(economyUser?.wallet || 0).toLocaleString()}\n\n`;
+    msg += `⭐ Level ${sheet?.level || 1} | 💰 ${economy.formatCoins(economyUser?.coins || 0)}\n\n`;
     
     // XP Progress
     const progressBar = createProgressBar(sheet?.progressPercent || 0);
@@ -356,7 +356,7 @@ async function displayInventory(sock, chatId, senderJid, page = 1) {
   const equippedIds = Object.values(equipment).filter(i => i !== null).map(i => i.id);
   const economyUser = economy.getUser(senderJid);
   const currency = getCurrency();
-  const walletBalance = economyUser?.wallet || 0;
+  const walletBalance = economyUser?.coins || 0;
   const questGold = economyUser?.questGold || 0;
 
   const ITEMS_PER_PAGE = 12;
@@ -364,7 +364,7 @@ async function displayInventory(sock, chatId, senderJid, page = 1) {
 
   if (formatted.isEmpty) {
     let emptyMsg = `🎒 BAG\n\n`;
-    emptyMsg += `💰 Wallet: ${currency.symbol}${walletBalance.toLocaleString()}\n`;
+    emptyMsg += `💰 Coins: ${economy.formatCoins(walletBalance)}\n`;
     if (questGold > 0) emptyMsg += `🏆 Quest Gold: ${questGold.toLocaleString()}\n`;
     emptyMsg += `\n_Your bag is empty._\n\n💡 Complete quests to earn items!`;
 
@@ -391,7 +391,7 @@ async function displayInventory(sock, chatId, senderJid, page = 1) {
   const pageStartIndex = (clampedPage - 1) * ITEMS_PER_PAGE;
 
   let msg = `🎒 BAG\n\n`;
-  msg += `💰 Wallet: ${currency.symbol}${walletBalance.toLocaleString()}`;
+  msg += `💰 Coins: ${economy.formatCoins(walletBalance)}`;
   if (questGold > 0) msg += `  •  🏆 Quest Gold: ${questGold.toLocaleString()}`;
   msg += `\n`;
   msg += `📦 ${formatted.count}/${formatted.slots} slots  •  Page ${clampedPage}/${totalPages}\n\n`;
@@ -483,18 +483,18 @@ async function resetStats(sock, chatId, senderJid) {
     const RESET_COST = 5000;
     const user = economy.getUser(senderJid);
     
-    if (!user || user.wallet < RESET_COST) { 
+    if (!user || economy.getCoins(senderJid) < RESET_COST) { 
         await sock.sendMessage(chatId, { 
-            text: `❌ Not enough Zeni! Need ${getCurrency().symbol}${RESET_COST}` 
+            text: `❌ Not enough coins! Need ${economy.formatCoins(RESET_COST)}` 
         });
         return;
     }
     
     const result = progression.resetStats(senderJid);
-    economy.removeMoney(senderJid, RESET_COST, "Stat Reset");
+    economy.removeCoins(senderJid, RESET_COST, "Stat Reset");
     
     await sock.sendMessage(chatId, { 
-        text: `✅ *STATS RESET!*\n\n💰 Cost: ${getCurrency().symbol}${RESET_COST}\n💎 Refunded: ${result.pointsRefunded} stat points\n📊 Total Points: ${result.totalPoints}\n\n💡 Use \`${getPrefix()} allocate\` to re-allocate!` 
+        text: `✅ *STATS RESET!*\n\n💰 Cost: ${economy.formatCoins(RESET_COST)}\n💎 Refunded: ${result.pointsRefunded} stat points\n📊 Total Points: ${result.totalPoints}\n\n💡 Use \`${getPrefix()} allocate\` to re-allocate!` 
     });
 }
 
@@ -565,10 +565,10 @@ async function sellItem(sock, chatId, senderJid, itemId, quantity = 1) {
     
     let msg = `💰 *ITEM SOLD!*\n\n`;
     msg += `${rarityIcon} ${itemInfo.name} x${result.quantity}\n`;
-    msg += `💵 Sold for: ${getCurrency().symbol}${result.soldFor.toLocaleString()}\n`;
+    msg += `💵 Sold for: ${economy.formatCoins(result.soldFor)}\n`;
 
     if (result.guildContribution) {
-        msg += `🏛️ Guild Contribution: ${getCurrency().symbol}${result.guildContribution.amount.toLocaleString()} (${result.guildContribution.xp} XP, ${result.guildContribution.bank} Bank)\n`;
+        msg += `🏛️ Guild Contribution: ${economy.formatCoins(result.guildContribution.amount)} (${result.guildContribution.xp} XP, ${result.guildContribution.bank} Bank)\n`;
     }
 
     if (result.remaining > 0) msg += `📦 Remaining: ${result.remaining}`;
@@ -592,7 +592,7 @@ async function upgradeInventory(sock, chatId, senderJid) {
     }
     
     let msg = `✨ BAG+ ✨\n\n`;
-    msg += `💰 Cost: ${getCurrency().symbol}${result.cost.toLocaleString()}\n`;
+    msg += `💰 Cost: ${economy.formatCoins(result.cost)}\n`;
     msg += `📦 Slots: ${result.oldSlots} → ${result.newSlots}\n`;
     msg += `🎁 Gained: +${result.slotsGained} slots`;
     
@@ -871,7 +871,7 @@ async function displayRecipes(sock, chatId, page = 1, categoryFilter = 'CRAFT', 
         // craft failed on it (EPIC=25k, LEGENDARY=100k, MYTHIC=250k), reading
         // to players as "I have everything, why won't it craft?"
         const zeniCost = craftingSystem.getRecipeGoldCost(r);
-        const zeniStr = zeniCost > 0 ? `\n   💸 ${zeniCost.toLocaleString()} ${getCurrency().symbol || 'Z'}` : '';
+        const zeniStr = zeniCost > 0 ? `\n   💸 ${economy.formatCoins(zeniCost)}` : '';
 
         msg += `*${startIdx + i + 1}.* ${slotIcon} ${rarityEmoji} *${r.name}* \`${r.id}\`${lvlStr}\n`;
         msg += `   🛠️ ${ingredients}${zeniStr}\n`;
@@ -981,7 +981,7 @@ async function craftItem(sock, chatId, senderJid, recipeId, categoryFilter = 'CR
                 type: cardType,
                 style: economyUser.cardStyle || 0,
                 amount: 1,
-                newWallet: economyUser.wallet || 0,
+                newWallet: economyUser.coins || 0,
                 newBank: economyUser.bank || 0,
                 zeniSymbol: currency.symbol || 'Z',
                 pfpUrl: pfpUrl,
@@ -1136,7 +1136,7 @@ async function mineOre(sock, chatId, senderJid, locationId) {
     for (let i = 0; i < totalRolls; i++) {
         if (Math.random() < 0.02) {
             const foundZeni = Math.floor(Math.random() * 500) + 100;
-            economy.addMoney(senderJid, foundZeni, "Mining Lucky Find");
+            economy.addCoins(senderJid, foundZeni, "Mining Lucky Find");
             luckyFinds += foundZeni;
         }
         let roll = Math.random() * totalWeight;
@@ -1164,7 +1164,7 @@ async function mineOre(sock, chatId, senderJid, locationId) {
     } catch (_e) { /* gems are a bonus — never break mining */ }
     Object.entries(found).filter(([id]) => id !== '__gems').forEach(([id, qty]) => { msg += `- ${qty}x ${lootSystem.getItemInfo(id).name}\n`; });
     if (found.__gems) msg += `\n💎 *AETHER SEAM!* A glowing vein yields ${found.__gems} Aether Gems!\n`;
-    if (luckyFinds > 0) msg += `\n💰 *LUCKY FIND!* You found a lost pouch containing ${economy.getZENI()}${luckyFinds.toLocaleString()}!\n`;
+    if (luckyFinds > 0) msg += `\n💰 *LUCKY FIND!* You found a lost pouch containing ${economy.formatCoins(luckyFinds)}!\n`;
     const energyLeft = economy.getPersistentEnergy(senderJid, maxEn);
     msg += `\n⚡ Energy Left: ${energyLeft}/${maxEn} (-${energyCost})\n⛏️ Mines Lv.${minesLvl} · yield ×${minesMult}`;
     // ⛏️ 2026-10-23 (owner: "let's make a mine card, one that takes place
@@ -1178,7 +1178,7 @@ async function mineOre(sock, chatId, senderJid, locationId) {
     try {
         const minePov = require('../rpg/systems/world/minePov');
         const lines = Object.entries(found).map(([id, qty]) => `${qty}× ${lootSystem.getItemInfo(id).name}`);
-        if (luckyFinds > 0) lines.push(`+${luckyFinds.toLocaleString()} ZENI (lucky find)`);
+        if (luckyFinds > 0) lines.push(`+${economy.formatCoins(luckyFinds)} (lucky find)`);
         lines.push(`⚡ -${energyCost} energy · Mines Lv.${minesLvl} (×${minesMult})`);
         const media = await minePov.renderMineCard({ loc: loc.id, drops: found, banner: { head: loc.name, lines } });
         if (media && media.buffer && media.buffer.length > 500) {
@@ -1193,7 +1193,7 @@ async function mineOre(sock, chatId, senderJid, locationId) {
     // slower, so it only answers when the pre-baked lane is unavailable)
     try {
         const lines = Object.entries(found).map(([id, qty]) => `${qty}× ${lootSystem.getItemInfo(id).name}`);
-        if (luckyFinds > 0) lines.push(`+${luckyFinds.toLocaleString()} ZENI (lucky find)`);
+        if (luckyFinds > 0) lines.push(`+${economy.formatCoins(luckyFinds)} (lucky find)`);
         lines.push(`⚡ -${energyCost} energy · Mines Lv.${minesLvl} (×${minesMult})`);
         const card = await _bb.zoomForCommand({ senderJid, prefix: getPrefix() }, 'mines', { activity: 'mining', drops: found, banner: { head: loc.name, lines } });
         if (card && card.buffer && card.buffer.length > 500) return await sock.sendMessage(chatId, { image: card.buffer, caption: msg });
@@ -1623,7 +1623,7 @@ async function handleCraftCommand(sock, chatId, senderJid, args) {
             type: 'CRAFT',
             style: economyUser.cardStyle || 0,
             amount: recipe.output.qty,
-            newWallet: economyUser.wallet || 0,
+            newWallet: economyUser.coins || 0,
             newBank: economyUser.bank || 0,
             zeniSymbol: currency.symbol || 'Z',
             pfpUrl: pfpUrl,
