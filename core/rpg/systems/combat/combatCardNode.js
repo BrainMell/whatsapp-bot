@@ -167,7 +167,7 @@ async function renderNodeCard(players, enemies, options, api) {
       if (entries.length || pids.length) await hud.drawDeckTray(c, entries, s, 330, hud.DH - 96, hud.DW - 18, pids, options.passiveFx);
     }
   } catch (e) { /* tray is optional */ }
-  const buffer = cv.toBuffer('image/jpeg', { quality: 0.88 });
+  const buffer = cv.toBuffer('image/jpeg', { quality: 0.9, chromaSubsampling: false });   // 2026-12-12: 4:4:4 stops colour bleeding on pixel-art edges (+~20KB)
   console.log(`[CombatHud] node card ${buffer.length}B in ${Date.now() - t0}ms`);
   return { success: true, buffer, mimeType: 'image/jpeg' };
 }
@@ -239,7 +239,7 @@ async function renderNodePvpCard(players, enemies, options, api) {
   await paintFrontLayer(c);
   if (options._sceneOut) { Object.assign(options._sceneOut, { canvas: cv, anchors, s, hi: turn, layers, players, enemies: [] }); }
   if (options._skipTray) return { success: true, buffer: cv.toBuffer('image/jpeg', { quality: 0.8 }), mimeType: 'image/jpeg' };
-  const buffer = cv.toBuffer('image/jpeg', { quality: 0.88 });
+  const buffer = cv.toBuffer('image/jpeg', { quality: 0.9, chromaSubsampling: false });   // 2026-12-12: 4:4:4 stops colour bleeding on pixel-art edges (+~20KB)
   console.log(`[CombatHud] node PvP card ${buffer.length}B in ${Date.now() - t0}ms`);
   // ⚔️ round 10 (owner: "the cards aren't animated"): an actionable turn plays a short
   // Node-composed clip that settles on THIS exact board. Static jpeg stays the fallback.

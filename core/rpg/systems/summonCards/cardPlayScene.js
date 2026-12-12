@@ -24,7 +24,10 @@ function _cardBake() {
   return __cardBake;
 }
 
-const FPS = 20, N = 44, OUT_W = 768;
+// 2026-12-12 owner: "general quality of the image is bad". 768 -> 896 wide and x264 -tune animation / crf 22 (flat pixel-art colours,
+// no ringing on hard edges). Bench on a 52-frame 1024x687 proxy clip: SSIM 0.983 -> 0.988, encode time unchanged (~0.8s), size +56%.
+// CARDFX_OUT_W / CARDFX_CRF override (768 / 24 restores the old output).
+const FPS = 20, N = 44, OUT_W = Number(process.env.CARDFX_OUT_W) || 896, CRF = String(Number(process.env.CARDFX_CRF) || 22);
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const seg = (t, a, b) => clamp((t - a) / (b - a));
 const easeOut = (k) => 1 - Math.pow(1 - k, 3);
@@ -39,7 +42,7 @@ function bez(p0, p1, p2, k) { const u = 1 - k; return { x: u * u * p0.x + 2 * u 
 function startEncoder(dir, W, H) {
   const out = path.join(dir, 'out.mp4');
   const p = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', `${W}x${H}`, '-framerate', String(FPS), '-i', 'pipe:0',
-    '-vf', `scale=${OUT_W}:-2:flags=bicubic`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out]);
+    '-vf', `scale=${OUT_W}:-2:flags=bicubic`, '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'animation', '-crf', CRF, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out]);
   let err = ''; p.stderr.on('data', (d) => { err += d; });
   const done = new Promise((resolve, reject) => {
     p.on('error', reject);
