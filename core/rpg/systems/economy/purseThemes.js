@@ -71,64 +71,71 @@ function stonekeep(P, o) {
   return out(D);
 }
 
-// ---------- 2 Golden Arcanum: vertical stack, gold throne above two lesser bands ----------
+// Tall side-view coin tower; height grows with the count (log scale), top coin shows its face ring.
+function tower(D, cx, baseY, kind, count, r, maxN) {
+  const c = D.c; const m = D.h.METAL[kind];
+  const k = count <= 0 ? 0 : Math.max(2, Math.min(maxN, Math.round(1.5 + Math.log2(count + 1) * maxN / 6.8)));
+  const th = r * 0.26, ery = r * 0.3;
+  c.save(); c.fillStyle = 'rgba(0,0,0,0.38)'; c.beginPath(); c.ellipse(cx + r * 0.1, baseY + th * 0.8, r * 1.15, ery * 1.15, 0, 0, 7); c.fill(); c.restore();
+  let y = baseY;
+  for (let i = 0; i < k; i++) {
+    y = baseY - i * th; const x = cx + ((i * 53) % 5 - 2) * 1.4;
+    const g = c.createLinearGradient(x - r, 0, x + r, 0); g.addColorStop(0, m.dk); g.addColorStop(0.28, m.lt); g.addColorStop(0.5, m.hi); g.addColorStop(0.78, m.mid); g.addColorStop(1, m.dk);
+    c.fillStyle = g; c.beginPath(); c.moveTo(x - r, y); c.lineTo(x - r, y + th); c.ellipse(x, y + th, r, ery, 0, Math.PI, 0, true); c.lineTo(x + r, y); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.22)'; c.lineWidth = 1; for (let j = -r + 6; j < r - 3; j += 7) { const q = Math.sqrt(Math.max(0, 1 - (j / r) * (j / r))); c.beginPath(); c.moveTo(x + j, y + ery * q * 0.9); c.lineTo(x + j, y + th + ery * q * 0.9); c.stroke(); }
+    c.fillStyle = m.mid; c.beginPath(); c.ellipse(x, y, r, ery, 0, 0, 7); c.fill(); c.strokeStyle = m.dk; c.lineWidth = 1.5; c.stroke();
+    c.fillStyle = m.lt; c.beginPath(); c.ellipse(x, y, r * 0.86, ery * 0.82, 0, 0, 7); c.fill();
+  }
+  if (k) { c.strokeStyle = m.dk; c.lineWidth = 2; c.beginPath(); c.ellipse(cx, y, r * 0.66, ery * 0.58, 0, 0, 7); c.stroke(); D.h.diamond(c, cx, y, r * 0.2, m.mid); }
+  return y;
+}
+function leaner(D, cx, baseY, kind, r) { D.h.coin(D.c, cx + r * 1.25, baseY - r * 0.42, r * 0.62, kind); }
+
+// ---------- 2 Golden Arcanum: coin towers on a lit marble altar ----------
 function arcanum(P, o) {
-  const D = mk(P, o, 900, 1100); const { c, W, Ht: Hh, h } = D;
-  const g = c.createLinearGradient(0, 0, 0, Hh); g.addColorStop(0, '#2a2050'); g.addColorStop(1, '#120d28'); c.fillStyle = g; c.fillRect(0, 0, W, Hh);
-  c.strokeStyle = 'rgba(212,175,55,0.07)'; c.lineWidth = 1; for (let i = -Hh; i < W; i += 40) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + Hh, Hh); c.stroke(); c.beginPath(); c.moveTo(i + Hh, 0); c.lineTo(i, Hh); c.stroke(); }
-  c.strokeStyle = P.edge; c.lineWidth = 4; c.strokeRect(26, 26, W - 52, Hh - 52); c.lineWidth = 1.5; c.strokeRect(40, 40, W - 80, Hh - 80);
-  [[26, 26], [874, 26], [26, 1074], [874, 1074]].forEach(([x, y]) => h.diamond(c, x, y, 18, P.edge));
-  T(D, 'COIN PURSE', 450, 96, h.LABEL(17), P.muted); TF(D, D.name, 450, 154, h.TITLE, 640, 62, 28, P.ink); h.diamond(c, 450, 182, 10, P.accent);
-  [['gold', 214, 290, 112], ['silver', 524, 190, 74], ['bronze', 734, 190, 74]].forEach(([k, y, hh, r], i) => { const x = 70, w = 760, m = h.METAL[k];
-    h.rr(c, x, y, w, hh, 26); const pg = c.createLinearGradient(x, 0, x + w, 0); pg.addColorStop(0, i ? 'rgba(20,14,44,0.9)' : 'rgba(60,44,100,0.85)'); pg.addColorStop(1, 'rgba(14,10,34,0.9)'); c.fillStyle = pg; c.fill(); c.strokeStyle = P.edge; c.lineWidth = i ? 2 : 3.5; c.stroke();
-    const cx = x + 40 + r + 10, cy = y + hh / 2; c.strokeStyle = h.rgba(P.edge, 0.7); c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, r + 16, 0, 7); c.stroke();
-    if (!i) for (let t = 0; t < 48; t++) { const a = t / 48 * Math.PI * 2; c.beginPath(); c.moveTo(cx + Math.cos(a) * (r + 16), cy + Math.sin(a) * (r + 16)); c.lineTo(cx + Math.cos(a) * (r + 26), cy + Math.sin(a) * (r + 26)); c.stroke(); }
-    h.coin(c, cx, cy, r, k); const tx = cx + r + 56;
-    T(D, m.label, tx, cy - (i ? 22 : 40), h.LABEL(i ? 16 : 19), P.muted, 'left'); TF(D, n(D.s[k]), tx, cy + (i ? 40 : 52), h.TITLE, 400, i ? 84 : 128, 40, i ? P.ink : P.accent, 'left');
-    T(D, k === 'gold' ? '10,000 bronze each' : k === 'silver' ? '100 bronze each' : '1 bronze each', x + w - 30, y + hh - 24, h.BODY(18), P.muted, 'right'); });
-  h.rr(c, 70, 962, 760, 62, 31); c.fillStyle = 'rgba(0,0,0,0.4)'; c.fill(); c.strokeStyle = P.edge; c.lineWidth = 2; c.stroke(); T(D, D.fmt, 450, 1005, h.TITLE(32), P.accent);
-  c.fillStyle = 'rgba(255,255,255,0.1)'; c.fillRect(250, 1040, 400, 4); c.fillStyle = h.METAL.gold.mid; c.fillRect(250, 1040, 400 * D.pct, 4);
+  const D = mk(P, o, 1000, 760); const { c, W, Ht: Hh, h } = D; const R = rnd(22);
+  const g = c.createLinearGradient(0, 0, 0, Hh); g.addColorStop(0, '#2c2252'); g.addColorStop(1, '#0e0a22'); c.fillStyle = g; c.fillRect(0, 0, W, Hh);
+  for (let i = 0; i < 90; i++) { c.fillStyle = `rgba(240,230,190,${0.15 + R() * 0.6})`; c.beginPath(); c.arc(R() * W, R() * 420, R() * 1.7 + 0.3, 0, 7); c.fill(); }
+  const sh = c.createLinearGradient(0, 0, 0, 520); sh.addColorStop(0, 'rgba(255,220,120,0.0)'); sh.addColorStop(1, 'rgba(255,220,120,0.22)'); c.fillStyle = sh; c.beginPath(); c.moveTo(430, 0); c.lineTo(570, 0); c.lineTo(700, 520); c.lineTo(300, 520); c.closePath(); c.fill();
+  c.strokeStyle = P.edge; c.lineWidth = 3; c.strokeRect(24, 24, W - 48, Hh - 48); c.lineWidth = 1; c.strokeRect(36, 36, W - 72, Hh - 72);
+  T(D, 'COIN PURSE', 500, 82, h.LABEL(16), P.muted); TF(D, D.name, 500, 136, h.TITLE, 600, 56, 26, P.ink); h.diamond(c, 500, 158, 9, P.accent);
+  h.rr(c, 90, 520, 820, 150, 18); const mg = c.createLinearGradient(0, 520, 0, 670); mg.addColorStop(0, '#d9d2ea'); mg.addColorStop(0.2, '#a49cc0'); mg.addColorStop(1, '#4a4468'); c.fillStyle = mg; c.fill(); c.strokeStyle = P.edge; c.lineWidth = 3; c.stroke();
+  c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(106, 524, 788, 6);
+  [[260, 'silver', 62, 11], [500, 'gold', 78, 12], [740, 'bronze', 62, 12]].forEach(([x, k, r, mx]) => { const by = k === 'gold' ? 500 : 510;
+    if (k === 'gold') glow(c, '#ffd870', 50, () => { c.fillStyle = 'rgba(255,220,120,0.05)'; c.beginPath(); c.arc(x, by - 90, 90, 0, 7); c.fill(); });
+    tower(D, x, by, k, D.s[k], r, mx); leaner(D, x, by, k, r);
+    T(D, h.METAL[k].label, x, 568, h.LABEL(14), '#3a3458'); TF(D, n(D.s[k]), x, 640, h.TITLE, 200, 64, 28, '#262040'); });
+  h.rr(c, 250, 690, 500, 44, 22); c.fillStyle = 'rgba(0,0,0,0.45)'; c.fill(); c.strokeStyle = P.edge; c.lineWidth = 2; c.stroke(); T(D, D.fmt, 500, 722, h.TITLE(26), P.accent);
   return out(D);
 }
 
-// ---------- 3 Retro Court: three playing cards on felt ----------
+// ---------- 3 Retro Court: casino felt, coin towers, a playing card under each ----------
 function ledger(P, o) {
-  const D = mk(P, o, 1000, 840); const { c, W, Ht: Hh, h } = D; const R = rnd(33);
-  const g = c.createRadialGradient(500, 420, 100, 500, 420, 720); g.addColorStop(0, '#3f6a4c'); g.addColorStop(1, '#22402d'); c.fillStyle = g; c.fillRect(0, 0, W, Hh);
-  for (let i = 0; i < 1400; i++) { c.fillStyle = `rgba(255,255,255,${R() * 0.035})`; c.fillRect(R() * W, R() * Hh, 2, 2); }
-  h.rr(c, 250, 36, 500, 84, 10); c.fillStyle = '#f2e6c6'; c.fill(); c.strokeStyle = '#7a2c3a'; c.lineWidth = 4; c.stroke(); T(D, 'THE HOUSE HAND OF', 500, 66, h.LABEL(13), '#7a2c3a'); TF(D, D.name, 500, 106, h.TITLE, 440, 42, 22, '#3a2c20');
-  KINDS.forEach((k, i) => { const cx = 190 + i * 310 + 0, cy = 430, w = 270, hh = 450; const m = h.METAL[k]; const rot = (i - 1) * 0.06;
-    c.save(); c.translate(cx + 0, cy); c.rotate(rot); c.shadowColor = 'rgba(0,0,0,0.5)'; c.shadowBlur = 24; c.shadowOffsetY = 10;
-    h.rr(c, -w / 2, -hh / 2, w, hh, 18); c.fillStyle = '#f6ecd2'; c.fill(); c.shadowColor = 'transparent';
-    c.lineWidth = 4; c.strokeStyle = '#7a2c3a'; c.stroke(); h.rr(c, -w / 2 + 12, -hh / 2 + 12, w - 24, hh - 24, 10); c.lineWidth = 1.5; c.stroke();
-    const ix = -w / 2 + 40, iy = -hh / 2 + 62; T(D, m.label.charAt(0), ix, iy, h.TITLE(44), '#7a2c3a'); h.diamond(c, ix, iy + 24, 14, '#7a2c3a');
-    c.save(); c.rotate(Math.PI); T(D, m.label.charAt(0), ix, iy, h.TITLE(44), '#7a2c3a'); h.diamond(c, ix, iy + 24, 14, '#7a2c3a'); c.restore();
-    c.strokeStyle = 'rgba(122,44,58,0.35)'; c.lineWidth = 2; c.beginPath(); c.arc(0, -30, 88, 0, 7); c.stroke();
-    h.coin(c, 0, -30, 72, k); TF(D, n(D.s[k]), 0, 130, h.TITLE, w - 100, 80, 34, '#3a2c20'); T(D, m.label, 0, 162, h.LABEL(15), '#705840');
-    c.restore(); });
-  h.rr(c, 200, 740, 600, 70, 35); c.fillStyle = '#f2e6c6'; c.fill(); c.strokeStyle = '#7a2c3a'; c.lineWidth = 3; c.stroke(); T(D, D.fmt, 500, 788, h.TITLE(36), '#7a2c3a');
+  const D = mk(P, o, 1000, 780); const { c, W, Ht: Hh, h } = D; const R = rnd(33);
+  c.fillStyle = '#5a2430'; c.fillRect(0, 0, W, Hh); h.rr(c, 22, 22, W - 44, Hh - 44, 40); c.fillStyle = '#f0e4c4'; c.fill(); h.rr(c, 40, 40, W - 80, Hh - 80, 30); const fg = c.createRadialGradient(500, 400, 80, 500, 400, 640); fg.addColorStop(0, '#3f6a4c'); fg.addColorStop(1, '#1f3b2a'); c.fillStyle = fg; c.fill();
+  for (let i = 0; i < 1500; i++) { c.fillStyle = `rgba(255,255,255,${R() * 0.035})`; c.fillRect(60 + R() * 880, 60 + R() * 660, 2, 2); }
+  h.rr(c, 70, 64, 400, 62, 31); c.fillStyle = '#f2e6c6'; c.fill(); c.strokeStyle = '#7a2c3a'; c.lineWidth = 3; c.stroke(); TF(D, D.name, 270, 108, h.TITLE, 330, 34, 18, '#3a2c20');
+  h.rr(c, 530, 64, 400, 62, 31); c.fillStyle = '#f2e6c6'; c.fill(); c.stroke(); TF(D, D.fmt, 730, 107, h.TITLE, 340, 30, 16, '#7a2c3a');
+  [[200, 'gold'], [500, 'silver'], [800, 'bronze']].forEach(([x, k], i) => { const by = 470, r = 66; const m = h.METAL[k];
+    c.strokeStyle = 'rgba(240,228,196,0.55)'; c.lineWidth = 3; c.setLineDash([10, 8]); c.beginPath(); c.ellipse(x, by + 6, 104, 34, 0, 0, 7); c.stroke(); c.setLineDash([]);
+    tower(D, x, by, k, D.s[k], r, 12); leaner(D, x, by, k, r);
+    c.save(); c.translate(x, 600); c.rotate((i - 1) * 0.07); c.shadowColor = 'rgba(0,0,0,0.5)'; c.shadowBlur = 14; c.shadowOffsetY = 6; h.rr(c, -78, -62, 156, 124, 12); c.fillStyle = '#f6ecd2'; c.fill(); c.shadowColor = 'transparent'; c.strokeStyle = '#7a2c3a'; c.lineWidth = 3; c.stroke();
+    T(D, m.label.charAt(0), -52, -22, h.TITLE(30), '#7a2c3a'); h.diamond(c, -52, -2, 10, '#7a2c3a'); TF(D, n(D.s[k]), 12, 22, h.TITLE, 100, 58, 26, '#3a2c20'); c.restore(); });
   return out(D);
 }
 
-// ---------- 4 Woodmere: vertical stack of stitched leather straps ----------
+// ---------- 4 Woodmere: tavern counter by lantern light ----------
 function woodmere(P, o) {
-  const D = mk(P, o, 900, 960); const { c, W, Ht: Hh, h } = D; const R = rnd(44);
-  const g = c.createLinearGradient(0, 0, W, Hh); g.addColorStop(0, '#6a4426'); g.addColorStop(1, '#3e2814'); c.fillStyle = g; c.fillRect(0, 0, W, Hh);
-  for (let i = 0; i < 2500; i++) { c.fillStyle = `rgba(0,0,0,${R() * 0.07})`; c.beginPath(); c.arc(R() * W, R() * Hh, R() * 2 + 0.5, 0, 7); c.fill(); }
-  c.setLineDash([12, 8]); c.strokeStyle = '#e9b86a'; c.lineWidth = 3; h.rr(c, 24, 24, W - 48, Hh - 48, 24); c.stroke(); c.setLineDash([]);
-  h.rr(c, 250, 50, 400, 84, 10); const bg = c.createLinearGradient(0, 50, 0, 134); bg.addColorStop(0, '#f0cf84'); bg.addColorStop(1, '#b98a3a'); c.fillStyle = bg; c.fill(); c.strokeStyle = '#5a3a14'; c.lineWidth = 3; c.stroke();
-  [[268, 68], [632, 68], [268, 116], [632, 116]].forEach(([x, y]) => { c.fillStyle = '#5a3a14'; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); });
-  TF(D, D.name, 450, 106, h.TITLE, 340, 40, 20, '#3c2410');
-  KINDS.forEach((k, i) => { const x = 60, y = 170 + i * 220, w = 780, hh = 190; const m = h.METAL[k];
-    h.rr(c, x, y, w, hh, 18); const pg = c.createLinearGradient(0, y, 0, y + hh); pg.addColorStop(0, '#4c3018'); pg.addColorStop(1, '#2e1c0c'); c.fillStyle = pg; c.shadowColor = 'rgba(0,0,0,0.5)'; c.shadowBlur = 14; c.fill(); c.shadowColor = 'transparent';
-    c.setLineDash([9, 7]); c.strokeStyle = '#e9b86a'; c.lineWidth = 2.5; h.rr(c, x + 12, y + 12, w - 24, hh - 24, 12); c.stroke(); c.setLineDash([]);
-    h.rr(c, x + 44, y + 52, 150, 86, 8); const tg = c.createLinearGradient(0, y + 52, 0, y + 138); tg.addColorStop(0, m.lt); tg.addColorStop(1, m.dk); c.fillStyle = tg; c.fill(); c.strokeStyle = m.edge; c.lineWidth = 2; c.stroke(); T(D, m.label, x + 119, y + 105, h.LABEL(20), m.edge);
-    h.coinHeap(c, x + 330, y + 90, 64, k, D.s[k]);
-    c.save(); c.shadowColor = '#000'; c.shadowOffsetY = 3; c.shadowBlur = 2; TF(D, n(D.s[k]), x + w - 50, y + 124, h.TITLE, 330, 100, 40, '#f4d694', 'right'); c.restore();
-    [[x + 26, y + 26], [x + w - 26, y + 26], [x + 26, y + hh - 26], [x + w - 26, y + hh - 26]].forEach(([rx, ry]) => { const rg = c.createRadialGradient(rx - 2, ry - 2, 1, rx, ry, 8); rg.addColorStop(0, '#fff2c0'); rg.addColorStop(1, '#a8741c'); c.fillStyle = rg; c.beginPath(); c.arc(rx, ry, 7, 0, 7); c.fill(); });
-  });
-  h.rr(c, 100, 836, 700, 84, 12); c.fillStyle = '#2e1c0c'; c.fill(); c.setLineDash([9, 7]); c.strokeStyle = '#e9b86a'; c.lineWidth = 2; c.stroke(); c.setLineDash([]);
-  T(D, D.fmt, 130, 892, h.TITLE(38), '#f4d694', 'left'); h.rr(c, 570, 868, 200, 20, 10); c.fillStyle = 'rgba(255,255,255,0.12)'; c.fill(); if (D.pct > 0) { h.rr(c, 570, 868, Math.max(20, 200 * D.pct), 20, 10); c.fillStyle = '#e9b86a'; c.fill(); }
+  const D = mk(P, o, 1000, 760); const { c, W, Ht: Hh, h } = D; const R = rnd(44);
+  for (let y = 0, i = 0; y < Hh; y += 76, i++) { c.fillStyle = i % 2 ? '#4a301a' : '#3f2814'; c.fillRect(0, y, W, 76); c.strokeStyle = 'rgba(0,0,0,0.4)'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); for (let k = 0; k < 7; k++) { c.strokeStyle = `rgba(20,10,4,${0.12 + R() * 0.1})`; c.lineWidth = 1.5; const yy = y + 6 + R() * 62; c.beginPath(); c.moveTo(R() * W, yy); c.lineTo(R() * W, yy + 3); c.stroke(); } }
+  const lg = c.createRadialGradient(500, 120, 20, 500, 280, 560); lg.addColorStop(0, 'rgba(255,190,90,0.55)'); lg.addColorStop(1, 'rgba(255,190,90,0)'); c.fillStyle = lg; c.fillRect(0, 0, W, Hh);
+  c.strokeStyle = '#1e1208'; c.lineWidth = 4; [380, 620].forEach((x) => { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 52); c.stroke(); });
+  h.rr(c, 300, 52, 400, 84, 10); c.fillStyle = '#d9b57f'; c.fill(); c.strokeStyle = '#2a1a0c'; c.lineWidth = 5; c.stroke(); T(D, 'THE COIN PURSE', 500, 82, h.LABEL(13), '#6a4520'); TF(D, D.name, 500, 122, h.TITLE, 340, 40, 20, '#34220f');
+  [[220, 'gold'], [500, 'silver'], [780, 'bronze']].forEach(([x, k]) => { tower(D, x, 480, k, D.s[k], 64, 12); leaner(D, x, 480, k, 64); });
+  const cg = c.createLinearGradient(0, 480, 0, 700); cg.addColorStop(0, '#a77544'); cg.addColorStop(0.1, '#8a5c32'); cg.addColorStop(1, '#4c3018'); c.fillStyle = cg; c.fillRect(0, 486, W, 274); c.fillStyle = '#c99a62'; c.fillRect(0, 484, W, 10); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(0, 494, W, 6);
+  [[220, 'gold'], [500, 'silver'], [780, 'bronze']].forEach(([x, k]) => { h.rr(c, x - 110, 528, 220, 110, 10); c.fillStyle = '#2e1c0c'; c.fill(); c.strokeStyle = '#e9b86a'; c.lineWidth = 2; c.setLineDash([8, 6]); c.stroke(); c.setLineDash([]);
+    T(D, h.METAL[k].label, x, 558, h.LABEL(14), '#e9b86a'); c.save(); c.shadowColor = '#000'; c.shadowOffsetY = 2; TF(D, n(D.s[k]), x, 618, h.TITLE, 190, 64, 28, '#f4d694'); c.restore(); });
+  T(D, `TAB: ${D.fmt}`, 500, 704, h.TITLE(32), '#f4d694'); c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(330, 722, 340, 8); c.fillStyle = '#e9b86a'; c.fillRect(330, 722, 340 * D.pct, 8);
   return out(D);
 }
 
@@ -152,61 +159,55 @@ function noir(P, o) {
   return out(D);
 }
 
-// ---------- 6 Soul Forge: vertical stack of glass bays ----------
+// ---------- 6 Soul Forge: towers on a forge slab, cyan soul-flames above ----------
 function forge(P, o) {
-  const D = mk(P, o, 900, 960); const { c, W, Ht: Hh, h } = D;
-  const g = c.createLinearGradient(0, 0, 0, Hh); g.addColorStop(0, '#15152c'); g.addColorStop(1, '#2a1c3c'); c.fillStyle = g; c.fillRect(0, 0, W, Hh);
-  const eg = c.createRadialGradient(450, Hh + 60, 10, 450, Hh + 60, 560); eg.addColorStop(0, 'rgba(255,120,50,0.32)'); eg.addColorStop(1, 'rgba(255,120,50,0)'); c.fillStyle = eg; c.fillRect(0, 0, W, Hh);
-  T(D, D.name.toUpperCase(), 60, 90, h.TITLE(44), P.ink, 'left'); T(D, 'SOUL FORGE  /  COIN PURSE', 840, 86, h.LABEL(14), P.accent2, 'right');
-  c.strokeStyle = h.rgba(P.accent2, 0.5); c.lineWidth = 1.5; c.beginPath(); c.moveTo(60, 116); c.lineTo(840, 116); c.stroke();
-  KINDS.forEach((k, i) => { const x = 60, y = 150 + i * 210, w = 780, hh = 184, m = h.METAL[k];
-    c.beginPath(); c.moveTo(x + 24, y); c.lineTo(x + w, y); c.lineTo(x + w, y + hh - 24); c.lineTo(x + w - 24, y + hh); c.lineTo(x, y + hh); c.lineTo(x, y + 24); c.closePath(); c.fillStyle = 'rgba(30,30,60,0.75)'; c.fill(); glow(c, P.accent2, 12, () => { c.strokeStyle = h.rgba(P.accent2, 0.85); c.lineWidth = 2; c.stroke(); });
-    glow(c, m.lt, 34, () => { c.fillStyle = 'rgba(255,255,255,0.02)'; c.beginPath(); c.arc(x + 110, y + hh / 2, 62, 0, 7); c.fill(); });
-    c.strokeStyle = h.rgba(P.accent2, 0.55); c.lineWidth = 2; c.beginPath(); c.arc(x + 110, y + hh / 2, 84, -2.4, 0.6); c.stroke(); h.coin(c, x + 110, y + hh / 2 - 4, 62, k);
-    T(D, m.label, x + 230, y + 74, h.LABEL(18), P.accent2, 'left'); T(D, k === 'gold' ? 'SOULS FORGED' : k === 'silver' ? 'SOULS TEMPERED' : 'SOULS SMELTED', x + 230, y + 108, h.BODY(20), P.muted, 'left');
-    glow(c, P.accent2, 10, () => TF(D, n(D.s[k]), x + w - 40, y + 118, h.TITLE, 330, 96, 40, P.ink, 'right'));
-  });
-  c.strokeStyle = h.rgba(P.accent2, 0.5); c.beginPath(); c.moveTo(60, 790); c.lineTo(840, 790); c.stroke();
-  T(D, 'TOTAL', 60, 836, h.LABEL(13), P.muted, 'left'); T(D, D.fmt, 60, 884, h.TITLE(36), P.accent, 'left');
-  h.rr(c, 440, 846, 400, 14, 7); c.fillStyle = 'rgba(255,255,255,0.1)'; c.fill(); if (D.pct > 0) { h.rr(c, 440, 846, Math.max(14, 400 * D.pct), 14, 7); const hg = c.createLinearGradient(440, 0, 840, 0); hg.addColorStop(0, '#ff5a1f'); hg.addColorStop(1, '#ffd070'); c.fillStyle = hg; c.fill(); }
-  T(D, `${Math.floor(D.pct * 100)}% to next gold`, 840, 890, h.BODY(18), P.muted, 'right');
+  const D = mk(P, o, 1000, 760); const { c, W, Ht: Hh, h } = D; const R = rnd(66);
+  const g = c.createLinearGradient(0, 0, 0, Hh); g.addColorStop(0, '#10102a'); g.addColorStop(1, '#2c1a34'); c.fillStyle = g; c.fillRect(0, 0, W, Hh);
+  const eg = c.createRadialGradient(500, 700, 10, 500, 700, 560); eg.addColorStop(0, 'rgba(255,120,50,0.45)'); eg.addColorStop(1, 'rgba(255,120,50,0)'); c.fillStyle = eg; c.fillRect(0, 0, W, Hh);
+  for (let i = 0; i < 70; i++) { const y = R() * Hh; c.fillStyle = `rgba(255,${130 + R() * 80},60,${0.2 + (y / Hh) * 0.6})`; c.beginPath(); c.arc(R() * W, y, R() * 2.2 + 0.4, 0, 7); c.fill(); }
+  T(D, 'SOUL FORGE', 60, 80, h.LABEL(15), P.accent2, 'left'); TF(D, D.name, 60, 130, h.TITLE, 500, 52, 24, P.ink, 'left'); T(D, D.fmt, 940, 120, h.TITLE(32), P.accent, 'right');
+  [[210, 'gold'], [500, 'silver'], [790, 'bronze']].forEach(([x, k]) => { const by = 500; const top = tower(D, x, by, k, D.s[k], 64, 12); leaner(D, x, by, k, 64);
+    const fy = top - 24; glow(c, P.accent2, 26, () => { c.fillStyle = h.rgba(P.accent2, 0.85); c.beginPath(); c.moveTo(x, fy - 74); c.bezierCurveTo(x + 34, fy - 30, x + 26, fy + 2, x, fy + 2); c.bezierCurveTo(x - 26, fy + 2, x - 34, fy - 30, x, fy - 74); c.fill(); c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.moveTo(x, fy - 40); c.bezierCurveTo(x + 12, fy - 18, x + 8, fy - 2, x, fy - 2); c.bezierCurveTo(x - 8, fy - 2, x - 12, fy - 18, x, fy - 40); c.fill(); }); });
+  h.rr(c, 70, 508, 860, 90, 8); const ag = c.createLinearGradient(0, 508, 0, 598); ag.addColorStop(0, '#4a4a66'); ag.addColorStop(0.15, '#2e2e48'); ag.addColorStop(1, '#14142a'); c.fillStyle = ag; c.fill(); c.strokeStyle = '#6a6a90'; c.lineWidth = 2; c.stroke();
+  glow(c, '#ff7a30', 18, () => { c.fillStyle = '#ff7a30'; c.fillRect(110, 594, 780, 4); });
+  [[210, 'gold'], [500, 'silver'], [790, 'bronze']].forEach(([x, k]) => { T(D, h.METAL[k].label, x, 540, h.LABEL(13), P.accent2); glow(c, P.accent2, 10, () => TF(D, n(D.s[k]), x, 584, h.TITLE, 220, 52, 26, P.ink)); });
+  h.rr(c, 70, 650, 860, 14, 7); c.fillStyle = 'rgba(255,255,255,0.1)'; c.fill(); if (D.pct > 0) { h.rr(c, 70, 650, Math.max(14, 860 * D.pct), 14, 7); const hg = c.createLinearGradient(70, 0, 930, 0); hg.addColorStop(0, '#ff5a1f'); hg.addColorStop(1, '#ffd070'); c.fillStyle = hg; c.fill(); }
+  T(D, `FORGE HEAT  ${Math.floor(D.pct * 100)}% to next gold`, 70, 698, h.LABEL(13), P.muted, 'left');
   return out(D);
 }
 
-// ---------- 8 Neon Arcade: three neon tokens ----------
+// ---------- 8 Neon Arcade: towers on a glossy floor with reflections ----------
 function neon(P, o) {
-  const D = mk(P, o, 1000, 700); const { c, W, Ht: Hh, h } = D;
-  const g = c.createRadialGradient(500, 350, 50, 500, 350, 700); g.addColorStop(0, '#141842'); g.addColorStop(1, '#06071a'); c.fillStyle = g; c.fillRect(0, 0, W, Hh);
-  glow(c, P.accent, 26, () => T(D, 'COIN PURSE', 500, 96, h.TITLE(58), P.accent)); TF(D, D.name.toUpperCase(), 500, 140, h.LABEL, 600, 22, 14, P.edge);
+  const D = mk(P, o, 1000, 760); const { c, W, Ht: Hh, h } = D;
+  c.fillStyle = '#06071a'; c.fillRect(0, 0, W, Hh);
+  const fl = c.createLinearGradient(0, 470, 0, Hh); fl.addColorStop(0, '#12163a'); fl.addColorStop(1, '#05061a'); c.fillStyle = fl; c.fillRect(0, 470, W, 290);
+  glow(c, P.accent, 26, () => T(D, 'COIN PURSE', 500, 96, h.TITLE(56), P.accent)); TF(D, D.name.toUpperCase(), 500, 138, h.LABEL, 600, 22, 14, P.edge);
   const cols = [P.accent, P.edge, '#ffd040'];
-  KINDS.forEach((k, i) => { const cx = 170 + i * 330, cy = 330, col = cols[i];
-    glow(c, col, 30, () => { c.strokeStyle = col; c.lineWidth = 6; c.beginPath(); c.arc(cx, cy, 120, 0, 7); c.stroke(); });
-    c.strokeStyle = h.rgba(col, 0.35); c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, 134, 0, 7); c.stroke();
-    h.coin(c, cx, cy, 82, k); T(D, h.METAL[k].label, cx, 214 - 38, h.LABEL(16), col);
-    glow(c, col, 20, () => TF(D, n(D.s[k]), cx, 520, (px) => `900 ${px}px "Cinzel Deco", "Cinzel", serif`, 260, 80, 34, col)); });
-  h.rr(c, 200, 584, 600, 70, 35); c.fillStyle = 'rgba(10,12,30,0.9)'; c.fill(); glow(c, P.accent, 14, () => { c.strokeStyle = P.accent; c.lineWidth = 2.5; c.stroke(); });
-  T(D, D.fmt, 500, 632, h.TITLE(34), P.ink);
-  for (let i = 0; i < 24; i++) { const on = i < Math.round(D.pct * 24); c.fillStyle = on ? '#ffd040' : 'rgba(255,255,255,0.12)'; c.fillRect(280 + i * 18, 668, 14, 8); }
+  [[200, 'gold'], [500, 'silver'], [800, 'bronze']].forEach(([x, k], i) => { const col = cols[i], by = 450;
+    glow(c, col, 22, () => { c.strokeStyle = col; c.lineWidth = 4; h.rr(c, x - 110, 170, 220, 290, 22); c.stroke(); });
+    tower(D, x, by, k, D.s[k], 64, 11); leaner(D, x, by, k, 64);
+    c.save(); c.beginPath(); c.rect(0, 470, W, 96); c.clip(); c.translate(0, 2 * 470); c.scale(1, -1); c.globalAlpha = 0.14; tower(D, x, by, k, D.s[k], 64, 11); c.restore();
+    glow(c, col, 18, () => { T(D, h.METAL[k].label, x, 596, h.LABEL(14), col); TF(D, n(D.s[k]), x, 658, (px) => `900 ${px}px "Cinzel Deco", "Cinzel", serif`, 210, 62, 28, col); }); });
+  c.strokeStyle = h.rgba(P.edge, 0.6); c.lineWidth = 2; c.beginPath(); c.moveTo(60, 470); c.lineTo(940, 470); c.stroke();
+  h.rr(c, 280, 690, 440, 48, 24); c.fillStyle = 'rgba(10,12,30,0.9)'; c.fill(); glow(c, P.accent, 12, () => { c.strokeStyle = P.accent; c.lineWidth = 2.5; c.stroke(); }); T(D, D.fmt, 500, 724, h.TITLE(26), P.ink);
+  for (let y = 0; y < Hh; y += 4) { c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(0, y, W, 2); }
   return out(D);
 }
 
-// ---------- 9 Rune Monolith: three rune-dial gauges ----------
+// ---------- 9 Rune Monolith: towers on stepped rune plinths ----------
 function monolith(P, o) {
-  const D = mk(P, o, 1000, 760); const { c, W, Ht: Hh, h } = D;
-  const g = c.createLinearGradient(0, 0, 0, Hh); g.addColorStop(0, '#1b201d'); g.addColorStop(1, '#2e3530'); c.fillStyle = g; c.fillRect(0, 0, W, Hh);
-  c.strokeStyle = 'rgba(232,140,64,0.07)'; c.lineWidth = 2; for (let r = 80; r < 900; r += 70) { c.beginPath(); c.arc(500, 380, r, 0, 7); c.stroke(); }
-  T(D, 'RUNE DIALS', 500, 76, h.LABEL(17), P.accent); TF(D, D.name, 500, 132, h.TITLE, 700, 58, 26, P.ink);
-  const eco = D.economy;
-  KINDS.forEach((k, i) => { const cx = 170 + i * 330, cy = 340, r = 128; const m = h.METAL[k];
-    const frac = k === 'gold' ? 1 : Math.min(1, D.s[k] / (k === 'silver' ? eco.COIN_GOLD / eco.COIN_SILVER : eco.COIN_SILVER));
-    c.lineWidth = 18; c.strokeStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.stroke();
-    if (frac > 0) glow(c, P.accent, 16, () => { c.strokeStyle = P.accent; c.lineCap = 'round'; c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(frac, 0.9995)); c.stroke(); c.lineCap = 'butt'; });
-    c.lineWidth = 2; c.strokeStyle = h.rgba(P.accent2, 0.5); for (let t = 0; t < 60; t++) { const a = t / 60 * Math.PI * 2; c.beginPath(); c.moveTo(cx + Math.cos(a) * (r + 18), cy + Math.sin(a) * (r + 18)); c.lineTo(cx + Math.cos(a) * (r + (t % 5 ? 24 : 32)), cy + Math.sin(a) * (r + (t % 5 ? 24 : 32))); c.stroke(); }
-    h.coin(c, cx, cy, 78, k); T(D, m.label, cx, cy - r - 52, h.LABEL(16), P.accent2);
-    glow(c, P.accent, 12, () => TF(D, n(D.s[k]), cx, 560, h.TITLE, 270, 84, 34, P.accent2));
-    T(D, k === 'gold' ? 'MAX TIER' : `${Math.floor(frac * 100)}% to ${k === 'silver' ? 'gold' : 'silver'}`, cx, 592, h.BODY(19), P.muted); });
+  const D = mk(P, o, 1000, 760); const { c, W, Ht: Hh, h } = D; const R = rnd(99);
+  const g = c.createLinearGradient(0, 0, 0, Hh); g.addColorStop(0, '#161a18'); g.addColorStop(1, '#2e3530'); c.fillStyle = g; c.fillRect(0, 0, W, Hh);
+  for (let i = 0; i < 50; i++) { c.fillStyle = `rgba(232,140,64,${R() * 0.45})`; c.beginPath(); c.arc(R() * W, R() * 400, R() * 1.8 + 0.4, 0, 7); c.fill(); }
+  T(D, 'RUNE HOARD', 500, 66, h.LABEL(16), P.accent); TF(D, D.name, 500, 116, h.TITLE, 600, 50, 24, P.ink);
+  [[210, 'silver', 400], [500, 'gold', 340], [790, 'bronze', 400]].forEach(([x, k, top]) => { const w = 240;
+    c.beginPath(); c.moveTo(x - w / 2, 650); c.lineTo(x - w / 2 + 6, top); c.lineTo(x + w / 2 - 6, top); c.lineTo(x + w / 2, 650); c.closePath(); const sg = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0); sg.addColorStop(0, '#454d47'); sg.addColorStop(0.5, '#5d675f'); sg.addColorStop(1, '#363d38'); c.fillStyle = sg; c.fill(); c.strokeStyle = '#141816'; c.lineWidth = 4; c.stroke();
+    c.fillStyle = '#6c776e'; c.fillRect(x - w / 2 + 6, top, w - 12, 10);
+    for (let r = 0; r < 3; r++) glow(c, P.accent, 12, () => { c.strokeStyle = h.rgba(P.accent, 0.85); c.lineWidth = 3; const rx = x - w / 2 + 28 + r * 6; c.beginPath(); c.moveTo(rx, top + 40 + r * 40); c.lineTo(rx + 12, top + 54 + r * 40); c.lineTo(rx - 2, top + 68 + r * 40); c.stroke(); const rx2 = x + w / 2 - 34 - r * 6; c.beginPath(); c.moveTo(rx2, top + 40 + r * 40); c.lineTo(rx2 - 12, top + 54 + r * 40); c.lineTo(rx2 + 2, top + 68 + r * 40); c.stroke(); });
+    T(D, h.METAL[k].label, x, top + 60, h.LABEL(13), P.accent2); glow(c, P.accent, 12, () => TF(D, n(D.s[k]), x, k === 'gold' ? top + 150 : top + 170, h.TITLE, w - 90, 62, 28, P.accent2));
+    tower(D, x, top - 6, k, D.s[k], k === 'gold' ? 68 : 62, k === 'gold' ? 9 : 11); leaner(D, x, top - 6, k, 62); });
   c.fillStyle = '#161a18'; c.fillRect(0, 650, W, 110); c.strokeStyle = h.rgba(P.accent, 0.7); c.lineWidth = 2; c.beginPath(); c.moveTo(0, 650); c.lineTo(W, 650); c.stroke();
-  T(D, 'TOTAL HOARD', 70, 694, h.LABEL(14), P.muted, 'left'); T(D, D.fmt, 70, 738, h.TITLE(36), P.accent, 'left');
+  T(D, D.fmt, 60, 716, h.TITLE(34), P.accent, 'left'); c.fillStyle = 'rgba(255,255,255,0.1)'; c.fillRect(560, 694, 380, 8); c.fillStyle = P.accent; c.fillRect(560, 694, 380 * D.pct, 8); T(D, `${Math.floor(D.pct * 100)}% to next gold`, 940, 728, h.BODY(17), P.muted, 'right');
   return out(D);
 }
 
