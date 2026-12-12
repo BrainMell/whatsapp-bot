@@ -4781,17 +4781,27 @@ async function cmdCS(reply, args = [], perms = {}) {
   // 💡 OWNER BRIEF 2026-10-09 §1: ".j cs olivier armstrong | 5" — the pipe IS
   // a tier separator. The old parser only knew the literal word "tier", so
   // the pipe + number were swallowed into the query and valid names failed.
+  // FIX (2026-12-12): "| T3" never matched because tiers are stored as "3"
+  // (T3/tier 3 were compared literally), and "derby| T2" (pipe glued to a
+  // word) was never split. Split glued pipes, then normalise T3/tier 3/3/S.
   let tierFilter = null;
-  let work = args.slice();
+  const _tierNorm = (v) => { const m = String(v || '').trim().match(/^(?:t(?:ier)?\s*)?(\d|s|e)$/i); return m ? m[1].toUpperCase() : null; };
+  let work = args.join(' ').replace(/\|/g, ' | ').split(/\s+/).filter(Boolean);
   const pipeIdx = work.indexOf('|');
   if (pipeIdx !== -1) {
-    if (work[pipeIdx + 1]) tierFilter = String(work[pipeIdx + 1]).toUpperCase();
+    const rest = work.slice(pipeIdx + 1);
+    const t = _tierNorm(rest.join(' ')) || _tierNorm(rest[rest.length - 1]) || (rest[0] && rest[0].toLowerCase() === 'tier' ? _tierNorm(rest[1]) : null);
+    if (t) tierFilter = t;
     work = work.slice(0, pipeIdx);
   }
   const tierWordIdx = work.findIndex(a => a.toLowerCase() === 'tier');
   if (tierWordIdx !== -1 && work[tierWordIdx + 1]) {
-    tierFilter = String(work[tierWordIdx + 1]).toUpperCase();
+    tierFilter = _tierNorm(work[tierWordIdx + 1]) || String(work[tierWordIdx + 1]).toUpperCase();
     work.splice(tierWordIdx, 2);
+  }
+  if (!tierFilter && work.length > 1) {
+    const t = /^t\d$/i.test(work[work.length - 1]) ? _tierNorm(work[work.length - 1]) : null;
+    if (t) { tierFilter = t; work.pop(); }
   }
 
   const query = work.join(' ').toLowerCase().trim();
