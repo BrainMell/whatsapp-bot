@@ -19872,6 +19872,14 @@ Commands:
                       `${botConfig.getPrefix().toLowerCase()} gstatus `,
                     )
                   ) {
+                    // 👑 OWNER LOCK (2026-12-12, owner request): gstatus is
+                    // owner-only. Admins/mods/regular users get a maintenance
+                    // notice; no subcommand leaks.
+                    if (!isOwner) {
+                      return await sock.sendMessage(chatId, {
+                        text: BOT_MARKER + "🚧 `gstatus` is under maintenance right now. Please check back later.",
+                      });
+                    }
                     if (!isGroupChat) {
                       return await sock.sendMessage(chatId, { text: BOT_MARKER + "Groups only." });
                     }
