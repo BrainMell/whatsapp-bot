@@ -320,7 +320,9 @@ function specFor(ctx, rec, st, extra = {}) {
 
 async function renderZoom(ctx, rec, st, extra = {}) {
     const scenes = require('../world/structureScenes');
-    return scenes.renderStructureCard({ type: st.type, level: st.level, biome: biomeOf(rec), seed: rec.userId, spec: specFor(ctx, rec, st, extra) });
+    // activity / spotlight / tint drive the SCENE (sparks, brewing glow, forge fire, healing light, summon light, catch spotlight), so they go to the
+    // card renderer as top-level options - spec only feeds the panel text. They used to be dropped here, so no live card ever showed them.
+    return scenes.renderStructureCard({ type: st.type, level: st.level, biome: biomeOf(rec), seed: rec.userId, activity: extra.activity || '', spotlight: !!extra.spotlight, tint: extra.tint || '', spec: specFor(ctx, rec, st, extra) });
 }
 
 /** §12/§16 helper — a structure's level WITHOUT creating/migrating anything.
