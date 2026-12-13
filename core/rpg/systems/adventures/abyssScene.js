@@ -478,7 +478,7 @@ const ENEMY_FACING = {
     // center bisector (head right of the line = natively RIGHT). Everything not listed is
     // front-facing and is never flipped.
     SHADOW_STALKER: 'L',      // dagger + body lean left
-    CRIMSON_DEVOURER: 'L',    // maw opens left
+    // CRIMSON_DEVOURER is front-facing (maw sits on the centre line, 2026-12-13 re-check) - no row = never flipped
     MUTATED_HOUND: 'R',       // head + fangs on the right
     DUSK_CRAWLER: 'R',        // jaws on the right
     PRIMORDIAL_CHAOS: 'R',    // skull + jaw on the right
