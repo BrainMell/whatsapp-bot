@@ -524,6 +524,8 @@ async function drawGroundedSprite(ctx, dirs, file, cx, groundY, ch, { shadow = t
         // 🫧 mass-bottom anchor in canvas px: the visible body meets the
         // floor here (content bbox bottom − dangly nubs)
         const massCanvasY = groundY - (box.y + box.h - 1 - (box.massY ?? (box.y + box.h - 1))) * scale;
+        if (!shadowHug) require('../shared/castShadow').drawCastShadow(ctx, img, { sx: 0, sy: 0, sw: img.width, sh: img.height },
+            { x: drawX, y: drawY, w: dw, h: dh, feetY: groundY, flip }, { dir: 1, len: 0.3, skew: 0.42, opacity: 0.55, blur: 2, alpha });
         drawContactShadow(ctx, flip ? cx - footOff : cx + footOff, groundY, footW, ch, alpha,
             shadowHug ? { hug: true, boost: shadowBoost, massY: massCanvasY } : { boost: shadowBoost, ryMin: shadowRyMin });
     }
@@ -1160,6 +1162,129 @@ async function drawHudPanel(ctx, hud) {
     ctx.restore();
 }
 
+
+// ═══════════════════════════════════════════════════════════════════════
+// 🪟 MODERN RUINS HUD KIT (owner 2026-12-13: "the ruins UI is old — fix and modernise it")
+// Frosted-glass cards, slim gradient bars with numbers, vector icons, state chips. Vector only (no UI
+// image assets), ruins-only: the Abyss keeps pill/segBar/drawHudPanel exactly as they were.
+// ═══════════════════════════════════════════════════════════════════════
+const MH = { ink: '#f4f1ea', mute: 'rgba(244,241,234,0.62)', hp: ['#ef4444', '#fb923c'], en: ['#22d3ee', '#3b82f6'], font: 'sans-serif' };
+
+function mGlass(ctx, x, y, w, h, r, accent) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 5;
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, 'rgba(24,27,40,0.84)'); g.addColorStop(1, 'rgba(10,12,20,0.80)');
+    ctx.fillStyle = g; roundRect(ctx, x, y, w, h, r); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1; roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r); ctx.stroke();
+    // top sheen
+    const sh = ctx.createLinearGradient(0, y, 0, y + h * 0.5);
+    sh.addColorStop(0, 'rgba(255,255,255,0.10)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sh; roundRect(ctx, x + 1, y + 1, w - 2, h * 0.5, r); ctx.fill();
+    if (accent) { ctx.fillStyle = accent; roundRect(ctx, x + 10, y + 12, 3.5, h - 24, 2); ctx.fill(); }
+    ctx.restore();
+}
+
+function mBar(ctx, x, y, w, h, pct, from, to) {
+    pct = Math.max(0, Math.min(1, pct || 0));
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(ctx, x, y, w, h, h / 2); ctx.fill();
+    if (pct > 0) {
+        const fw = Math.max(h, w * pct);
+        ctx.save(); roundRect(ctx, x, y, w, h, h / 2); ctx.clip();
+        const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, from); g.addColorStop(1, to);
+        ctx.fillStyle = g; ctx.fillRect(x, y, fw, h);
+        const gl = ctx.createLinearGradient(0, y, 0, y + h); gl.addColorStop(0, 'rgba(255,255,255,0.38)'); gl.addColorStop(0.55, 'rgba(255,255,255,0)');
+        ctx.fillStyle = gl; ctx.fillRect(x, y, fw, h);
+        ctx.restore();
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 1; roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, h / 2); ctx.stroke();
+    ctx.restore();
+}
+
+function mChip(ctx, cx, cy, text, { font = 'bold 12px sans-serif', padX = 11, bg = 'rgba(14,16,26,0.80)', fg = MH.ink, edge = 'rgba(255,255,255,0.20)', dot = null } = {}) {
+    ctx.save();
+    ctx.font = font;
+    const m = font.match(/(\d+(?:\.\d+)?)px/), fs = m ? parseFloat(m[1]) : 12, h = fs + 12;
+    const tw = ctx.measureText(text).width, w = tw + padX * 2 + (dot ? 12 : 0);
+    ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    ctx.fillStyle = bg; roundRect(ctx, cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = edge; ctx.lineWidth = 1; roundRect(ctx, cx - w / 2 + 0.5, cy - h / 2 + 0.5, w - 1, h - 1, h / 2); ctx.stroke();
+    let tx = cx;
+    if (dot) { ctx.fillStyle = dot; ctx.beginPath(); ctx.arc(cx - w / 2 + padX + 3, cy, 3.2, 0, Math.PI * 2); ctx.fill(); tx = cx + 6; }
+    ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, tx, cy + 0.5);
+    ctx.restore();
+    return h;
+}
+
+function mHeart(ctx, x, y, s, color) {      // vector heart centred at x,y
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(0, 5);
+    ctx.bezierCurveTo(-9, -1, -6, -9, 0, -4); ctx.bezierCurveTo(6, -9, 9, -1, 0, 5); ctx.fill(); ctx.restore();
+}
+function mBolt(ctx, x, y, s, color) {       // vector bolt centred at x,y
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(1.5, -7); ctx.lineTo(-5, 1); ctx.lineTo(-0.5, 1); ctx.lineTo(-2, 7); ctx.lineTo(5, -1.5); ctx.lineTo(0.5, -1.5); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+
+function mStateColor(txt) {
+    const t = String(txt || '').toUpperCase();
+    if (/BAR THE WAY|FIGHT|BATTLE|TURN|COMBAT/.test(t)) return '#ef4444';
+    if (/CLEAR|SAFE|REST/.test(t)) return '#34d399';
+    return '#fbbf24';
+}
+
+// bottom-left player card: name, state chip, HP + EN rows with numbers
+function drawRuinsHud(ctx, hud) {
+    if (!hud) return;
+    const x = 22, w = 372, h = 118, y = H - h - 22;
+    const state = String(hud.state || 'EXPLORING');
+    mGlass(ctx, x, y, w, h, 20, mStateColor(state));
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold 21px ${MH.font}`; ctx.textAlign = 'left'; ctx.fillStyle = MH.ink;
+    const name = String(hud.name || 'Explorer').slice(0, 16);
+    ctx.fillText(name, x + 28, y + 28);
+    ctx.font = `bold 10px ${MH.font}`; ctx.fillStyle = mStateColor(state); ctx.textAlign = 'right';
+    ctx.fillText(state.toUpperCase().slice(0, 24), x + w - 18, y + 28);
+    const hp = Math.max(0, Math.floor(hud.hp || 0)), maxHp = Math.max(1, Math.floor(hud.maxHp || 1));
+    const en = Math.max(0, Math.floor(hud.energy || 0)), maxEn = Math.max(1, Math.floor(hud.maxEnergy || 1));
+    const bx = x + 56, bw = w - 56 - 86;
+    mHeart(ctx, x + 36, y + 61, 1.25, '#ef4444'); mBar(ctx, bx, y + 55, bw, 13, hp / maxHp, MH.hp[0], MH.hp[1]);
+    mBolt(ctx, x + 36, y + 91, 1.15, '#38bdf8'); mBar(ctx, bx, y + 86, bw, 11, en / maxEn, MH.en[0], MH.en[1]);
+    ctx.textAlign = 'right'; ctx.fillStyle = MH.ink; ctx.font = `bold 14px ${MH.font}`;
+    ctx.fillText(`${hp}/${maxHp}`, x + w - 18, y + 61);
+    ctx.fillStyle = MH.mute; ctx.font = `bold 12px ${MH.font}`;
+    ctx.fillText(`${en}/${maxEn}`, x + w - 18, y + 91);
+    ctx.restore();
+}
+
+// over-the-head stack for the player: glass name chip + one slim HP bar (state lives in the card)
+function drawModernOverhead(ctx, plan) {
+    const hud = plan.hud, spot = plan.playerSpot;
+    if (!hud || !spot) return;
+    const headTop = spot.y - spot.h;
+    const barY = headTop - 16, bw = 104;
+    mBar(ctx, spot.x - bw / 2, barY - 4, bw, 8, (hud.hp || 0) / (hud.maxHp || 1), MH.hp[0], MH.hp[1]);
+    mChip(ctx, spot.x, barY - 20, String(hud.name || 'Explorer').slice(0, 16), { font: `bold 12px ${MH.font}` });
+    const st = String(hud.state || '');
+    if (st && /BAR THE WAY|TURN|FIGHT|BATTLE/i.test(st)) mChip(ctx, spot.x, barY - 44, st.toUpperCase().slice(0, 24), { font: `bold 9px ${MH.font}`, padX: 9, bg: 'rgba(120,20,30,0.88)', edge: 'rgba(255,255,255,0.28)', dot: '#fca5a5' });
+}
+
+function drawModernEnemyPlate(ctx, e, battle) {
+    const st = e.st || null;
+    const hpMax = Math.max(1, Math.floor(st?.maxHp || 100));
+    const hp = st ? Math.max(0, Math.floor(st.hp)) : hpMax;
+    const headTop = e.y - e.h, showName = !!(battle && st?.name);
+    const bw = e.boss ? 132 : 92, by = showName ? headTop - 12 : headTop - 14;
+    mBar(ctx, e.x - bw / 2, by - 4, bw, e.boss ? 9 : 7, hp / hpMax, '#dc2626', '#f97316');
+    if (showName) mChip(ctx, e.x, headTop - 29, String(st.name).slice(0, 22), { font: `bold 11px ${MH.font}`, padX: 9 });
+}
+
 // ── ambient props (vector, palette-matched, subtle) ─────────────────────
 // QA pass 2026-10-04: the first drafts rendered too pale and too tall — they
 // read as shields nailed to the wall. Now: dark floor-hugging silhouettes
@@ -1574,26 +1699,17 @@ async function _renderInProcess(eventDoc, player, room, opts = {}) {
     // 7) DEFAULT-ENCOUNTER over-head HUD (name pill + segmented bars +
     // state/turn pill) — the owner LIKES this ("keep that", 23:39Z); in
     // battle it carries the live combat pools and the turn counter.
-    drawOverheadHud(ctx, plan);
+    drawModernOverhead(ctx, plan);
 
     // 7b) enemy over-head plates — the default-encounter language: name
     // pill (battle only) + segmented HP bar over every LIVING enemy. On
     // the pre-fight intro they show full bars (the pack at full strength).
-    for (const e of plan.enemies || []) {
-        const st = e.st || null;
-        const hpMax = Math.max(1, Math.floor(st?.maxHp || 100));
-        const hp = st ? Math.max(0, Math.floor(st.hp)) : hpMax;
-        const headTop = e.y - e.h;
-        const showName = !!(battle && st?.name);
-        if (showName) pill(ctx, e.x, headTop - 25, String(st.name).slice(0, 22), 'bold 11px sans-serif', 9,
-            'rgba(26,21,13,0.95)', 'rgba(61,48,19,0.95)', '#FFFFFF');
-        segBar(ctx, e.x, showName ? headTop - 11 : headTop - 14, e.boss ? 126 : 94, 9, hp / hpMax, '#d63c14', '#f59d2a');
-    }
+    for (const e of plan.enemies || []) drawModernEnemyPlate(ctx, e, battle);
 
     // 8) THE DEFAULT ENCOUNTER HUB — the codebase's own player_state panel
     // (real ui assets, renderer.go geometry), topmost layer like the
     // default encounter's; battle renders feed it live pools.
-    await drawHudPanel(ctx, plan.hud);
+    drawRuinsHud(ctx, plan.hud);
 
     // 9) THE FLOATING BLUE CRYSTAL — the DEFAULT turn indicator — painted
     // above the active actor's whole HUD stack
