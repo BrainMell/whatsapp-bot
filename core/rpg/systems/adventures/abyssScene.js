@@ -1690,6 +1690,12 @@ async function drawActorGrounded(ctx, art, cx, groundY, ch, opts = {}) {
     const drawX = Math.round(cx - dw / 2);
     const drawY = Math.round(groundY - anchorH + SINK);
     if (opts.shadow !== false) {
+        // 🌑 realistic cast shadow (owner 2026-12-13): the sprite's own silhouette thrown across the floor, light from the
+        // upper right, UNDER the contact shadow that keeps the feet glued down
+        if (opts.castShadow !== false) {
+            require('../shared/castShadow').drawCastShadow(ctx, src, { sx, sy, sw, sh }, { x: drawX, y: drawY, w: dw, h: dh, feetY: drawY + anchorH, flip },
+                { dir: -1, len: 0.38, skew: 0.65, opacity: 0.8, blur: 2, alpha: opts.alpha != null ? opts.alpha : 1 });
+        }
         const feetW = box.feetW ?? box.w;
         const feetCx = (box.feetX ?? box.x) + feetW / 2;
         // shadowWide (side scenes): thin-footed silhouettes (talons, claws)
@@ -1873,6 +1879,15 @@ async function _drawPlayerCore(ctx, plan, opts) {
 async function drawCombatScene(ctx, plan, live, opts = {}) {
     const turnNum = opts.turnNumber || 0;
     await drawBackdrop(ctx, plan.bg, plan.bgDir);
+    // 🎨 owner 2026-12-13: comic + cel look on the ENVIRONMENT only — actors, summons and the HUD are drawn after
+    // this point, so they stay un-shaded (regular sprites with realistic cast shadows). TOON_ABYSS=0 turns it off.
+    if (process.env.TOON_ABYSS !== '0') {
+        try {
+            const ts = require('../shared/toonShader');
+            const shaded = ts.toonShade(ctx.canvas, createCanvas, Object.assign({}, ts.resolve().opts, { coast: false, edgeBlur: 2 }));
+            ctx.drawImage(shaded, 0, 0);
+        } catch (e) { console.warn('[AbyssScene] toon backdrop failed:', e && e.message); }
+    }
 
     // 🕑 round 10: dodge resolution lives ABOVE the style branches (boss style draws
     // its own sprites and returns early) — the dodging unit visually leaves the line.
