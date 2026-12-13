@@ -194,7 +194,8 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
   if (!user) return send(`❌ Create your account first with *${prefix}register <nickname>*, then come back to awaken.`);
   deps.arcane.ensureCore(user);   // creates user.core (with seed) first so every later write lands on the persisted object
   const st = state(user), pick = String(arg || '').trim();
-  if (user.class && !st.classPending && !(st.offer && st.offer.kind === 'class')) { if (ensureStarterSkill(user)) deps.economy.scheduleSave(jid); }   // has a class -> has its starter skill
+  // has a class -> has its starter skill. Only AFTER the first awakening: a brand-new player must still reach the class step (a skill now would end it)
+  if (st.awakened && user.class && !st.classPending && !(st.offer && st.offer.kind === 'class')) { if (ensureStarterSkill(user)) deps.economy.scheduleSave(jid); }
 
   // ── pending summon choice (starter or evolution reward) ──
   const pending = st.offer && st.offer.ids && st.offer.ids.length ? st.offer : null;
