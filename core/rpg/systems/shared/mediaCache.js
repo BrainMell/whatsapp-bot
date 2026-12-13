@@ -56,6 +56,8 @@ try {
         .map((f) => path.join(sys, f)).concat([path.join(sys, '..', '..', 'rpgasset', 'kingdom3d', 'manifest.json')]);
     const h = crypto.createHash('sha1');
     for (const f of files) { try { h.update(fs.readFileSync(f)); } catch (e) { /* optional file */ } }
+    // pack sprites drawn into the base interiors (swap one and every baked card refreshes)
+    try { const d = path.join(sys, '..', '..', 'rpgasset', 'interior_npcs'); for (const n of fs.readdirSync(d).sort()) h.update(fs.readFileSync(path.join(d, n))); } catch (e) { /* folder optional */ }
     CODE_VER = `c${h.digest('hex').slice(0, 10)}`;
 } catch (e) { /* keeps 'v2' */ }
     // env override: proof bakes/QA set CODE_VER to bust stale disk entries without touching production keys

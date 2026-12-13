@@ -291,4 +291,25 @@ function counter(c, x, y, w, h, col = '#8a5a2e', seed = 4, o = {}) {
 
 function vignette(c, W, H, a = 0.5) { const g = c.createRadialGradient(W / 2, H * 0.42, H * 0.3, W / 2, H * 0.45, H * 0.95); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(8,4,2,${a})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
 
-module.exports = { mulberry32, tone, rgba, rr, glow, dropShadow, vgrad, plankWall, stoneWall, plankFloor, flagFloor, lightShafts, dust, sparkle, lantern, bottle, scroll, bookStack, helmet, shield, sword, barrel, crate, sack, coinPile, chest, npc, cat, counter, vignette };
+
+// ── pack sprites (owner 2026-12-13: "remove the people you drew, use real asset packs") ──────────────────────
+// Dungeon Crawl Stone Soup tiles (CC0, https://github.com/crawl/crawl) in core/rpgasset/interior_npcs/, logged in ASSET_LICENSES.md.
+// Drawn nearest-neighbour so the pixels stay crisp; anchored bottom-centre on (x, y) so callers place feet on the floor.
+const _spriteCache = new Map();
+function _loadSprite(name) {
+    if (_spriteCache.has(name)) return _spriteCache.get(name);
+    let img = null;
+    try { const { Image } = require('canvas'); img = new Image(); img.src = require('fs').readFileSync(require('path').join(__dirname, '..', '..', '..', 'rpgasset', 'interior_npcs', name + '.png')); } catch (e) { img = null; }
+    _spriteCache.set(name, img); return img;
+}
+function sprite(c, name, x, y, scale = 8, o = {}) {
+    const img = _loadSprite(name); if (!img) return false;
+    const w = img.width * scale, h = img.height * scale;
+    dropShadow(c, x, y - 2, w * 0.36, w * 0.07, 0.5);
+    c.save(); c.imageSmoothingEnabled = false; c.translate(x, y + (o.bob ? Math.sin((o.t || 0) * Math.PI * 2) * o.bob : 0));
+    if (o.flip) c.scale(-1, 1);
+    c.drawImage(img, -w / 2, -h, w, h); c.restore();
+    return { w, h, top: y - h };
+}
+
+module.exports = { sprite, mulberry32, tone, rgba, rr, glow, dropShadow, vgrad, plankWall, stoneWall, plankFloor, flagFloor, lightShafts, dust, sparkle, lantern, bottle, scroll, bookStack, helmet, shield, sword, barrel, crate, sack, coinPile, chest, npc, cat, counter, vignette };

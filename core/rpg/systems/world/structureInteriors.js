@@ -182,7 +182,7 @@ function paintShop(c, W, H, o) {
     if (lvl >= 2) { weaponRack(c, 60, 560, 190, 0.9, rng); }
     if (lvl >= 3) { KT.chest(c, 1250, 640, 0.9, true); }
     // the merchant
-    KT.npc(c, 690, 540, 1.28, { robe: '#7a2f6a', hat: 'turban', hatColor: '#e0b23a', skin: '#d9a47a', mustache: '#2a1a10', wave: o.activity === 'shopping' || o.activity === 'browse', blink: ((o.seed >> 3) & 3) === 0 });
+    KT.sprite(c, 'merchant', 690, 566, 10.5);
     // counter
     const top = KT.counter(c, 160, 548, W - 320, 180, '#8a5a2e', o.seed + 7);
     // wares on the counter
@@ -232,7 +232,7 @@ function paintAlchemy(c, W, H, o) {
     c.save(); c.translate(780, 440); dropShadow(c, 0, 4, 60, 10, 0.4); c.fillStyle = '#efe3bb'; c.beginPath(); c.arc(0, -48, 30, Math.PI, 0); c.lineTo(24, -22); c.lineTo(-24, -22); c.closePath(); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.9)'; c.lineWidth = 2.6; c.stroke(); c.fillStyle = '#14100c'; for (const sx of [-12, 12]) { c.beginPath(); c.arc(sx, -44, 8, 0, Math.PI * 2); c.fill(); } c.fillRect(-14, -22, 28, 14); c.restore();
     for (const [cx, cy, h] of [[690, 440, 40], [860, 440, 56], [900, 440, 30]]) { c.fillStyle = '#efe3bb'; rr(c, cx - 8, cy - h, 16, h, 3); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.85)'; c.lineWidth = 2; c.stroke(); c.fillStyle = '#ffd45e'; c.beginPath(); c.ellipse(cx, cy - h - 10, 5, 10, 0, 0, Math.PI * 2); c.fill(); KT.glow(c, cx, cy - h - 10, 80, '#ffb94a', 0.4); }
     // alchemist (hooded) behind the work table
-    KT.npc(c, 740, 560, 1.22, { robe: '#3a5a8a', hat: 'hood', hatColor: '#2a3f66', skin: '#d7a98a', beard: '#c9c9d6', eye: '#3a6ac0', wave: false, blink: ((o.seed >> 2) & 3) === 0 });
+    KT.sprite(c, 'alchemist', 740, 596, 10);
     // work table
     const top = KT.counter(c, 220, 560, W - 440, 170, '#5d4326', o.seed + 6);
     // alembic: round flask + coil
@@ -268,11 +268,9 @@ function paintBlacksmith(c, W, H, o) {
     // bellows
     c.save(); c.translate(430, 420); c.fillStyle = '#6a3f1f'; c.beginPath(); c.moveTo(-60, 0); c.lineTo(-50, -70); c.lineTo(40, -50); c.lineTo(40, 0); c.closePath(); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.9)'; c.lineWidth = 3; c.stroke(); c.strokeStyle = 'rgba(10,5,2,0.5)'; c.lineWidth = 2; for (let i = 1; i < 5; i++) { c.beginPath(); c.moveTo(-60 + i * 20, -(i * 2)); c.lineTo(-50 + i * 18, -70 + i * 3); c.stroke(); } c.fillStyle = '#4a3a2a'; c.fillRect(40, -30, 36, 10); c.restore();
     // smith
-    KT.npc(c, 330, 600, 1.28, { robe: '#5a3a2a', apron: '#3a2a1c', hat: 'bandana', hatColor: '#b3342a', skin: '#c9946a', beard: '#7a3a1a', brow: '#2a1408', eye: '#5a3a1a', blink: ((o.seed >> 4) & 3) === 0 });
+    KT.sprite(c, 'smith', 330, 646, 10.5);
     // low workbench in front of the smith, with ingots and tongs
     { const bt = KT.counter(c, 150, 628, 400, 100, '#5d4326', o.seed + 8, { top: 26 }); for (let i = 0; i < 4; i++) { const ix = 200 + i * 18, iy = bt + 4 - (i % 2) * 14; c.fillStyle = ['#cfd6df', '#d6ae52', '#b87a4a', '#cfd6df'][i]; c.beginPath(); c.moveTo(ix - 22, iy); c.lineTo(ix - 14, iy - 16); c.lineTo(ix + 20, iy - 16); c.lineTo(ix + 28, iy); c.closePath(); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.9)'; c.lineWidth = 2; c.stroke(); } c.strokeStyle = '#2a2a30'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(400, bt - 2); c.lineTo(470, bt - 40); c.moveTo(400, bt - 18); c.lineTo(472, bt - 24); c.stroke(); }
-    // hammer in hand overlay
-    c.save(); c.translate(430, 500); c.rotate(forging ? -0.7 : -0.2); c.strokeStyle = '#6a4426'; c.lineWidth = 11; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 40); c.lineTo(0, -66); c.stroke(); c.fillStyle = '#6b727c'; rr(c, -30, -92, 60, 34, 6); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.9)'; c.lineWidth = 3; c.stroke(); c.restore();
     // anvil + stump
     c.save(); c.translate(660, 700); dropShadow(c, 0, 4, 90, 14, 0.45); c.fillStyle = '#7a4f2c'; rr(c, -70, -70, 140, 80, 10); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.9)'; c.lineWidth = 3.5; c.stroke(); c.strokeStyle = 'rgba(20,10,4,0.4)'; c.lineWidth = 2; for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * 26, -66); c.lineTo(i * 22, 6); c.stroke(); } c.restore();
     anvil(c, 660, 628, 1.15, forging);
@@ -311,9 +309,7 @@ function paintMedbay(c, W, H, o) {
     // patient on the bed in heal mode
     if (healing) { KT.glow(c, 190, 520, 260, '#6ee696', 0.45); for (let i = 0; i < 12; i++) KT.sparkle(c, 70 + rng() * 260, 380 + rng() * 200, 4 + rng() * 6, '#9dffbd'); }
     // healer
-    KT.npc(c, 690, 560, 1.25, { robe: '#e8e2d0', hat: 'nurse', skin: '#e6b896', eye: '#2a6a4a', blink: ((o.seed >> 2) & 3) === 0, wave: healing });
-    // apron sash cross
-    c.save(); c.translate(690, 470); c.fillStyle = '#d63a3a'; rr(c, -5, -18, 10, 36, 2); c.fill(); rr(c, -18, -5, 36, 10, 2); c.fill(); c.restore();
+    KT.sprite(c, 'healer', 690, 604, 10.5);
     const top = KT.counter(c, 380, 560, W - 760, 170, '#c9b690', o.seed + 6);
     // potions & bandages on the counter
     KT.bottle(c, 470, top + 6, 1.3, '#e0453a', 0); KT.bottle(c, 520, top + 6, 1.15, '#5ed06a', 1); KT.bottle(c, 566, top + 6, 1.2, '#6ea8ff', 0);
@@ -359,8 +355,8 @@ function paintBarracks(c, W, H, o) {
     c.beginPath(); c.ellipse(0, -22, 24, 20, 0, 0, Math.PI * 2); c.fill(); c.stroke(); for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(sd * 14, -36); c.lineTo(sd * 22, -58); c.lineTo(sd * 6, -40); c.fill(); c.stroke(); c.fillStyle = '#ffe36a'; c.beginPath(); c.arc(sd * 10, -24, 5.5, 0, Math.PI * 2); c.fill(); c.fillStyle = '#12082a'; c.beginPath(); c.ellipse(sd * 10, -24, 1.8, 4.4, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = dg; }
     c.restore(); KT.glow(c, W / 2, 540, 150, '#a08af0', 0.45);
     // knight guard (left) and commander (right)
-    KT.npc(c, 420, 640, 1.1, { robe: '#3a4a7a', hat: 'helm', skin: '#d9a47a', mustache: '#3a2414', eye: '#3a4a7a', blink: ((o.seed >> 3) & 3) === 0 });
-    KT.npc(c, 980, 640, 1.1, { robe: '#7a2f2f', hat: 'helm', skin: '#c9946a', beard: '#5a3a1a', eye: '#5a3a1a' });
+    KT.sprite(c, 'guard_left', 420, 660, 10);
+    KT.sprite(c, 'guard_right', 980, 660, 10, { flip: true });
     // foreground barrels, arrows
     KT.crate(c, 70, 716, 1.0, '#7a5a3a'); KT.barrel(c, 140, 722, 0.95, '#6a4a2a'); KT.crate(c, W - 80, 716, 1.0, '#7a5a3a'); KT.barrel(c, W - 150, 722, 0.95, '#6a4a2a');
     KT.lantern(c, 520, 120, 1.0, '#ffc05a', 70); KT.lantern(c, 890, 120, 1.0, '#ffc05a', 70);
