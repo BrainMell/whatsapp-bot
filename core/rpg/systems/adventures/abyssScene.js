@@ -2336,12 +2336,282 @@ function paintSimpleShaft(ctx, sink = 0) {
     }
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+// TREASURE VAULT — the floor card for encounterType === 'treasure'. Instead of
+// the descending ring stack: a stone vault (back wall, arch, torch-lit
+// pillars), gold piles, and an open chest throwing light rays. Pure vector
+// canvas (no image assets), deterministic. `pulse` (0..1, loops with the
+// card's animation phase) drives torch flicker, ray breathing and sparkles.
+// Header, tier pill, title plate and ledger are painted by paintFloorCard.
+// ══════════════════════════════════════════════════════════════════════════
+function _vr(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+function _vaultBackWall(ctx) {
+    const g = ctx.createLinearGradient(0, 0, 0, FH);
+    g.addColorStop(0, '#0a0810'); g.addColorStop(0.6, '#14101b'); g.addColorStop(1, '#07050a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, FW, FH);
+    // stone blocks, half-offset rows
+    const TOP = 292, BOT = 930, BH = 53, BW = 112;
+    let n = 0;
+    for (let y = TOP, row = 0; y < BOT; y += BH, row++) {
+        for (let x = -(row % 2) * (BW / 2); x < FW; x += BW) {
+            const v = _vr(++n);
+            const l = 11 + v * 6;
+            ctx.fillStyle = `hsl(262,${10 + v * 8}%,${l}%)`;
+            ctx.fillRect(x + 1, y + 1, BW - 2, Math.min(BH, BOT - y) - 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.025)';
+            ctx.fillRect(x + 1, y + 1, BW - 2, 2);
+        }
+    }
+}
+
+function _vaultFloor(ctx) {
+    const Y0 = 930, Y1 = 1125;
+    const g = ctx.createLinearGradient(0, Y0, 0, Y1);
+    g.addColorStop(0, '#1d1624'); g.addColorStop(1, '#0b0810');
+    ctx.fillStyle = g; ctx.fillRect(0, Y0, FW, Y1 - Y0);
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 2;
+    for (let i = -4; i <= 13; i++) {
+        const xb = i * 100;
+        ctx.beginPath(); ctx.moveTo(FW / 2 + (xb - FW / 2) * 0.55, Y0); ctx.lineTo(xb, Y1); ctx.stroke();
+    }
+    for (const y of [Y0 + 22, Y0 + 52, Y0 + 92, Y1]) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(FW, y); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, Y0 - 3, FW, 5);   // wall/floor seam
+}
+
+function _vaultArchAndPillars(ctx) {
+    // dark depth inside the arch
+    const ax = FW / 2, ay = 600, arx = 340, ary = 250;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(ax - arx, 930); ctx.lineTo(ax - arx, ay);
+    ctx.ellipse(ax, ay, arx, ary, 0, Math.PI, 0, false);
+    ctx.lineTo(ax + arx, 930); ctx.closePath();
+    const depth = ctx.createRadialGradient(ax, 800, 40, ax, 760, 420);
+    depth.addColorStop(0, '#2b1f12'); depth.addColorStop(0.45, '#120d12'); depth.addColorStop(1, '#050308');
+    ctx.fillStyle = depth; ctx.fill();
+    ctx.restore();
+    // arch ring (voussoirs) + keystone
+    ctx.save();
+    ctx.lineWidth = 30; ctx.strokeStyle = '#2a2233';
+    ctx.beginPath(); ctx.ellipse(ax, ay, arx + 15, ary + 15, 0, Math.PI, 0, false); ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    for (let k = 0; k <= 12; k++) {
+        const t = Math.PI + (k / 12) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(ax + Math.cos(t) * (arx), ay + Math.sin(t) * (ary));
+        ctx.lineTo(ax + Math.cos(t) * (arx + 30), ay + Math.sin(t) * (ary + 30));
+        ctx.stroke();
+    }
+    ctx.fillStyle = '#3a2f48';
+    ctx.beginPath(); ctx.moveTo(ax - 30, ay - ary - 32); ctx.lineTo(ax + 30, ay - ary - 32);
+    ctx.lineTo(ax + 22, ay - ary + 6); ctx.lineTo(ax - 22, ay - ary + 6); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(216,180,90,0.7)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+    // pillars
+    for (const px of [20, FW - 100]) {
+        const g = ctx.createLinearGradient(px, 0, px + 80, 0);
+        g.addColorStop(0, '#171121'); g.addColorStop(0.5, '#322842'); g.addColorStop(1, '#171121');
+        ctx.fillStyle = g; ctx.fillRect(px, 292, 80, 640);
+        ctx.fillStyle = '#3d3250'; ctx.fillRect(px - 8, 292, 96, 22); ctx.fillRect(px - 8, 912, 96, 22);
+        ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 2;
+        for (let y = 360; y < 900; y += 90) { ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px + 80, y); ctx.stroke(); }
+    }
+}
+
+function _vaultTorch(ctx, x, y, flick) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = ctx.createRadialGradient(x, y, 6, x, y, 260);
+    glow.addColorStop(0, `rgba(255,150,50,${(0.34 * flick).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(255,120,30,0)');
+    ctx.fillStyle = glow; ctx.fillRect(x - 270, y - 270, 540, 540);
+    ctx.restore();
+    ctx.fillStyle = '#4a3a2a'; ctx.fillRect(x - 5, y + 6, 10, 46);          // bracket
+    ctx.fillStyle = '#6a5438'; ctx.fillRect(x - 12, y + 2, 24, 8);
+    const h = 40 * (0.9 + 0.2 * flick);
+    const fg = ctx.createLinearGradient(x, y - h, x, y + 4);
+    fg.addColorStop(0, 'rgba(255,230,140,0.95)'); fg.addColorStop(0.5, '#ff9a2e'); fg.addColorStop(1, '#c43a10');
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.moveTo(x - 11, y + 2);
+    ctx.bezierCurveTo(x - 16, y - h * 0.5, x - 2, y - h * 0.6, x, y - h);
+    ctx.bezierCurveTo(x + 3, y - h * 0.6, x + 16, y - h * 0.5, x + 11, y + 2);
+    ctx.closePath(); ctx.fill();
+}
+
+function _vaultGem(ctx, x, y, s, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.8, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s * 0.8, y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.8, y); ctx.lineTo(x, y - s * 0.1); ctx.closePath(); ctx.fill();
+}
+
+function _vaultCoin(ctx, x, y, rx) {
+    const ry = rx * 0.42;
+    ctx.fillStyle = '#a8761c';
+    ctx.beginPath(); ctx.ellipse(x, y + 2, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    const g = ctx.createLinearGradient(x - rx, y - ry, x + rx, y + ry);
+    g.addColorStop(0, '#fff0a0'); g.addColorStop(0.5, '#e8b83a'); g.addColorStop(1, '#b57a14');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+// a mound of coins: path silhouette + coin scatter + a few gems
+function _vaultPile(ctx, cx, baseY, w, h, seed) {
+    const g = ctx.createLinearGradient(0, baseY - h, 0, baseY);
+    g.addColorStop(0, '#e9b93c'); g.addColorStop(1, '#6e4a12');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(cx - w / 2, baseY);
+    ctx.quadraticCurveTo(cx - w * 0.28, baseY - h * 1.05, cx, baseY - h);
+    ctx.quadraticCurveTo(cx + w * 0.28, baseY - h * 1.05, cx + w / 2, baseY);
+    ctx.closePath(); ctx.fill();
+    const count = Math.round(w / 5);
+    for (let i = 0; i < count; i++) {
+        const u = _vr(seed * 100 + i), v = _vr(seed * 100 + i + 500);
+        const px = cx - w * 0.44 + u * w * 0.88;
+        const top = baseY - h * Math.max(0, 1 - Math.pow((px - cx) / (w / 2), 2) * 0.9);
+        const py = top + v * (baseY - top) * 0.92;
+        _vaultCoin(ctx, px, py, 7 + _vr(seed + i) * 4);
+    }
+    const gems = ['#d83a4a', '#3a8ad8', '#3ad88a'];
+    for (let k = 0; k < 3; k++) {
+        const u = _vr(seed * 7 + k * 13);
+        _vaultGem(ctx, cx - w * 0.3 + u * w * 0.6, baseY - h * (0.25 + 0.25 * _vr(seed + k)), 8, gems[k]);
+    }
+}
+
+function _vaultRays(ctx, mx, my, pulse) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const base = 0.20 + 0.14 * pulse;
+    for (let i = -5; i <= 5; i++) {
+        const a = i * 0.115;
+        const len = 520 - Math.abs(i) * 28;
+        const tx = mx + Math.sin(a) * len, ty = my - Math.cos(a) * len;
+        const wdt = 20 + (5 - Math.abs(i)) * 5;
+        const g = ctx.createLinearGradient(mx, my, tx, ty);
+        g.addColorStop(0, `rgba(255,222,130,${(base * 1.4).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(255,210,100,0)');
+        ctx.fillStyle = g;
+        const nx = Math.cos(a), ny = Math.sin(a);
+        ctx.beginPath();
+        ctx.moveTo(mx - nx * 8, my - ny * 8); ctx.lineTo(mx + nx * 8, my + ny * 8);
+        ctx.lineTo(tx + nx * wdt, ty + ny * wdt); ctx.lineTo(tx - nx * wdt, ty - ny * wdt);
+        ctx.closePath(); ctx.fill();
+    }
+    const halo = ctx.createRadialGradient(mx, my, 10, mx, my, 240);
+    halo.addColorStop(0, `rgba(255,210,100,${(0.55 + 0.2 * pulse).toFixed(3)})`);
+    halo.addColorStop(1, 'rgba(255,190,80,0)');
+    ctx.fillStyle = halo; ctx.fillRect(mx - 250, my - 250, 500, 500);
+    ctx.restore();
+}
+
+function _vaultChest(ctx, cx, baseY) {
+    const W2 = 250, BH2 = 118, x0 = cx - W2 / 2, topY = baseY - BH2;
+    // shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath(); ctx.ellipse(cx, baseY + 6, W2 * 0.62, 16, 0, 0, Math.PI * 2); ctx.fill();
+    // open lid, leaning back (inside face visible)
+    const lg = ctx.createLinearGradient(0, topY - 100, 0, topY);
+    lg.addColorStop(0, '#4a1d1a'); lg.addColorStop(1, '#2a100f');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.moveTo(x0 + 12, topY); ctx.lineTo(x0 + 28, topY - 98); ctx.lineTo(x0 + W2 - 28, topY - 98); ctx.lineTo(x0 + W2 - 12, topY);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#8a6a22'; ctx.lineWidth = 6; ctx.stroke();
+    ctx.strokeStyle = 'rgba(216,180,90,0.5)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x0 + 70, topY - 4); ctx.lineTo(x0 + 78, topY - 96);
+    ctx.moveTo(x0 + W2 - 70, topY - 4); ctx.lineTo(x0 + W2 - 78, topY - 96); ctx.stroke();
+    // glowing mouth + gold heap spilling above the rim
+    const mg = ctx.createRadialGradient(cx, topY + 2, 6, cx, topY + 2, W2 * 0.55);
+    mg.addColorStop(0, '#fff4b0'); mg.addColorStop(0.5, '#f0b030'); mg.addColorStop(1, '#8a5a10');
+    ctx.fillStyle = mg;
+    ctx.beginPath(); ctx.ellipse(cx, topY + 2, W2 / 2 - 8, 20, 0, 0, Math.PI * 2); ctx.fill();
+    _vaultPile(ctx, cx, topY + 8, W2 - 40, 46, 11);
+    // body
+    const bg = ctx.createLinearGradient(0, topY, 0, baseY);
+    bg.addColorStop(0, '#6a4220'); bg.addColorStop(1, '#3a2210');
+    ctx.fillStyle = bg; ctx.fillRect(x0, topY + 6, W2, BH2 - 6);
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 2;
+    for (let px = x0 + 42; px < x0 + W2; px += 42) { ctx.beginPath(); ctx.moveTo(px, topY + 8); ctx.lineTo(px, baseY); ctx.stroke(); }
+    // metal bands + rim
+    const mg2 = ctx.createLinearGradient(0, topY, 0, topY + 24);
+    mg2.addColorStop(0, '#e6c060'); mg2.addColorStop(1, '#8a6a22');
+    ctx.fillStyle = mg2; ctx.fillRect(x0 - 4, topY + 2, W2 + 8, 20);
+    ctx.fillStyle = '#7a5a1e';
+    ctx.fillRect(x0 + 22, topY + 22, 20, BH2 - 22); ctx.fillRect(x0 + W2 - 42, topY + 22, 20, BH2 - 22);
+    // lock plate
+    ctx.fillStyle = '#d8b45a'; roundRectPath(ctx, cx - 20, topY + 22, 40, 44, 6); ctx.fill();
+    ctx.strokeStyle = '#6a4a14'; ctx.lineWidth = 2; roundRectPath(ctx, cx - 20, topY + 22, 40, 44, 6); ctx.stroke();
+    ctx.fillStyle = '#2a1a08';
+    ctx.beginPath(); ctx.arc(cx, topY + 40, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(cx - 3, topY + 42, 6, 14);
+}
+
+function _vaultSparkles(ctx, cx, cy, pulse) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 14; k++) {
+        const ang = _vr(k + 40) * Math.PI * 2, dist = 90 + _vr(k + 90) * 230;
+        const x = cx + Math.cos(ang) * dist, y = cy - 40 - Math.abs(Math.sin(ang)) * dist * 0.9;
+        const tw = k % 2 ? pulse : 1 - pulse;
+        const s = 5 + _vr(k + 7) * 8, a = 0.25 + 0.7 * tw;
+        ctx.fillStyle = `rgba(255,240,170,${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.28, y - s * 0.28); ctx.lineTo(x + s, y);
+        ctx.lineTo(x + s * 0.28, y + s * 0.28); ctx.lineTo(x, y + s); ctx.lineTo(x - s * 0.28, y + s * 0.28);
+        ctx.lineTo(x - s, y); ctx.lineTo(x - s * 0.28, y - s * 0.28); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+}
+
+const VAULT_CHEST_X = 370, VAULT_FLOOR_Y = 930;
+const _vaultPulse = (off) => 0.5 + 0.5 * (off / RING_AMP);   // 0..1, loops with the card's phase
+
+// layer 1 (painted BEFORE the header so the title/pill sit on top): wall, arch, pillars, floor, torches
+function paintVaultBackdrop(ctx, off = 0) {
+    const pulse = _vaultPulse(off);
+    _vaultBackWall(ctx);
+    _vaultArchAndPillars(ctx);
+    _vaultFloor(ctx);
+    _vaultTorch(ctx, 120, 560, 0.82 + 0.18 * pulse);
+    _vaultTorch(ctx, FW - 120, 560, 0.82 + 0.18 * (1 - pulse));
+}
+
+// layer 2 (where the ring stack would be): gold, chest, light, the descender
+async function paintVaultScene(ctx, payload = {}, off = 0) {
+    const pulse = _vaultPulse(off);
+    const CHEST_X = VAULT_CHEST_X, FLOOR_Y = VAULT_FLOOR_Y;
+    _vaultPile(ctx, 700, FLOOR_Y + 4, 230, 104, 3);
+    _vaultPile(ctx, 575, FLOOR_Y + 14, 120, 48, 5);
+    _vaultPile(ctx, CHEST_X, FLOOR_Y + 30, 210, 34, 8);     // coins spilled in front of the chest
+    _vaultRays(ctx, CHEST_X, FLOOR_Y - 118, pulse);
+    _vaultChest(ctx, CHEST_X, FLOOR_Y);
+    _vaultSparkles(ctx, CHEST_X, FLOOR_Y - 118, pulse);
+    // the descender, standing at the vault mouth (same sprite pick as the ring card)
+    const spriteFile = playerSpriteFileFor({
+        class: { id: payload.playerClassId || 'FIGHTER' },
+        spriteIndex: Number(payload.playerSpriteIndex) || 0,
+    });
+    if (spriteFile) {
+        await drawGroundedSprite(ctx,
+            [path.join(RPGASSET, 'characters', 'clean'), path.join(RPGASSET, 'characters')],
+            spriteFile, 150, FLOOR_Y + 36, 168);
+    }
+}
+
 async function paintFloorCard(ctx, payload = {}, off = 0) {
     const floor = Math.max(1, Number(payload.floor) || 1);
     const tier = safeName(payload.tier || 'F', 12);
     const mult = Number(payload.mult) || 1;
 
-    paintSimpleShaft(ctx);
+    const isTreasureCard = (payload.encounterType || 'combat') === 'treasure';
+    // treasure floors paint their own vault (backdrop here, scene below); everything else keeps the shaft
+    if (isTreasureCard) paintVaultBackdrop(ctx, off); else paintSimpleShaft(ctx);
 
     // ── header: THE ABYSS ──
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
@@ -2371,6 +2641,9 @@ async function paintFloorCard(ctx, payload = {}, off = 0) {
     pillLocal(ctx, FW / 2, 252, `TIER ${tier}   DANGER x${mult.toFixed(1)}`, 'bold 22px "Cinzel", serif', 18,
         'rgba(24,16,40,0.94)', 'rgba(139,97,195,0.85)', '#cdbdf0');
 
+    if (isTreasureCard) {
+        await paintVaultScene(ctx, payload, off);
+    } else {
     // ── the descending ring stack (drifts by `off` — the descent loop) ──
     const CX = FW / 2;
     const CENTER_Y = 720 + off;         // current floor rides the stack
@@ -2442,6 +2715,8 @@ async function paintFloorCard(ctx, payload = {}, off = 0) {
         await drawGroundedSprite(ctx,
             [path.join(RPGASSET, 'characters', 'clean'), path.join(RPGASSET, 'characters')],
             spriteFile, CX - 92, CENTER_Y + curRy * 0.55, 118);
+    }
+
     }
 
     // ── current-floor title block — FIXED position (does NOT ride the ring
