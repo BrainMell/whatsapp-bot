@@ -206,19 +206,44 @@ function moonStars(ctx, w, h, { seed = 7, moonX = 0.78, moonY = 0.16, mr = null,
         ctx.fillStyle = i % 5 ? '#e8f0ff' : '#fff6d8';
         ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
     }
-    // the moon: pale disc, soft halo, a bite of shadow for texture
+    // the moon: a lit SPHERE — soft halo, light from the upper-left, a shaded
+    // terminator, grey maria and rimmed craters. Detail drops out gracefully at
+    // small radii (the pixel scenes draw it ~6-14px) and the layout is a fixed
+    // table, so the same moon shows in every scene.
     const mx = w * moonX, my = h * moonY, R = mr || Math.max(10, h * 0.038);
     ctx.globalCompositeOperation = 'lighter';
-    const halo = ctx.createRadialGradient(mx, my, R * 0.4, mx, my, R * 3.2);
-    halo.addColorStop(0, 'rgba(210,225,255,0.30)'); halo.addColorStop(1, 'rgba(210,225,255,0)');
+    const halo = ctx.createRadialGradient(mx, my, R * 0.6, mx, my, R * 3.6);
+    halo.addColorStop(0, 'rgba(205,222,255,0.42)'); halo.addColorStop(0.35, 'rgba(190,210,250,0.16)'); halo.addColorStop(1, 'rgba(190,210,250,0)');
     ctx.globalAlpha = 1; ctx.fillStyle = halo;
-    ctx.beginPath(); ctx.arc(mx, my, R * 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx, my, R * 3.6, 0, Math.PI * 2); ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1; ctx.fillStyle = '#eef2f8';
-    ctx.beginPath(); ctx.arc(mx, my, R, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(190,205,225,0.55)';
-    ctx.beginPath(); ctx.arc(mx - R * 0.28, my - R * 0.18, R * 0.22, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(mx + R * 0.22, my + R * 0.3, R * 0.16, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(mx, my, R, 0, Math.PI * 2); ctx.clip();
+    const body = ctx.createRadialGradient(mx - R * 0.38, my - R * 0.38, R * 0.08, mx, my, R * 1.05);
+    body.addColorStop(0, '#ffffff'); body.addColorStop(0.55, '#f4f6fb'); body.addColorStop(1, '#cdd6e6');
+    ctx.fillStyle = body; ctx.fillRect(mx - R, my - R, R * 2, R * 2);
+    // maria: soft grey-blue seas
+    for (const [dx, dy, r] of [[-0.30, -0.14, 0.36], [0.22, -0.40, 0.22], [0.14, 0.14, 0.32], [-0.12, 0.46, 0.20]]) {
+        const mg = ctx.createRadialGradient(mx + dx * R, my + dy * R, 0, mx + dx * R, my + dy * R, r * R);
+        mg.addColorStop(0, 'rgba(150,166,196,0.30)'); mg.addColorStop(1, 'rgba(150,166,196,0)');
+        ctx.fillStyle = mg; ctx.fillRect(mx - R, my - R, R * 2, R * 2);
+    }
+    // craters: dark bowl + a lit rim on the sun side (skipped when sub-pixel)
+    for (const [dx, dy, r] of [[-0.42, 0.10, 0.13], [0.34, 0.30, 0.16], [0.46, -0.18, 0.09], [-0.05, -0.50, 0.10], [-0.16, 0.30, 0.07], [0.05, 0.02, 0.08]]) {
+        const cr = r * R; if (cr < 1.1) continue;
+        const cx = mx + dx * R, cy = my + dy * R;
+        ctx.fillStyle = 'rgba(128,144,176,0.36)';
+        ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = Math.max(0.8, cr * 0.2);
+        ctx.beginPath(); ctx.arc(cx, cy, cr, Math.PI * 0.85, Math.PI * 1.7); ctx.stroke();
+    }
+    // terminator: shade the side away from the light
+    const sh = ctx.createRadialGradient(mx - R * 0.55, my - R * 0.55, R * 0.7, mx + R * 0.2, my + R * 0.2, R * 1.25);
+    sh.addColorStop(0, 'rgba(40,56,100,0)'); sh.addColorStop(1, 'rgba(40,56,100,0.40)');
+    ctx.fillStyle = sh; ctx.fillRect(mx - R, my - R, R * 2, R * 2);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(235,242,255,0.22)'; ctx.lineWidth = Math.max(0.6, R * 0.018);
+    ctx.beginPath(); ctx.arc(mx, my, R - ctx.lineWidth / 2, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
 }
 
