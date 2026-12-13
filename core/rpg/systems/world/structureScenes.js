@@ -810,7 +810,9 @@ async function renderStructureCard(o = {}) {
     // detailed interiors (owner 2026-12-13): shop, alchemy, blacksmith, med bay and barracks step INSIDE the building.
     // Hand-inked scenes get the gentler 'classic' toon look (comic+cel posterises them into olive mush); TOON_INTERIOR / o.interiorToonStyle override.
     const interior = o.interior !== false && !isPondView && !isHuntView && require('./structureInteriors').hasInterior(type);
-    const toonName = o.cartoon === false ? 'off' : require('../shared/toonShader').resolve(interior ? (o.interiorToonStyle || process.env.TOON_INTERIOR || 'classic') : o.toonStyle).name;
+    // owner 2026-12-13: mining, fishing and hunting keep their ORIGINAL look - no cartoon shell shader on those three
+    const noToon = type === 'mines' || type === 'pond' || type === 'hunting';
+    const toonName = (o.cartoon === false || noToon) ? 'off' : require('../shared/toonShader').resolve(interior ? (o.interiorToonStyle || process.env.TOON_INTERIOR || 'classic') : o.toonStyle).name;
     const key = hashStr(JSON.stringify(['sc5', toonName, interior ? 'interior' : '', isPondView ? 'pond_pov' : isHuntView ? 'hunt_pov' : type, lvl, biome, seed, activity, spotlight, tint, phase, o.spec || {}]));
     return mediaCache.cached('structcard', key, async () => {
         fonts();
@@ -851,7 +853,7 @@ async function renderStructureCard(o = {}) {
             }
         }
         // cartoon pass over the SCENE only (panel text is drawn after, so it stays crisp); o.cartoon === false or TOON_STYLE picks the look
-        if (o.cartoon !== false) {
+        if (o.cartoon !== false && !noToon) {
             const ts = require('../shared/toonShader');
             ctx.drawImage(ts.toonShade(cv, createCanvas, Object.assign({}, ts.resolve(interior ? (o.interiorToonStyle || process.env.TOON_INTERIOR || 'classic') : o.toonStyle).opts, { coast: false, edgeBlur: 2 })), 0, 0);
         }
