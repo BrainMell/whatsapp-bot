@@ -1854,6 +1854,22 @@ function _resolveAbyssDodge(plan, turnInfo) {
     } catch (e) { return null; }
 }
 
+// The hero's Arcane Core floats beside them. 2026-12-13 FIX: this used to live only inside the
+// boss-floor branch, so every REGULAR floor rendered without a core. One helper, both branches.
+async function _drawPlayerCore(ctx, plan, opts) {
+    if (!(plan.player && plan.player.file && plan.player.jid)) return;
+    try {
+        const ab = require('../arcanecore/battle');
+        const sb = ab.spriteBuffer(plan.player.jid, ab.currentPhase());
+        if (!sb) return;
+        const img = await loadImage(sb.png);
+        ab.drawCore(ctx, img, sb.glow,
+            { cx: plan.player.cx, feetY: plan.player.gy, w: plan.player.h * 0.5, h: plan.player.h },
+            plan.player.flip ? 1 : -1, ctx.canvas.width,
+            { phase: sb.phase, acting: opts && opts.activeActor === 'player' });
+    } catch (e) { console.warn('[AbyssScene] core draw failed:', e && e.message); }
+}
+
 async function drawCombatScene(ctx, plan, live, opts = {}) {
     const turnNum = opts.turnNumber || 0;
     await drawBackdrop(ctx, plan.bg, plan.bgDir);
@@ -1913,13 +1929,7 @@ async function drawCombatScene(ctx, plan, live, opts = {}) {
                 }
             }
         }
-        if (plan.player && plan.player.file && plan.player.jid) {
-            try {
-                const ab = require('../arcanecore/battle');
-                const sb = ab.spriteBuffer(plan.player.jid, ab.currentPhase());
-                if (sb) ab.drawCore(ctx, await loadImage(sb.png), sb.glow, { cx: plan.player.cx, feetY: plan.player.gy, w: plan.player.h * 0.5, h: plan.player.h }, plan.player.flip ? 1 : -1, ctx.canvas.width, { phase: sb.phase, acting: opts.activeActor === 'player' });
-            } catch (e) { /* cosmetic */ }
-        }
+        await _drawPlayerCore(ctx, plan, opts);
         if (plan.player && plan.player.file) {
             const drawn = await drawGroundedSprite(ctx, [path.join(RPGASSET, 'characters', 'clean'),
                                                         path.join(RPGASSET, 'characters')],
@@ -2042,7 +2052,8 @@ async function drawCombatScene(ctx, plan, live, opts = {}) {
         } catch (e) { /* sample fails → default veil */ }
         const art = await gradedPlayerArt(plan.player.file, ambient);
         spritePass.push({ gy: plan.player.gy, run: async () => {
-            const __dg = __dodge && __dodge.u === plan.player;   // 🕑 round 10
+            const __dg = __dodge && __dodge.u === plan.player;
+            await _drawPlayerCore(ctx, plan, opts);   // 🕑 round 10
             if (__dg) {
                 await __ghost(art, plan.player, 0.30, 0); await __ghost(art, plan.player, 0.13, -__dodge.dir * 12);
                 require('../combat/hitFx').dustPuff(ctx, plan.player.cx + __dodge.dir * 8, plan.player.gy - 4, 1.0, 1);
