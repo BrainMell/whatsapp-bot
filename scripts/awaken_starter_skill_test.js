@@ -25,7 +25,11 @@ t('class step still pending -> NO skill yet (new players must reach the class ch
 u = { class: 'FIGHTER', skills: {}, core: { awakened: true, offer: { kind: 'class', ids: [] } } }; aw.checkUnlocks(mkDeps(u), 'j');
 t('class offer open -> NO skill yet', Object.keys(u.skills).length === 0);
 u = { class: 'FIGHTER', skills: {}, core: { awakened: false } }; aw.checkUnlocks(mkDeps(u), 'j');
-t('not awakened yet -> untouched', Object.keys(u.skills).length === 0);
+t('has a class but never awakened (registration/reset/admin class) -> still gets the starter skill', u.skills.slash === 1);
+u = { class: 'FIGHTER', skills: {} }; aw.checkUnlocks(mkDeps(u), 'j');
+t('legacy account with no core object at all -> still gets it', u.skills.slash === 1);
+u = { skills: {}, core: { awakened: false } }; aw.checkUnlocks(mkDeps(u), 'j');
+t('no class -> nothing granted', Object.keys(u.skills).length === 0);
 u = { skills: {}, level: 1 }; t('brand-new classless account can still choose a class', aw.canChooseClass(u) === true);
 u = { class: 'FIGHTER', skills: { slash: 1 }, level: 1 }; t('...but not once a skill exists (why timing matters)', aw.canChooseClass(u) === false);
 log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

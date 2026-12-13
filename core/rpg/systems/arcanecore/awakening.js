@@ -70,8 +70,12 @@ function grantPassive(deps, jid, id) {
 function checkUnlocks(deps, jid) {
   const out = [];
   try {
-    const user = deps.economy.getUser(jid); if (!user || !user.core || !user.core.awakened) return out;
-    if (!(user.core.classPending || (user.core.offer && user.core.offer.kind === 'class')) && ensureStarterSkill(user)) { out.push({ type: 'starterSkill' }); deps.economy.scheduleSave(jid); }
+    const user = deps.economy.getUser(jid); if (!user) return out;
+    // anyone who HAS a class holds its starter skill - awakened or not (registration, class reset, admin, trial all hand out classes without awakening).
+    // Never while the class step is still open, so a brand-new player keeps the class choice.
+    const _core = user.core || {};
+    if (user.class && !(_core.classPending || (_core.offer && _core.offer.kind === 'class')) && ensureStarterSkill(user)) { out.push({ type: 'starterSkill' }); deps.economy.scheduleSave(jid); }
+    if (!user.core || !user.core.awakened) return out;
     const st = state(user), snap = deps.arcane.snapshot(user), claimed = Array.isArray(st.stagesClaimed) ? st.stagesClaimed : (st.stagesClaimed = []);
     for (let s = 1; s <= snap.stage.id; s++) {
       if (claimed.includes(s)) continue;
