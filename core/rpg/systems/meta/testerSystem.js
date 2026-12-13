@@ -132,6 +132,23 @@ async function setTestMode(on) {
   );
 }
 
+// ── What the maintenance lock covers ───────────────────────────────────
+// The lock is for the RPG only. The bot-wide account (register, wallet, daily),
+// the casino and the bug report stay open so the bot still works for everyone.
+const LOCK_EXEMPT_CMDS = new Set([
+  'register', 'balance', 'bal', 'history', 'bh', 'daily', 'deposit', 'dep', 'withdraw', 'with',
+  'transfer', 'send', 'loan', 'rob', 'steal', 'rich', 'richest', 'economy', 'invest', 'investment', 'stocks',
+  'lottery', 'lotto', 'bug', 'gamblers',
+  'gamble', 'cf', 'coinflip', 'flip', 'dice', 'roll', 'slots', 'hl', 'bj', 'blackjack', 'roulette', 'roul',
+  'crash', 'mines', 'plinko', 'scratch', 'cups', 'wheel', 'horse', 'rps', 'penalty', 'guess',
+]);
+// ECONOMY-category commands that are RPG-only (RPG coin purse) and stay locked.
+const RPG_ECONOMY_CMDS = new Set([
+  'purse', 'coins', 'pouch', 'cointrade', 'tradecoin', 'givecoin', 'givecoins', 'paycoin', 'sendcoin',
+]);
+function isLockExempt(cmd) { return LOCK_EXEMPT_CMDS.has(String(cmd || '').toLowerCase()); }
+function isRpgEconomyCmd(cmd) { return RPG_ECONOMY_CMDS.has(String(cmd || '').toLowerCase()); }
+
 // ── Permission helper for the maintenance lock ─────────────────────────
 // Returns true if the user can use RPG commands during test mode.
 // Bypasses the lock if user is: Owner, Global Mod, RPG Mod, or Game Tester.
@@ -257,6 +274,8 @@ A single Markdown document, organized by category, every issue accounted for, no
 }
 
 module.exports = {
+  isLockExempt,
+  isRpgEconomyCmd,
   // testers
   loadGameTesters,
   addGameTester,

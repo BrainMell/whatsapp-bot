@@ -11498,7 +11498,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       const prefixPart = botConfig.getPrefix().toLowerCase();
                       const firstWord = words[0].startsWith(prefixPart) ? words[0].slice(prefixPart.length) : (words[0].startsWith('.') ? words[0].slice(1) : words[0]);
                       const RPG_CMDS = new Set(['cointrade', 'tradecoin', 'char', 'character', 'stats', 'kills', 'killcount', 'profile', 'me', 'whois', 'cardstyle', 'setdefaultcard', 'status', 'inventory', 'bag', 'inv', 'dismantle', 'equip', 'unequip', 'use', 'enhance', 'blacksmith', 'repair', 'inspect', 'shop', 'buy', 'recipes', 'craft', 'brew', 'forge', 'cook', 'source', 'mine', 'fish', 'fishing', 'cast', 'hunt', 'hunting', 'skill', 'skills', 'skilltree', 'st', 'abilities', 'allocate', 'classes', 'evolve', 'trial', 'quest', 'solo', 'adventure', 'join', 'stop', 'vote', 'raid', 'dungeon', 'abyss', 'world', 'bounty', 'duel', 'challenge', 'pvp', 'combat', 'summon', 'summons', 'summoncards', 'dragonlord', 'dglord', 'dragongod', 'rune', 'clinic', 'heal', 'health', 'hospital', 'rank', 'adventurer', 'monster', 'handbook', 'guide', 'lore', 'leaderboard', 'lb', 'upgrade', 'claim', 'coll', 'info', 'deck', 't2deck', 't2cdeck', 't2coll', 't2edeck', 't2ecoll', 'buycard', 'eshop', 'sc', 'auction', 'bid', 'lock', 'mergeall', 'merge', 'cs', 'cg', 'cltr', 'scc', 'maker', 'burn', 'accept', 'decline', 'cdeck', 'tokens', 'spin', 'tussle', 'chest', 'event', 'setprice', 'esummon', 'fc', 'spawn', 'listitem', 'unlistitem', 'buyitem', 'itemmarket', 'market', 'purse', 'coins', 'pouch', 'givecoin', 'givecoins', 'paycoin', 'sendcoin', 'balance', 'bal', 'daily', 'register', 'deposit', 'withdraw', 'transfer', 'rob', 'bug', 'rich', 'lottery', 'invest', 'investment', 'gamble', 'slots', 'dice', 'coinflip', 'blackjack', 'roulette', 'plinko', 'wheel', 'crash', 'cups', 'scratch', 'rps', 'horse', 'hl', 'mines', 'penalty', 'guess', 'guild', 'reset', 'handbook', 'tutorial', 'core', 'sigils', 'awaken', 'passive', 'passives']);
-                      const isRpg = RPG_CMDS.has(firstWord.toLowerCase());
+                      const isRpg = RPG_CMDS.has(firstWord.toLowerCase()) && !testerSystem.isLockExempt(firstWord);
                       if (isRpg) {
                         const bypass = await testerSystem.canBypassRpgLock(senderJid, chatId);
                         if (!bypass) {
@@ -11914,14 +11914,18 @@ _💡 Reply with another number from your search list!_`.trim();
                         if (cmdList && cmdList.some(c => c.cmd && c.cmd.toLowerCase() === primaryCmd.toLowerCase())) {
                           // Lock if the command is in any of these user-facing categories:
                           // rpg (RPG + GUILDS + PROGRESSION), cards (CARDS), gambling (GAMBLING).
-                          // ECONOMY category is also locked since it's part of the RPG economy.
+                          // The lock covers the RPG only. The bot-wide account (register, wallet, daily),
+                          // the casino and bug reports stay open; only the RPG coin-purse commands
+                          // inside ECONOMY are locked.
                           if (catName === 'RPG' || catName === 'GUILDS' || catName === 'PROGRESSION'
-                              || catName === 'CARDS' || catName === 'GAMBLING' || catName === 'ECONOMY') {
+                              || catName === 'CARDS'
+                              || (catName === 'ECONOMY' && testerSystem.isRpgEconomyCmd(primaryCmd))) {
                             isRpgCommand = true;
                           }
                           break;
                         }
                       }
+                      if (isRpgCommand && testerSystem.isLockExempt(primaryCmd)) isRpgCommand = false;
                       if (isRpgCommand) {
                         const bypass = await testerSystem.canBypassRpgLock(senderJid, chatId);
                         if (!bypass) {
