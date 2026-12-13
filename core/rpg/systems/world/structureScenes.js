@@ -805,7 +805,8 @@ async function renderStructureCard(o = {}) {
     const isPondView = type === 'pond' && !activity;
     const isHuntView = type === 'hunting' && !activity;
     const seed = isPondView ? hashStr('dockpov-still') : isHuntView ? hashStr('huntpov-still') : hashStr(`${o.seed || 'x'}:${type}`);
-    const key = hashStr(JSON.stringify(['sc3', isPondView ? 'pond_pov' : isHuntView ? 'hunt_pov' : type, lvl, biome, seed, activity, spotlight, tint, phase, o.spec || {}]));
+    const toonName = o.cartoon === false ? 'off' : require('../shared/toonShader').resolve(o.toonStyle).name;
+    const key = hashStr(JSON.stringify(['sc4', toonName, isPondView ? 'pond_pov' : isHuntView ? 'hunt_pov' : type, lvl, biome, seed, activity, spotlight, tint, phase, o.spec || {}]));
     return mediaCache.cached('structcard', key, async () => {
         fonts();
         // Task 25: loot portraits in the result banner — resolved from the
@@ -840,6 +841,11 @@ async function renderStructureCard(o = {}) {
                 dn.light(ctx, sp.x, sp.y + H * 0.02, H * 0.08, warm, phase === 'night' ? 0.3 : 0.15);
                 if (phase === 'night') dn.moonStars(ctx, W, H, { seed: 31, moonX: 0.82, moonY: 0.09, stars: 0 });
             }
+        }
+        // cartoon pass over the SCENE only (panel text is drawn after, so it stays crisp); o.cartoon === false or TOON_STYLE picks the look
+        if (o.cartoon !== false) {
+            const ts = require('../shared/toonShader');
+            ctx.drawImage(ts.toonShade(cv, createCanvas, Object.assign({}, ts.resolve(o.toonStyle).opts, { coast: false, edgeBlur: 2 })), 0, 0);
         }
         // soft vignette so the panel + ribbon always read
         const vg = ctx.createRadialGradient(W / 2, H * 0.42, H * 0.25, W / 2, H * 0.45, H * 0.95);

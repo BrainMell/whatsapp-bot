@@ -37,6 +37,28 @@ function toonShade(src, createCanvas, opts = {}) {
     const d = img.data, N = w * h;
     const lum = new Float32Array(N);
     for (let i = 0, p = 0; i < N; i++, p += 4) lum[i] = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+    // edgeLum: what the Sobel pass reads. With o.edgeBlur > 0 it is a box-blurred copy, so 1-3px seams
+    // (hex-tile joins, grass specks) stop registering as edges while sprite silhouettes still do.
+    let edgeLum = lum;
+    if (o.edgeBlur > 0) {
+        const R = o.edgeBlur, tmp = new Float32Array(N); edgeLum = new Float32Array(N);
+        for (let y = 0; y < h; y++) {
+            let acc = 0; const row = y * w;
+            for (let x = -R; x <= R; x++) acc += lum[row + Math.min(w - 1, Math.max(0, x))];
+            for (let x = 0; x < w; x++) {
+                tmp[row + x] = acc / (2 * R + 1);
+                acc += lum[row + Math.min(w - 1, x + R + 1)] - lum[row + Math.max(0, x - R)];
+            }
+        }
+        for (let x = 0; x < w; x++) {
+            let acc = 0;
+            for (let y = -R; y <= R; y++) acc += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+            for (let y = 0; y < h; y++) {
+                edgeLum[y * w + x] = acc / (2 * R + 1);
+                acc += tmp[Math.min(h - 1, y + R + 1) * w + x] - tmp[Math.max(0, y - R) * w + x];
+            }
+        }
+    }
 
     // coast ink + water-side foam (maps only; scenes pass coast:false)
     let ink = null, foam = null;
@@ -72,8 +94,8 @@ function toonShade(src, createCanvas, opts = {}) {
                 if (cx * cx + cy * cy < (1 - L / 120) * 7) { const k = o.halftone; r *= 1 - k; g *= 1 - k; b *= 1 - k; }
             }
             // ink on strong edges (Sobel on the source luminance)
-            const gx = -lum[i - w - 1] - 2 * lum[i - 1] - lum[i + w - 1] + lum[i - w + 1] + 2 * lum[i + 1] + lum[i + w + 1];
-            const gy = -lum[i - w - 1] - 2 * lum[i - w] - lum[i - w + 1] + lum[i + w - 1] + 2 * lum[i + w] + lum[i + w + 1];
+            const gx = -edgeLum[i - w - 1] - 2 * edgeLum[i - 1] - edgeLum[i + w - 1] + edgeLum[i - w + 1] + 2 * edgeLum[i + 1] + edgeLum[i + w + 1];
+            const gy = -edgeLum[i - w - 1] - 2 * edgeLum[i - w] - edgeLum[i - w + 1] + edgeLum[i + w - 1] + 2 * edgeLum[i + w] + edgeLum[i + w + 1];
             const m = Math.sqrt(gx * gx + gy * gy);
             if (m > o.edge) {
                 const k = Math.min(o.edgeMax, (m - o.edge) / o.edgeSpan);
