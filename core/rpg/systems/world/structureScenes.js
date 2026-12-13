@@ -119,6 +119,8 @@ function drawPanel(ctx, w, h, spec = {}) {
         if (spec.banner.art && spec.banner.art.length) drawLootBanner(ctx, w, h, spec.banner);
         else drawBanner(ctx, w, h, spec.banner);
     }
+    // purchase receipt: the paper note the shopkeeper slides across the counter (receiptPaper.js)
+    if (spec.receipt) { try { require('./receiptPaper').draw(ctx, w, h, spec.receipt); } catch (e) { console.error('[receipt] draw failed:', e.message); } }
     const x0 = 28, pw = w - 56, y0 = h - PANEL_H - 22;
     ctx.save();
     ctx.fillStyle = 'rgba(24,17,10,0.90)'; K.roundRect(ctx, x0, y0, pw, PANEL_H, 18); ctx.fill();
@@ -805,8 +807,11 @@ async function renderStructureCard(o = {}) {
     const isPondView = type === 'pond' && !activity;
     const isHuntView = type === 'hunting' && !activity;
     const seed = isPondView ? hashStr('dockpov-still') : isHuntView ? hashStr('huntpov-still') : hashStr(`${o.seed || 'x'}:${type}`);
-    const toonName = o.cartoon === false ? 'off' : require('../shared/toonShader').resolve(o.toonStyle).name;
-    const key = hashStr(JSON.stringify(['sc4', toonName, isPondView ? 'pond_pov' : isHuntView ? 'hunt_pov' : type, lvl, biome, seed, activity, spotlight, tint, phase, o.spec || {}]));
+    // detailed interiors (owner 2026-12-13): shop, alchemy, blacksmith, med bay and barracks step INSIDE the building.
+    // Hand-inked scenes get the gentler 'classic' toon look (comic+cel posterises them into olive mush); TOON_INTERIOR / o.interiorToonStyle override.
+    const interior = o.interior !== false && !isPondView && !isHuntView && require('./structureInteriors').hasInterior(type);
+    const toonName = o.cartoon === false ? 'off' : require('../shared/toonShader').resolve(interior ? (o.interiorToonStyle || process.env.TOON_INTERIOR || 'classic') : o.toonStyle).name;
+    const key = hashStr(JSON.stringify(['sc5', toonName, interior ? 'interior' : '', isPondView ? 'pond_pov' : isHuntView ? 'hunt_pov' : type, lvl, biome, seed, activity, spotlight, tint, phase, o.spec || {}]));
     return mediaCache.cached('structcard', key, async () => {
         fonts();
         // Task 25: loot portraits in the result banner — resolved from the
@@ -824,6 +829,8 @@ async function renderStructureCard(o = {}) {
             require('./dockPov').paintStill(ctx, W, H, { biome, lvl, phase });
         } else if (isHuntView) {
             await require('./huntPov').paintStill(ctx, W, H, { biome, lvl, phase });
+        } else if (interior) {
+            require('./structureInteriors').paint(ctx, W, H, type, { lvl, seed: hashStr(`${o.seed || 'x'}:${type}`), activity, tint, phase });
         } else {
             const { w, cen, focus } = buildScene(type, lvl, biome, seed, { activity, spotlight, tint });
             const bi = (K.biomeInfo('iso').biomes || {})[biome];
@@ -845,7 +852,7 @@ async function renderStructureCard(o = {}) {
         // cartoon pass over the SCENE only (panel text is drawn after, so it stays crisp); o.cartoon === false or TOON_STYLE picks the look
         if (o.cartoon !== false) {
             const ts = require('../shared/toonShader');
-            ctx.drawImage(ts.toonShade(cv, createCanvas, Object.assign({}, ts.resolve(o.toonStyle).opts, { coast: false, edgeBlur: 2 })), 0, 0);
+            ctx.drawImage(ts.toonShade(cv, createCanvas, Object.assign({}, ts.resolve(interior ? (o.interiorToonStyle || process.env.TOON_INTERIOR || 'classic') : o.toonStyle).opts, { coast: false, edgeBlur: 2 })), 0, 0);
         }
         // soft vignette so the panel + ribbon always read
         const vg = ctx.createRadialGradient(W / 2, H * 0.42, H * 0.25, W / 2, H * 0.45, H * 0.95);
