@@ -8595,6 +8595,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
               // socket explicitly so the existing close handler reconnects.
               global.waWatchSocks = global.waWatchSocks || new Map();
               global.waWatchSocks.set(BOT_ID, sock);
+              try { const _dg = require('./utils/deafSocketGuard'); _dg.onOpen(BOT_ID); _dg.arm(() => global.waWatchSocks); } catch (e) { console.error('[deaf-guard] arm failed (non-fatal):', e.message); }
               global.waWatchLastForce = global.waWatchLastForce || {}; // per-bot forced-reconnect rate limiter
               global.waLastInbound = global.waLastInbound || {};
               if (!global.waLastInbound[BOT_ID]) global.waLastInbound[BOT_ID] = Date.now();
@@ -9646,6 +9647,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
               } catch (_) {}
               recordUpsert(BOT_ID);
               global.waLastInbound[BOT_ID] = Date.now(); // 🛡️ watchdog liveness clock (real messages only — see note at handler top)
+              try { const _mt = Number(typeof m.messageTimestamp === 'number' ? m.messageTimestamp : (m.messageTimestamp && m.messageTimestamp.low) || m.messageTimestamp) * 1000; if (!_mt || Date.now() - _mt < 120000) require('./utils/deafSocketGuard').noteLive(BOT_ID); } catch (_) {}
               // 🛡️ 2026-12-05: share the inbound stamp fleet-wide. Bots are
               // SEPARATE pm2 processes — in-process globals can't see siblings,
               // so the delivery-starvation watchdog reads these shared keys
