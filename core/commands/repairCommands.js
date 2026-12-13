@@ -24,7 +24,7 @@ const CONDITION_ICONS = {
 // returns null on any failure so the caller falls back to the text flow.
 async function smithCard(userId, banner, activity = 'browse') {
     try {
-        return await require('../rpg/systems/homestead/baseBuilder').zoomForCommand({ userId, prefix: getPrefix() }, 'blacksmith', { activity, banner });
+        return await require('../rpg/systems/homestead/baseBuilder').zoomForCommand({ senderJid: userId, userId, prefix: getPrefix() }, 'blacksmith', { activity, banner });
     } catch (e) { return null; }
 }
 const _cardOk = (c) => c && c.buffer && c.buffer.length > 500;

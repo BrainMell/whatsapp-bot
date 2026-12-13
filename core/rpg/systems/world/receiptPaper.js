@@ -5,7 +5,7 @@
 //  that image card and add a paper pop up with info"). Drawn over the shop
 //  scene by structureScenes.drawPanel when spec.receipt is present.
 //
-//  receipt: { name, rarity, desc, price, qty, id, kind, note, buyer }
+//  receipt: { name, rarity, desc, price, qty, id, kind, note, buyer, title, stamp, priceLabel, qtyLabel }  (the last four relabel it for crafting)
 //  Everything is plain text; the icon is a procedural prop picked from the
 //  item's id/kind so it never depends on art files existing.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -80,7 +80,7 @@ function draw(ctx, W, H, r = {}) {
 
     // header
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillStyle = '#5a3416'; c.font = '27px "Cinzel Deco", Cinzel'; c.fillText('RECEIPT OF SALE', pw / 2, 52);
+    c.fillStyle = '#5a3416'; c.font = '27px "Cinzel Deco", Cinzel'; c.fillText(String(r.title || 'RECEIPT OF SALE').slice(0, 20), pw / 2, 52);
     c.strokeStyle = 'rgba(120,80,30,0.7)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(60, 76); c.lineTo(pw - 60, 76); c.stroke();
     c.fillStyle = 'rgba(120,80,30,0.7)'; c.beginPath(); c.arc(pw / 2, 76, 4, 0, Math.PI * 2); c.fill();
 
@@ -107,7 +107,7 @@ function draw(ctx, W, H, r = {}) {
     const ry = 326 + Math.max(1, dl.length) * 25 + 10;
     c.strokeStyle = 'rgba(90,52,22,0.7)'; c.lineWidth = 2; c.setLineDash([2, 6]); c.lineCap = 'round'; c.beginPath(); c.moveTo(40, ry); c.lineTo(pw - 40, ry); c.stroke(); c.setLineDash([]);
     c.textAlign = 'left'; c.font = '17px Medieval'; c.fillStyle = '#7a5428';
-    c.fillText('QUANTITY', 44, ry + 26); c.fillText('PRICE PAID', 44, ry + 58);
+    c.fillText(String(r.qtyLabel || 'QUANTITY').slice(0, 14), 44, ry + 26); c.fillText(String(r.priceLabel || 'PRICE PAID').slice(0, 14), 44, ry + 58);
     c.textAlign = 'right'; c.font = '22px Cinzel'; c.fillStyle = '#3a2210';
     c.fillText(`${r.qty || 1}`, pw - 44, ry + 26); c.fillText(String(r.price || '—').slice(0, 20), pw - 44, ry + 58);
 
@@ -116,7 +116,7 @@ function draw(ctx, W, H, r = {}) {
     c.fillText(String(r.note || 'Thank you — come again!').slice(0, 40), pw / 2 - 36, ph - 44);
 
     // PAID stamp
-    c.save(); c.translate(96, 196); c.rotate(-0.3); c.strokeStyle = 'rgba(190,40,40,0.82)'; c.fillStyle = 'rgba(190,40,40,0.82)'; c.lineWidth = 5; KT.rr(c, -64, -26, 128, 52, 8); c.stroke(); c.lineWidth = 2; KT.rr(c, -58, -20, 116, 40, 5); c.stroke(); c.font = '34px "Cinzel Deco", Cinzel'; c.textAlign = 'center'; c.fillText('PAID', 0, 3); c.restore();
+    c.save(); c.translate(96, 196); c.rotate(-0.3); c.strokeStyle = 'rgba(190,40,40,0.82)'; c.fillStyle = 'rgba(190,40,40,0.82)'; c.lineWidth = 5; KT.rr(c, -64, -26, 128, 52, 8); c.stroke(); c.lineWidth = 2; KT.rr(c, -58, -20, 116, 40, 5); c.stroke(); const _st = String(r.stamp || 'PAID').toUpperCase().slice(0, 8); let _fs = 34; c.font = `${_fs}px "Cinzel Deco", Cinzel`; while (_fs > 16 && c.measureText(_st).width > 100) { _fs -= 2; c.font = `${_fs}px "Cinzel Deco", Cinzel`; } c.textAlign = 'center'; c.fillText(_st, 0, Math.round(_fs / 11)); c.restore();
 
     // wax seal
     c.save(); c.translate(pw - 72, ph - 66); const wg = c.createRadialGradient(-6, -6, 3, 0, 0, 34); wg.addColorStop(0, '#e24a4a'); wg.addColorStop(1, '#8a1a1a'); c.fillStyle = wg; c.beginPath(); for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, rr2 = 32 + (i % 2) * 5; c.lineTo(Math.cos(a) * rr2, Math.sin(a) * rr2); } c.closePath(); c.fill(); c.strokeStyle = 'rgba(50,8,8,0.9)'; c.lineWidth = 2.4; c.stroke(); c.strokeStyle = 'rgba(255,200,200,0.5)'; c.lineWidth = 2.4; c.beginPath(); c.arc(0, 0, 20, 0, Math.PI * 2); c.stroke(); c.fillStyle = 'rgba(255,214,214,0.8)'; c.font = '22px "Cinzel Deco", Cinzel'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('M', 0, 2); c.restore();

@@ -974,6 +974,24 @@ async function craftItem(sock, chatId, senderJid, recipeId, categoryFilter = 'CR
             const nickname = economyUser.nickname || economy.getDisplayName(senderJid);
             const currency = getCurrency();
             
+            // the station itself: a brew/forge shows the player's own Alchemy Centre / Blacksmith with the paper note over it (null when they have no base -> the old card)
+            const _station = categoryFilter === 'BREWING' ? { type: 'alchemy', activity: 'brewing', title: 'BREW COMPLETE', stamp: 'BREWED' } : (categoryFilter === 'FORGE' ? { type: 'blacksmith', activity: 'forging', title: 'FORGE COMPLETE', stamp: 'FORGED' } : null);
+            if (_station) {
+                try {
+                    const _res = recipe && recipe.result ? (require('../rpg/systems/inventory/lootSystem').getItemInfo(typeof recipe.result === 'string' ? recipe.result : (recipe.result.id || recipe.result.itemId)) || {}) : {};
+                    const _gold = Number(recipe && (recipe.goldCost || recipe.cost || 0)) || 0;
+                    const _sc = await require('../rpg/systems/homestead/baseBuilder').zoomForCommand({ senderJid, prefix: getPrefix() }, _station.type, {
+                        activity: _station.activity,
+                        banner: { head: _station.title, lines: [String(recipe?.name || input).slice(0, 56)] },
+                        receipt: { id: _res.id || (recipe && recipe.id) || input, name: recipe?.name || _res.name || input, kind: recipe?.category || _res.type, rarity: _res.rarity || recipe?.rarity || 'COMMON', desc: String(_res.description || _res.desc || recipe?.description || ''), qty: 1, title: _station.title, stamp: _station.stamp, priceLabel: 'COST', price: _gold > 0 ? economy.formatCoins(_gold) : 'Materials', note: 'A fine piece of work!' },
+                    });
+                    if (_sc && _sc.buffer && _sc.buffer.length > 500) {
+                        await sock.sendMessage(chatId, { image: _sc.buffer, caption: result.message });
+                        if (result.loreDrop) { try { await require('../rpg/systems/shared/loreDrops').sendOwn(sock, chatId, result.loreDrop); } catch (e) {} }
+                        return;
+                    }
+                } catch (e) { console.warn('[craft] station card failed, using the transaction card:', e.message); }
+            }
             const cardType = categoryFilter === 'BREWING' ? 'BREW' : (categoryFilter === 'COOKING' ? 'COOK' : (categoryFilter === 'FORGE' ? 'FORGE' : 'CRAFT'));
             
             const imgBuf = await goService.generateTransactionCard({
