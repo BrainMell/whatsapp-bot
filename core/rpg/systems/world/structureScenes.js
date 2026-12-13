@@ -841,6 +841,7 @@ async function renderStructureCard(o = {}) {
             // structure's own windows/forge/cauldron glow through the dark.
             const dn = require('../shared/dayNight');
             dn.grade(ctx, W, H, phase);
+            require('./stylize').cartoon(ctx, 0, 0, W, H - PANEL_H);
             if (phase === 'night' || phase === 'dusk') {
                 const sp = w.proj(cen.x, cen.z, 1.4);
                 const warm = type === 'blacksmith' ? '#ff9a4a' : type === 'alchemy' ? '#8ee08e' : '#ffcf7a';

@@ -20,6 +20,7 @@ const PRESETS = {
     // chunky pixel identity (opt-in)
     // conquest: real 3D hex world + pixel shader over the environment (chunky 3px pixels, palette-posterised, ink edges)
     conquest: { outline: { px: 3, color: INK }, posterize: { levels: 7, mix: 0.5 }, grade: { contrast: 1.08, sat: 0.8, warm: 0.0, leaf: 0.4, cel: 5, celMix: 0.9 }, shadeBand: { below: 0.34, dark: 0.16 }, edge: { thick: 1, thresh: 0.5, color: INK, strength: 0.4 }, pixel: 3 },
+    cartoon: { smooth: 0.5, outline: { px: 2.4, color: INK }, posterize: { levels: 6, mix: 0.55 }, grade: { contrast: 1.1, sat: 1.28, warm: 0.01, cel: 4, celMix: 0.85 }, shadeBand: null, edge: { thick: 1, thresh: 0.2, color: INK, strength: 0.85 }, pixel: 0 },
     pixel: { outline: { px: 3, color: INK }, posterize: { levels: 6, mix: 0.6 }, grade: { contrast: 1.08, sat: 1.15, warm: 0.02 }, shadeBand: { below: 0.34, dark: 0.2 }, edge: { thick: 1, thresh: 0.2, color: INK, strength: 0.9 }, pixel: 2 },
 };
 const preset = (p) => (typeof p === 'string' ? PRESETS[p] : p) || PRESETS.aldafold;
@@ -47,6 +48,7 @@ function drawOutlined(ctx, img, x, y, w, h, o = {}) {
 function grade(cv, p) {
     if (!ON) return cv; p = preset(p); const W = cv.width, H = cv.height; let ctx = cv.getContext('2d');
     if (p.pixel > 1) { const s = createCanvas(Math.ceil(W / p.pixel), Math.ceil(H / p.pixel)), sx = s.getContext('2d'); sx.imageSmoothingEnabled = true; sx.drawImage(cv, 0, 0, s.width, s.height); ctx.save(); ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, W, H); ctx.drawImage(s, 0, 0, W, H); ctx.restore(); }
+    if (p.smooth) { const k = p.smooth, s = createCanvas(Math.max(8, Math.round(W * k)), Math.max(8, Math.round(H * k))), sx = s.getContext('2d'); sx.imageSmoothingEnabled = true; sx.imageSmoothingQuality = 'high'; sx.drawImage(cv, 0, 0, s.width, s.height); ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.clearRect(0, 0, W, H); ctx.drawImage(s, 0, 0, W, H); ctx.restore(); }
     const id = ctx.getImageData(0, 0, W, H), d = id.data; const g = p.grade || {}, ps = p.posterize, sb = p.shadeBand; const L = ps ? ps.levels - 1 : 0;
     for (let i = 0, n = W * H; i < n; i++) {
         const o = i * 4; if (d[o + 3] === 0) continue; let r = d[o] / 255, gg = d[o + 1] / 255, b = d[o + 2] / 255;
@@ -74,4 +76,14 @@ function edgePass(id, W, H, e) {
     for (let i = 0; i < W * H; i++) { const m = out[i]; if (m > 0 && d[i * 4 + 3] > 0) { d[i * 4] += (ink[0] - d[i * 4]) * m; d[i * 4 + 1] += (ink[1] - d[i * 4 + 1]) * m; d[i * 4 + 2] += (ink[2] - d[i * 4 + 2]) * m; } }
 }
 const hex = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
-module.exports = { ON, INK, PRESETS, preset, outlined, drawOutlined, grade };
+/** cartoon-shade a rectangle of an existing context (device pixels) in place: flat cel colour + ink lines. */
+function cartoon(ctx, x, y, w, h, name = 'cartoon') {
+    if (!ON) return;
+    const t = ctx.getTransform ? ctx.getTransform() : null; const sx = t ? t.a : 1, sy = t ? t.d : 1, tx = t ? t.e : 0, ty = t ? t.f : 0;
+    const X = Math.max(0, Math.round(x * sx + tx)), Y = Math.max(0, Math.round(y * sy + ty)), cw = ctx.canvas.width, ch = ctx.canvas.height;
+    const W = Math.min(cw - X, Math.round(w * sx)), H = Math.min(ch - Y, Math.round(h * sy)); if (W < 8 || H < 8) return;
+    const tmp = createCanvas(W, H), c2 = tmp.getContext('2d'); c2.drawImage(ctx.canvas, X, Y, W, H, 0, 0, W, H);
+    const p = Object.assign({}, preset(name)); if (W > 1400) p.edge = Object.assign({}, p.edge, { thick: 2 });
+    grade(tmp, p); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(X, Y, W, H); ctx.drawImage(tmp, X, Y); ctx.restore();
+}
+module.exports = { ON, INK, PRESETS, preset, outlined, drawOutlined, grade, cartoon };

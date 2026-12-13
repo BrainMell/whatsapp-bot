@@ -583,6 +583,7 @@ async function composeHunt({ biome = 'isle', lvl = 1, phase = null, band = 'low'
             c2.drawImage(base.imgs[i], 0, 0, base.gw, base.gh);
             dockPov.paintCelestial(c2, base.gw, base.gh, i / FRAMES, phase, { glitter: false, occluder: OCC });
             dayNight.grade(c2, base.gw, base.gh, phase);
+            require('./stylize').cartoon(c2, 0, 0, base.gw, base.gh);
             if (phase === 'night' || phase === 'dusk') {
                 const A = campAnchors(base.gw, base.gh);
                 dayNight.light(c2, A.fire.x, A.fire.y, base.gh * 0.13, '#ffb45a', phase === 'night' ? 0.6 : 0.34);
@@ -655,6 +656,7 @@ async function paintStill(ctx, w, h, { biome = 'isle', lvl = 1, phase = null } =
     blitWildlife(ctx, w, h, 0, sheet, { biome, lvl });
     dockPov.paintCelestial(ctx, w, h, 0, phase, { glitter: false, occluder: huntOccluder(w, h, biome, lvl) });
     dayNight.grade(ctx, w, h, phase);
+    require('./stylize').cartoon(ctx, 0, 0, w, h);
     if (phase === 'night' || phase === 'dusk') {
         const A = campAnchors(w, h);
         dayNight.light(ctx, A.fire.x, A.fire.y, h * 0.13, '#ffb45a', phase === 'night' ? 0.6 : 0.34);

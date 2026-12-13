@@ -103,6 +103,7 @@ async function renderLegacyChart(o = {}) {
         // Task 21: the legacy chart wears the hour too (pins + emblems drawn
         // after, so they stay bright markers in the dark)
         require('../shared/dayNight').grade(ctx, W, H, require('../shared/dayNight').phaseAt());
+        require('./stylize').cartoon(ctx, 0, 0, W, H);
 
         const gName = o.guildName || null;
         if (gName) {

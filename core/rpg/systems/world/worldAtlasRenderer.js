@@ -349,6 +349,7 @@ const dayNight = require('../shared/dayNight');
         // frame so the parchment, plates and rosters stay readable). At night
         // the moon rises over Aldafold and the sea goes deep-blue moonlit.
         dayNight.grade(ctx, MW, MH, dnPhase, { x: mx, y: my, w: MW, h: MH });
+        require('./stylize').cartoon(ctx, mx, my, MW, MH);
         if (dnPhase === 'night' || dnPhase === 'dusk') {
             dayNight.moonStars(ctx, MW, MH, { seed: 41, moonX: 0.86, moonY: 0.1, stars: Math.round(18 * MW / 1000), mr: 13, starAlpha: 0.8, skyH: 0.45 });
             ctx.save(); ctx.translate(mx, my); ctx.beginPath(); ctx.rect(0, 0, MW, MH); ctx.clip();
