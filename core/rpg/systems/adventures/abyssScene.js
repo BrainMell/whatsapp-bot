@@ -2233,6 +2233,23 @@ async function renderAbyssCombat(state, { phase = 'START', turnInfo = null, turn
         });
         // #13: TURN boards speak the battle-card hit language (slash + impact + number / whiff / heal)
         if (phase === 'TURN' && turnInfo) _paintHitFx(ctx, plan, turnInfo);
+        // 2026-12-13: summon-card deck + passive slots. The regular combat card paints this tray
+        // (combatCardNode) but the Abyss board never did, so players could not see their hand.
+        // Same painter, same data (state IS the combat state), scaled from the HUD's 1024-wide
+        // design space onto this canvas and parked to the right of the player plate.
+        try {
+            const src = (state.players || [])[0];
+            if (src && src.jid) {
+                const hud = require('../combat/combatHud');
+                const sc = require('../summonCards');
+                const entries = sc.handEntries(src.jid, state, src);
+                const pids = hud.passiveIdsFor(src);
+                if ((entries && entries.length) || (pids && pids.length)) {
+                    const sK = W / hud.DW;
+                    await hud.drawDeckTray(ctx, entries || [], sK, 410 / sK, H / sK - 96 - 6, (W - 18) / sK, pids, null);
+                }
+            }
+        } catch (e) { console.warn('[AbyssScene] deck tray skipped:', e && e.message); }
         const buffer = c.toBuffer('image/png');
 
         const combatIntegration = require('../combat/combatIntegration');
