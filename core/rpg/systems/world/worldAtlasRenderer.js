@@ -277,6 +277,60 @@ const _memo = new Map();
 // three unqueued canvas jobs pushed RSS through the pm2 430M ceiling on a
 // 952MB box (memory kill mid-command, no JS stack). Memo hits pay only a
 // fast queue slot; a queue rejection → null → caller's legacy-chart fallback.
+// ── cartoon (toon) shader ────────────────────────────────────────────────
+// Post-process for the baked terrain canvas: flat colour bands (partial
+// posterize so the tree/rock sprites keep their detail), a slight saturation
+// lift, a heavy ink line along every coast, a pale foam line on the water side
+// of it, and thin ink on strong interior edges. Land vs sea is read from the
+// pixels (water is the blue-dominant stuff, incl. the turquoise shallows), so
+// it needs no knowledge of the hex grid. Pure function of the canvas.
+function cartoonShade(src, createCanvas, opts = {}) {
+    const w = src.width, h = src.height;
+    const levels = opts.levels || 12, mix = opts.mix == null ? 0.55 : opts.mix, sat = opts.sat || 1.12;
+    const img = src.getContext('2d').getImageData(0, 0, w, h);
+    const d = img.data, N = w * h;
+    const lum = new Float32Array(N), sea = new Uint8Array(N);
+    for (let i = 0, p = 0; i < N; i++, p += 4) {
+        const r = d[p], g = d[p + 1], b = d[p + 2];
+        lum[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+        sea[i] = (b > r + 38 && b > 110) ? 1 : 0;
+    }
+    // coast (ink) and foam (water side, a few px out) masks
+    const ink = new Uint8Array(N), foam = new Uint8Array(N);
+    const T = 2, F = 7;
+    for (let y = F; y < h - F; y++) {
+        for (let x = F; x < w - F; x++) {
+            const i = y * w + x, s0 = sea[i];
+            if (s0 !== sea[i + T] || s0 !== sea[i + T * w]) { ink[i] = 1; ink[i + 1] = 1; ink[i + w] = 1; ink[i + w + 1] = 1; }
+            if (s0 && (!sea[i + F] || !sea[i - F] || !sea[i + F * w] || !sea[i - F * w])) foam[i] = 1;
+        }
+    }
+    const q = (levels - 1) / 255;
+    for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+            const i = y * w + x, p = i * 4;
+            let r = d[p], g = d[p + 1], b = d[p + 2];
+            // posterize (blend with the original) + saturation lift
+            r = r * (1 - mix) + Math.round(r * q) / q * mix;
+            g = g * (1 - mix) + Math.round(g * q) / q * mix;
+            b = b * (1 - mix) + Math.round(b * q) / q * mix;
+            const L = 0.299 * r + 0.587 * g + 0.114 * b;
+            r = L + (r - L) * sat; g = L + (g - L) * sat; b = L + (b - L) * sat;
+            // thin ink on strong interior edges (Sobel on luminance)
+            const gx = -lum[i - w - 1] - 2 * lum[i - 1] - lum[i + w - 1] + lum[i - w + 1] + 2 * lum[i + 1] + lum[i + w + 1];
+            const gy = -lum[i - w - 1] - 2 * lum[i - w] - lum[i - w + 1] + lum[i + w - 1] + 2 * lum[i + w] + lum[i + w + 1];
+            const m = Math.sqrt(gx * gx + gy * gy);
+            if (m > 70) { const k = Math.min(0.42, (m - 70) / 260); r *= 1 - k; g *= 1 - k; b *= 1 - k; }
+            if (foam[i] && !ink[i]) { r += (238 - r) * 0.30; g += (250 - g) * 0.30; b += (255 - b) * 0.30; }
+            if (ink[i]) { r = r * 0.12 + 16 * 0.88; g = g * 0.12 + 28 * 0.88; b = b * 0.12 + 44 * 0.88; }
+            d[p] = r < 0 ? 0 : r > 255 ? 255 : r; d[p + 1] = g < 0 ? 0 : g > 255 ? 255 : g; d[p + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+        }
+    }
+    const out = createCanvas(w, h);
+    out.getContext('2d').putImageData(img, 0, 0);
+    return out;
+}
+
 async function renderWorldAtlas(o = {}) {
     return renderQueue.run('bake:world-atlas', () => renderWorldAtlasUnqueued(o), { timeoutMs: 60000 });
 }
@@ -330,7 +384,8 @@ const dayNight = require('../shared/dayNight');
         const mx = PAD, my = TITLE_H;
         ctx.save(); ctx.shadowColor = 'rgba(40,24,8,0.45)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
         ctx.fillStyle = '#2f86c4'; ctx.fillRect(mx - 6, my - 6, MW + 12, MH + 12); ctx.restore();
-        ctx.drawImage(t.canvas, mx, my);
+        // toon pass over the baked terrain (o.cartoon === false keeps the old painted look)
+        ctx.drawImage(o.cartoon === false ? t.canvas : cartoonShade(t.canvas, createCanvas), mx, my);
         // sea vignette + a few soft wave strokes
         const vg = ctx.createRadialGradient(mx + MW / 2, my + MH / 2, MH * 0.35, mx + MW / 2, my + MH / 2, MW * 0.78);
         vg.addColorStop(0, 'rgba(10,40,90,0)'); vg.addColorStop(1, 'rgba(10,30,70,0.38)');
