@@ -20,10 +20,12 @@ const PRESETS = {
     storybook: { levels: 16, mix: 0.42, sat: 1.08, edge: 84, edgeMax: 0.22, edgeSpan: 320, tint: [255, 236, 206, 0.09] },
     // comic-book: strong black ink + halftone dots in the shadows
     comic: { levels: 6, mix: 0.8, sat: 1.3, edge: 48, edgeMax: 0.78, edgeSpan: 170, ink: [8, 8, 14], halftone: 0.30 },
+    // comic ink + cel bands: hard 5-tone cel shading, heavy black outlines, light halftone in the shadows
+    comiccel: { levels: 5, mix: 0.9, sat: 1.28, edge: 52, edgeMax: 0.7, edgeSpan: 180, ink: [8, 8, 14], halftone: 0.2 },
     // pastel wash: lifted, slightly desaturated, light lines
     pastel: { levels: 10, mix: 0.5, sat: 0.92, edge: 80, edgeMax: 0.2, edgeSpan: 300, lift: 22, tint: [255, 245, 238, 0.06] },
 };
-const DEFAULT_STYLE = 'classic';
+const DEFAULT_STYLE = 'comiccel';   // owner pick (comic + cel); TOON_STYLE=<name> still overrides
 
 function resolve(name) {
     const key = String(name || process.env.TOON_STYLE || DEFAULT_STYLE).toLowerCase();

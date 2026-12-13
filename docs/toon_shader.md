@@ -2,7 +2,7 @@
 
 **Code:** `core/rpg/systems/shared/toonShader.js` · used by `world/worldAtlasRenderer.js` (world map) and `world/structureScenes.js` (every structure card: `.j shop`, mines, barracks, …).
 
-Looks (`PRESETS`): `classic` (default), `bold`, `cel`, `storybook`, `comic`, `pastel`.
+Looks (`PRESETS`): `comiccel` (default, owner pick: comic ink + cel bands), `classic`, `bold`, `cel`, `storybook`, `comic`, `pastel`.
 
 - Pick one globally with the env var `TOON_STYLE=<name>`, or per call with `toonStyle: '<name>'`.
 - `cartoon: false` on a render call turns the pass off.
