@@ -312,4 +312,37 @@ function sprite(c, name, x, y, scale = 8, o = {}) {
     return { w, h, top: y - h };
 }
 
-module.exports = { sprite, mulberry32, tone, rgba, rr, glow, dropShadow, vgrad, plankWall, stoneWall, plankFloor, flagFloor, lightShafts, dust, sparkle, lantern, bottle, scroll, bookStack, helmet, shield, sword, barrel, crate, sack, coinPile, chest, npc, cat, counter, vignette };
+
+// ── pack tiles for the room BACKGROUNDS (same CC0 Dungeon Crawl set, core/rpgasset/interior_tiles/) ───────────
+const _tileCache = new Map();
+function _tilePattern(c, name, scale) {
+    const key = name + '@' + scale; let p = _tileCache.get(key);
+    if (p === undefined) {
+        p = null;
+        try {
+            const { Image, createCanvas } = require('canvas'); const img = new Image();
+            img.src = require('fs').readFileSync(require('path').join(__dirname, '..', '..', '..', 'rpgasset', 'interior_tiles', name + '.png'));
+            const cv = createCanvas(img.width * scale, img.height * scale), x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0, cv.width, cv.height); p = cv;
+        } catch (e) { p = null; }
+        _tileCache.set(key, p);
+    }
+    return p ? c.createPattern(p, 'repeat') : null;
+}
+/** back wall from a tile; returns false when the tile is missing so the caller can fall back to the drawn wall */
+function tileWall(c, name, x, y, w, h, o = {}) {
+    const pat = _tilePattern(c, name, o.scale || 3); if (!pat) return false;
+    c.save(); c.fillStyle = pat; c.fillRect(x, y, w, h);
+    if (o.tint) { c.fillStyle = o.tint; c.fillRect(x, y, w, h); }
+    const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, 'rgba(0,0,0,0.42)'); g.addColorStop(0.55, 'rgba(0,0,0,0.1)'); g.addColorStop(1, 'rgba(0,0,0,0.3)');
+    c.fillStyle = g; c.fillRect(x, y, w, h); c.restore(); return true;
+}
+function tileFloor(c, name, W, y0, y1, o = {}) {
+    const pat = _tilePattern(c, name, o.scale || 3); if (!pat) return false;
+    c.save(); c.fillStyle = pat; c.fillRect(0, y0, W, y1 - y0);
+    if (o.tint) { c.fillStyle = o.tint; c.fillRect(0, y0, W, y1 - y0); }
+    const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, 'rgba(0,0,0,0.5)'); g.addColorStop(0.35, 'rgba(0,0,0,0.12)'); g.addColorStop(1, 'rgba(0,0,0,0.05)');
+    c.fillStyle = g; c.fillRect(0, y0, W, y1 - y0);
+    c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(0, y0 - 3, W, 6); c.restore(); return true;
+}
+
+module.exports = { tileWall, tileFloor, sprite, mulberry32, tone, rgba, rr, glow, dropShadow, vgrad, plankWall, stoneWall, plankFloor, flagFloor, lightShafts, dust, sparkle, lantern, bottle, scroll, bookStack, helmet, shield, sword, barrel, crate, sack, coinPile, chest, npc, cat, counter, vignette };

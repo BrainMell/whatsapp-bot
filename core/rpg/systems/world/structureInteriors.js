@@ -145,10 +145,10 @@ function price(c, x, y, txt, rot = 0) { c.save(); c.translate(x, y); c.rotate(ro
 function paintShop(c, W, H, o) {
     const lvl = o.lvl, rng = mulberry32(o.seed + 1);
     const WALL = 470;
-    KT.plankWall(c, 0, 0, W, WALL, '#8a5a30', o.seed, 62);
+    if (!KT.tileWall(c, 'shop_wall', 0, 0, W, WALL, { tint: 'rgba(120,70,20,0.18)' })) KT.plankWall(c, 0, 0, W, WALL, '#8a5a30', o.seed, 62);
     // plaster band + dado
     c.fillStyle = 'rgba(70,40,16,0.35)'; c.fillRect(0, WALL - 70, W, 70); c.fillStyle = 'rgba(255,225,170,0.15)'; c.fillRect(0, WALL - 72, W, 4);
-    KT.plankFloor(c, W, WALL, H, '#7a4c26', o.seed + 2, WALL - 380);
+    if (!KT.tileFloor(c, 'shop_floor', W, WALL, H, { tint: 'rgba(90,50,10,0.3)' })) KT.plankFloor(c, W, WALL, H, '#7a4c26', o.seed + 2, WALL - 380);
     c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(0, WALL - 6, W, 14);
     beams(c, W, 0);
     // window + light
@@ -210,9 +210,9 @@ function paintShop(c, W, H, o) {
 function paintAlchemy(c, W, H, o) {
     const lvl = o.lvl, rng = mulberry32(o.seed + 3), liquid = o.tint || '#7ce07c';
     const WALL = 480;
-    KT.stoneWall(c, 0, 0, W, WALL, '#4b4a5e', o.seed, 104, 50);
+    if (!KT.tileWall(c, 'alchemy_wall', 0, 0, W, WALL, { tint: 'rgba(40,30,90,0.32)' })) KT.stoneWall(c, 0, 0, W, WALL, '#4b4a5e', o.seed, 104, 50);
     c.fillStyle = 'rgba(30,20,60,0.35)'; c.fillRect(0, 0, W, WALL);
-    KT.flagFloor(c, W, WALL, H, '#4a4660', o.seed + 2);
+    if (!KT.tileFloor(c, 'alchemy_floor', W, WALL, H, { tint: 'rgba(50,30,90,0.25)' })) KT.flagFloor(c, W, WALL, H, '#4a4660', o.seed + 2);
     beams(c, W, 0, '#2f2a3a');
     // round window w/ moon
     c.save(); c.beginPath(); c.arc(1120, 180, 92, 0, Math.PI * 2); c.save(); c.clip(); const sg = c.createLinearGradient(0, 90, 0, 270); sg.addColorStop(0, '#16224a'); sg.addColorStop(1, '#4a3a8a'); c.fillStyle = sg; c.fillRect(1020, 80, 200, 200); c.fillStyle = '#fdf6d0'; c.beginPath(); c.arc(1150, 150, 34, 0, Math.PI * 2); c.fill(); c.fillStyle = '#16224a'; c.beginPath(); c.arc(1164, 142, 28, 0, Math.PI * 2); c.fill(); for (let i = 0; i < 14; i++) KT.sparkle(c, 1030 + rng() * 180, 90 + rng() * 170, 2 + rng() * 2.5, '#fff'); c.restore(); c.strokeStyle = '#2a2236'; c.lineWidth = 16; c.stroke(); c.strokeStyle = 'rgba(8,4,12,0.9)'; c.lineWidth = 3; c.stroke(); c.lineWidth = 9; c.strokeStyle = '#2a2236'; c.beginPath(); c.moveTo(1120, 88); c.lineTo(1120, 272); c.moveTo(1028, 180); c.lineTo(1212, 180); c.stroke(); c.restore();
@@ -256,9 +256,9 @@ function rgbaHex(h, a) { return rgba(h, a); }
 function paintBlacksmith(c, W, H, o) {
     const lvl = o.lvl, rng = mulberry32(o.seed + 5), forging = o.activity === 'forging' || o.activity === 'repair';
     const WALL = 480;
-    KT.stoneWall(c, 0, 0, W, WALL, '#5f544a', o.seed, 108, 52);
+    if (!KT.tileWall(c, 'blacksmith_wall', 0, 0, W, WALL, { tint: 'rgba(90,50,20,0.28)' })) KT.stoneWall(c, 0, 0, W, WALL, '#5f544a', o.seed, 108, 52);
     c.fillStyle = 'rgba(20,10,4,0.4)'; c.fillRect(0, 0, W, WALL);
-    KT.flagFloor(c, W, WALL, H, '#4d433a', o.seed + 2);
+    if (!KT.tileFloor(c, 'blacksmith_floor', W, WALL, H, { tint: 'rgba(80,50,30,0.3)' })) KT.flagFloor(c, W, WALL, H, '#4d433a', o.seed + 2);
     beams(c, W, 0, '#3a2a1c');
     forge(c, 470, 150, 460, 330, forging ? 1.3 : 1);
     // tool wall
@@ -290,9 +290,9 @@ function paintBlacksmith(c, W, H, o) {
 function paintMedbay(c, W, H, o) {
     const lvl = o.lvl, rng = mulberry32(o.seed + 7), healing = o.activity === 'healing';
     const WALL = 470;
-    KT.plankWall(c, 0, 0, W, WALL, '#d8cdb0', o.seed, 64);
+    if (!KT.tileWall(c, 'medbay_wall', 0, 0, W, WALL, { tint: 'rgba(255,245,220,0.12)' })) KT.plankWall(c, 0, 0, W, WALL, '#d8cdb0', o.seed, 64);
     c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(0, 0, W, WALL);
-    KT.plankFloor(c, W, WALL, H, '#9a7a56', o.seed + 2, WALL - 380);
+    if (!KT.tileFloor(c, 'medbay_floor', W, WALL, H, {})) KT.plankFloor(c, W, WALL, H, '#9a7a56', o.seed + 2, WALL - 380);
     c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, WALL - 6, W, 12);
     beams(c, W, 0, '#8a6a46');
     windowArch(c, 560, 92, 250, 270, ['#a8e0ff', '#f0fbff'], '#8a6a46'); KT.lightShafts(c, 560, 100, 250, WALL + 170, '#fff6d0', 0.22, 3, -240);
@@ -329,9 +329,9 @@ function paintMedbay(c, W, H, o) {
 function paintBarracks(c, W, H, o) {
     const lvl = o.lvl, rng = mulberry32(o.seed + 9), hot = o.activity === 'summoning';
     const WALL = 440;
-    KT.stoneWall(c, 0, 0, W, WALL, '#6a6c78', o.seed, 118, 56);
+    if (!KT.tileWall(c, 'barracks_wall', 0, 0, W, WALL, { tint: 'rgba(30,40,80,0.25)' })) KT.stoneWall(c, 0, 0, W, WALL, '#6a6c78', o.seed, 118, 56);
     c.fillStyle = 'rgba(16,14,40,0.28)'; c.fillRect(0, 0, W, WALL);
-    KT.flagFloor(c, W, WALL, H, '#575a68', o.seed + 2);
+    if (!KT.tileFloor(c, 'barracks_floor', W, WALL, H, { tint: 'rgba(30,40,80,0.2)' })) KT.flagFloor(c, W, WALL, H, '#575a68', o.seed + 2);
     beams(c, W, 0, '#34302c');
     // arrow-slit windows with light
     for (const wx of [250, 1050]) { c.fillStyle = '#d8ecff'; rr(c, wx, 110, 34, 150, 10); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.95)'; c.lineWidth = 6; c.stroke(); KT.lightShafts(c, wx - 10, 130, 54, WALL + 220, '#e2f0ff', 0.2, 1, -200); }
