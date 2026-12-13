@@ -71,6 +71,7 @@ function checkUnlocks(deps, jid) {
   const out = [];
   try {
     const user = deps.economy.getUser(jid); if (!user || !user.core || !user.core.awakened) return out;
+    if (!(user.core.classPending || (user.core.offer && user.core.offer.kind === 'class')) && ensureStarterSkill(user)) { out.push({ type: 'starterSkill' }); deps.economy.scheduleSave(jid); }
     const st = state(user), snap = deps.arcane.snapshot(user), claimed = Array.isArray(st.stagesClaimed) ? st.stagesClaimed : (st.stagesClaimed = []);
     for (let s = 1; s <= snap.stage.id; s++) {
       if (claimed.includes(s)) continue;
@@ -89,6 +90,7 @@ function unlockText(events, prefix) {
   const lines = [];
   for (const e of events) {
     if (e.type === 'passive') lines.push(`🃏 *Passive unlocked:* ${e.card.icon} *${e.card.name}* [${e.card.rarity}] — ${e.card.desc}${e.equipped ? '' : `\n   _(slots full — ${prefix}passive equip ${e.card.id})_`}`);
+    else if (e.type === 'starterSkill') lines.push('⚔️ *Your class starter skill is now unlocked.* See it with *' + prefix + 'abilities*.');
     else if (e.type === 'summonPick') lines.push(`🐾 *Your Core has grown. You may call a new summon!* Use *${prefix}awaken* to choose.`);
   }
   return lines.join('\n');
@@ -130,6 +132,30 @@ function grantStarterSkill(user) {
   return null;
 }
 
+// Anyone who HAS a class must hold that class line's starter skill (the tier-1 opener of the STARTER class they grew from), whether they
+// picked the class here, were given one at registration, or evolved long ago. Idempotent: never changes an owned skill's level.
+function ensureStarterSkill(user) {
+  try {
+    if (!user || !user.class) return null;
+    const cs = require('../characters/classSystem'), st = require('../characters/skillTree');
+    const lineage = cs.getLineage(user.class) || [user.class];
+    let starterId = null;
+    for (const cid of lineage) { const c = cs.getClassById(cid); if (c && c.tier === 'STARTER') { starterId = c.id; break; } }
+    const tree = (st.SKILL_TREES || st)[String(starterId || user.class).toUpperCase()];
+    if (!tree || !tree.trees) return null;
+    for (const t of Object.values(tree.trees)) {
+      for (const [id, sk] of Object.entries(t.skills || {})) {
+        if (sk.requires || Number(sk.tier || 1) !== 1) continue;
+        user.skills = user.skills || {};
+        if (user.skills[id]) return null;                       // already owned (any level): nothing to do
+        user.skills[id] = 1;
+        return { id, name: sk.name, icon: sk.icon };
+      }
+    }
+  } catch (e) { /* best effort */ }
+  return null;
+}
+
 const sp = (p) => String(p || '').trim() + ' ';
 const nameLine = (id, i) => { const c = CARD_CATALOG[id]; return `${i + 1}. ${c.icon} *${c.name}*`; };
 const nextSteps = (prefix, c, sk) => { prefix = sp(prefix); return `${c ? `${c.icon} *Class:* ${c.name} — see it with *${prefix}profile*\n` : ''}${sk ? `⚔️ *Starter skill unlocked:* ${sk.icon || '✨'} ${sk.name} — view with *${prefix}skills*\n` : ''}\n🏰 *Ready for your first dungeon?*\n• Solo F-rank run: *${prefix}solo f*\n• With friends: *${prefix}quest f*\nEach turn pick an action with *${prefix}combat skill 1* (or *defend*, *item*, *summon <id>*). Your Core hovers at your side and lights a Sigil whenever you use a skill.`; };
@@ -168,6 +194,7 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
   if (!user) return send(`❌ Create your account first with *${prefix}register <nickname>*, then come back to awaken.`);
   deps.arcane.ensureCore(user);   // creates user.core (with seed) first so every later write lands on the persisted object
   const st = state(user), pick = String(arg || '').trim();
+  if (user.class && !st.classPending && !(st.offer && st.offer.kind === 'class')) { if (ensureStarterSkill(user)) deps.economy.scheduleSave(jid); }   // has a class -> has its starter skill
 
   // ── pending summon choice (starter or evolution reward) ──
   const pending = st.offer && st.offer.ids && st.offer.ids.length ? st.offer : null;
@@ -253,4 +280,4 @@ async function awaken(deps, sock, chatId, jid, marker, prefix, arg, quoted) {
   if (ev.length) await send(unlockText(ev, prefix));
 }
 
-module.exports = { canChooseClass, awaken, checkUnlocks, unlockText, SOUL_PASSIVE, TRACK, offerSummons, summonLine };
+module.exports = { ensureStarterSkill, canChooseClass, awaken, checkUnlocks, unlockText, SOUL_PASSIVE, TRACK, offerSummons, summonLine };
