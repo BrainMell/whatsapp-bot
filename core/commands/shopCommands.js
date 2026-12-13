@@ -130,9 +130,10 @@ const matchRank = (item, rank) => !rank || (item.rarity || 'COMMON').toUpperCase
 // §7 base-fusion helper — one zoomed market card for shop moments (open /
 // purchase). Never creates a base, never touches the wallet; returns null on
 // any failure so the caller falls back to the plain text flow.
-async function marketCard(senderJid, banner, activity = 'shopping') {
+async function marketCard(senderJid, banner, activity = 'shopping', receipt = null) {
     try {
-        return await require('../rpg/systems/homestead/baseBuilder').zoomForCommand({ senderJid, prefix: getPrefix() }, 'shop', { activity, banner });
+        // receipt (optional): the paper note the shopkeeper slides over the counter after a purchase (receiptPaper.js)
+        return await require('../rpg/systems/homestead/baseBuilder').zoomForCommand({ senderJid, prefix: getPrefix() }, 'shop', receipt ? { activity, banner, receipt } : { activity, banner });
     } catch (e) { return null; }
 }
 const _cardOk = (c) => c && c.buffer && c.buffer.length > 500;
@@ -405,16 +406,20 @@ async function buyItem(sock, chatId, senderJid, input) {
             __shopDrop = loreDrops.maybeDrop('trading', { userId: senderJid, chatId, chance: 0.08 });
         } catch (e) {}
         const buyTxt = `✅ *PURCHASE SUCCESSFUL!*\n\n${result.message}\n\n💸 Paid: ${economy.formatCoins(item.cost)}`;
+        let _sentCard = false;
         // §7: the counter where it happened — the bought item + the real price
         // on the market card. Never claims a purchase that didn't happen.
         try {
             const c = await marketCard(senderJid, {
                 head: 'PURCHASE COMPLETE',
                 lines: [`${item.icon || '🛍️'} ${item.name}`.slice(0, 56), `Paid: ${economy.formatCoins(item.cost)}`],
-            }, 'shopping');
-            if (_cardOk(c)) return void await sock.sendMessage(chatId, { image: c.buffer, caption: buyTxt });
+            }, 'shopping', {
+                id: item.id, name: item.name, kind: item.type, rarity: item.rarity || 'COMMON',
+                desc: String(item.desc || item.description || ''), price: economy.formatCoins(item.cost), qty: 1,
+            });
+            if (_cardOk(c)) { await sock.sendMessage(chatId, { image: c.buffer, caption: buyTxt }); _sentCard = true; }
         } catch (e) { /* text below */ }
-        await sock.sendMessage(chatId, { text: buyTxt });
+        if (!_sentCard) await sock.sendMessage(chatId, { text: buyTxt });
         // 💡 Phase B TUTORIAL: buying lesson advances on a REAL purchase
         // (no-op unless a tutorial session is active).
         try { require('../rpg/systems/meta/tutorial').notify(senderJid, 'buy', { sock, chatId }).catch(() => {}); } catch (e) {}
