@@ -13,7 +13,7 @@ const KT = require('./interiorKit');
 const { mulberry32, tone, rgba, rr, glow, dropShadow, vgrad } = KT;
 
 const SCENE_H = 728;                 // the panel starts below this line
-const TYPES = new Set(['shop', 'alchemy', 'blacksmith', 'medbay', 'barracks']);
+const TYPES = new Set(['shop', 'alchemy', 'blacksmith', 'medbay', 'barracks', 'mines']);
 
 // ── shared furniture ─────────────────────────────────────────────────────
 function beams(c, W, y, col = '#4a2f18') {
@@ -368,7 +368,91 @@ function paintBarracks(c, W, H, o) {
     KT.dust(c, 280, 100, 840, 520, o.seed, 36);
 }
 
-const PAINTERS = { shop: paintShop, alchemy: paintAlchemy, blacksmith: paintBlacksmith, medbay: paintMedbay, barracks: paintBarracks };
+
+// ═══════════════════════════ MINES ══════════════════════════════════════
+function crystalCluster(c, x, y, s, col, rng) {
+    KT.glow(c, x, y - 40 * s, 120 * s, col, 0.28);
+    // the rock the crystals grow out of
+    for (let k = 0; k < 4; k++) { const mx2 = x + (k - 1.5) * 26 * s, mr = (24 + rng() * 14) * s; const mg = c.createRadialGradient(mx2 - 6 * s, y - 8 * s, 3, mx2, y, mr); mg.addColorStop(0, '#6e625a'); mg.addColorStop(1, '#35302b'); c.fillStyle = mg; c.beginPath(); c.ellipse(mx2, y + 2 * s, mr, mr * 0.62, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.88)'; c.lineWidth = 2.4; c.stroke(); }
+    const n = 4 + Math.floor(rng() * 3);
+    for (let i = 0; i < n; i++) {
+        const a = (i / (n - 1) - 0.5) * 1.5 + (rng() - 0.5) * 0.2, len = (46 + rng() * 52) * s, w = (11 + rng() * 8) * s;
+        c.save(); c.translate(x + (i - n / 2) * 8 * s, y); c.rotate(a);
+        const g = c.createLinearGradient(-w, 0, w, -len); g.addColorStop(0, tone(col, -0.35)); g.addColorStop(0.5, col); g.addColorStop(1, tone(col, 0.45));
+        c.fillStyle = g; c.beginPath(); c.moveTo(-w, 0); c.lineTo(-w * 0.8, -len * 0.78); c.lineTo(0, -len); c.lineTo(w * 0.8, -len * 0.78); c.lineTo(w, 0); c.closePath(); c.fill();
+        c.strokeStyle = 'rgba(10,5,2,0.9)'; c.lineWidth = 2.6; c.stroke();
+        c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-w * 0.35, -len * 0.18); c.lineTo(-w * 0.28, -len * 0.7); c.stroke();
+        c.restore();
+    }
+}
+function railLine(c, x0, y0, x1, y1) {
+    c.strokeStyle = 'rgba(10,5,2,0.9)'; c.lineWidth = 11; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.strokeStyle = '#9aa2ad'; c.lineWidth = 6; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x0 - 1, y0 - 1); c.lineTo(x1 - 1, y1 - 1); c.stroke();
+}
+function mineCart(c, x, y, s, ore, rng, gold) {
+    c.save(); c.translate(x, y); KT.dropShadow(c, 0, 6, 120 * s, 16 * s, 0.5);
+    // ore heap
+    for (let i = 0; i < 14; i++) { const ox = (rng() - 0.5) * 120 * s, oy = -62 * s - rng() * 26 * s, r = (11 + rng() * 11) * s; c.fillStyle = (i % 4 === 0 && gold) ? '#e6bd45' : (i % 3 === 0 ? ore : '#6d6660'); c.beginPath(); c.arc(ox, oy, r, 0, Math.PI * 2); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.85)'; c.lineWidth = 2.2; c.stroke(); }
+    // body
+    const g = c.createLinearGradient(0, -70 * s, 0, 0); g.addColorStop(0, '#8a5a32'); g.addColorStop(1, '#5a3a1e');
+    c.fillStyle = g; c.beginPath(); c.moveTo(-84 * s, -66 * s); c.lineTo(84 * s, -66 * s); c.lineTo(68 * s, -6 * s); c.lineTo(-68 * s, -6 * s); c.closePath(); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.92)'; c.lineWidth = 3.4; c.stroke();
+    c.strokeStyle = '#2e2a28'; c.lineWidth = 5; c.beginPath(); c.moveTo(-82 * s, -50 * s); c.lineTo(82 * s, -50 * s); c.moveTo(-72 * s, -22 * s); c.lineTo(72 * s, -22 * s); c.stroke();
+    c.fillStyle = '#c8cfd8'; for (const rx of [-70, -24, 24, 70]) { c.beginPath(); c.arc(rx * s, -50 * s, 3.2 * s, 0, Math.PI * 2); c.fill(); }
+    for (const wx of [-46, 46]) { c.fillStyle = '#35373d'; c.beginPath(); c.arc(wx * s, 0, 17 * s, 0, Math.PI * 2); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.95)'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#9aa2ad'; c.beginPath(); c.arc(wx * s, 0, 6 * s, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+}
+function timberFrame(c, cx, top, bottom, half, thick = 30) {
+    const post = (x) => { const g = c.createLinearGradient(x - thick / 2, 0, x + thick / 2, 0); g.addColorStop(0, '#4a2f18'); g.addColorStop(0.5, '#8a5a30'); g.addColorStop(1, '#4a2f18'); c.fillStyle = g; rr(c, x - thick / 2, top, thick, bottom - top, 5); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.92)'; c.lineWidth = 3.4; c.stroke(); c.strokeStyle = 'rgba(20,10,4,0.4)'; c.lineWidth = 2; for (let y = top + 24; y < bottom - 10; y += 46) { c.beginPath(); c.moveTo(x - thick / 2 + 4, y); c.lineTo(x + thick / 2 - 4, y + 6); c.stroke(); } };
+    post(cx - half); post(cx + half);
+    const g2 = c.createLinearGradient(0, top - 14, 0, top + 30); g2.addColorStop(0, '#9a6a3a'); g2.addColorStop(1, '#4e321a');
+    c.fillStyle = g2; rr(c, cx - half - 46, top - 14, half * 2 + 92, 44, 6); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.92)'; c.lineWidth = 3.6; c.stroke();
+    c.strokeStyle = 'rgba(20,10,4,0.5)'; c.lineWidth = 2; c.beginPath(); c.moveTo(cx - half - 30, top + 8); c.lineTo(cx + half + 30, top + 10); c.stroke();
+}
+function paintMines(c, W, H, o) {
+    const lvl = o.lvl, rng = mulberry32(o.seed + 11), mining = o.activity === 'mining';
+    const WALL = 470;
+    KT.stoneWall(c, 0, 0, W, WALL, '#4b423b', o.seed, 130, 64);
+    c.fillStyle = 'rgba(14,8,4,0.5)'; c.fillRect(0, 0, W, WALL);
+    // rough rock bulges so it reads as a cave, not a building
+    for (let i = 0; i < 9; i++) { const bx = 40 + i * 160 + (rng() - 0.5) * 60, by = 30 + rng() * 300, br = 50 + rng() * 60; const rg = c.createRadialGradient(bx - 14, by - 14, 6, bx, by, br); rg.addColorStop(0, 'rgba(120,108,96,0.34)'); rg.addColorStop(1, 'rgba(20,12,8,0)'); c.fillStyle = rg; c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2); c.fill(); }
+    KT.flagFloor(c, W, WALL, H, '#3e362f', o.seed + 3);
+    // the tunnel mouth, glowing far away
+    c.save(); c.beginPath(); c.moveTo(540, WALL); c.lineTo(540, 250); c.quadraticCurveTo(700, 120, 860, 250); c.lineTo(860, WALL); c.closePath(); c.clip();
+    const tg = c.createLinearGradient(0, 130, 0, WALL); tg.addColorStop(0, '#07060a'); tg.addColorStop(0.6, '#15121a'); tg.addColorStop(1, '#3a2c20'); c.fillStyle = tg; c.fillRect(520, 120, 360, 360);
+    KT.glow(c, 700, 420, 150, '#ffb25a', 0.55);
+    c.restore();
+    c.strokeStyle = 'rgba(10,5,2,0.92)'; c.lineWidth = 5; c.beginPath(); c.moveTo(540, WALL); c.lineTo(540, 250); c.quadraticCurveTo(700, 120, 860, 250); c.lineTo(860, WALL); c.stroke();
+    timberFrame(c, 700, 228, WALL + 6, 190, 32);
+    // rails + sleepers running into the tunnel
+    const vx0 = 676, vx1 = 724, vy = WALL;
+    for (let i = 0; i < 9; i++) { const t = i / 8, y = vy + (H - 14 - vy) * (t * t * 0.9 + 0.1 * t), sx = 690 - (690 - 320) * (y - vy) / (H - 14 - vy), ex = 710 + (1080 - 710) * (y - vy) / (H - 14 - vy); c.strokeStyle = 'rgba(10,5,2,0.9)'; c.lineWidth = 14 * (0.4 + t); c.lineCap = 'butt'; c.beginPath(); c.moveTo(sx - 18 * t, y); c.lineTo(ex + 18 * t, y); c.stroke(); c.strokeStyle = '#6a4a2a'; c.lineWidth = 9 * (0.4 + t); c.beginPath(); c.moveTo(sx - 18 * t, y); c.lineTo(ex + 18 * t, y); c.stroke(); }
+    railLine(c, vx0, vy, 330, H - 14); railLine(c, vx1, vy, 1070, H - 14);
+    // crystal veins in the walls (more, and richer, with the level)
+    const cols = ['#4aa8ff', '#5ee09a', '#c27bff', '#ff7a8a', '#ffd25e'];
+    const veins = [[150, 430], [300, 300], [1120, 420], [1260, 310], [440, 200], [980, 190], [70, 250], [1330, 440]];
+    const nv = 3 + lvl * 2; for (let i = 0; i < nv; i++) { const [vx, vyy] = veins[i % veins.length]; crystalCluster(c, vx, vyy, 0.8 + (i % 3) * 0.22, cols[(i + o.seed) % cols.length], rng); }
+    // pickaxe + tool rack on the right wall, hanging lamps
+    c.save(); c.translate(1090, 150); c.strokeStyle = '#5a3a1e'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 140); c.stroke(); c.fillStyle = '#7d8794'; c.strokeStyle = 'rgba(10,5,2,0.9)'; c.lineWidth = 3; c.beginPath(); c.moveTo(-42, 8); c.quadraticCurveTo(0, -18, 42, 8); c.lineTo(38, 20); c.quadraticCurveTo(0, -2, -38, 20); c.closePath(); c.fill(); c.stroke(); c.restore();
+    KT.lantern(c, 380, 140, 1.0, '#ffb04a', 90); KT.lantern(c, 1010, 130, 1.0, '#ffb04a', 80); if (lvl >= 2) KT.lantern(c, 700, 90, 1.0, '#ffc05a', 60);
+    // ore cart
+    mineCart(c, 700, 640, 1.35, '#6aa0d0', mulberry32(o.seed + 21), lvl >= 2);
+    if (lvl >= 3) mineCart(c, 560, 540, 0.8, '#6aa0d0', mulberry32(o.seed + 22), true);
+    // the miner, headlamp on
+    const mx = 330, my = 690;
+    KT.npc(c, mx, my, 1.28, { robe: '#5a4636', apron: '#3a2a1c', hat: 'helm', skin: '#cf9c70', beard: '#6a4a2a', brow: '#2a1408', eye: '#4a3a2a', blink: ((o.seed >> 5) & 3) === 0 });
+    KT.glow(c, mx + 6, my - 230, 70, '#fff0b0', 0.85); c.fillStyle = '#fff6c8'; c.beginPath(); c.arc(mx + 4, my - 232, 9, 0, Math.PI * 2); c.fill(); c.strokeStyle = 'rgba(10,5,2,0.9)'; c.lineWidth = 2.4; c.stroke();
+    c.save(); const sw = mining ? 0.95 : 0.3; c.translate(mx + 70, my - 92); c.rotate(sw); c.strokeStyle = '#6a4426'; c.lineWidth = 11; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 50); c.lineTo(0, -110); c.stroke(); c.fillStyle = '#8a929e'; c.strokeStyle = 'rgba(10,5,2,0.92)'; c.lineWidth = 3.4; c.beginPath(); c.moveTo(-64, -96); c.quadraticCurveTo(0, -140, 64, -96); c.lineTo(58, -80); c.quadraticCurveTo(0, -112, -58, -80); c.closePath(); c.fill(); c.stroke(); c.restore();
+    if (mining) { for (let i = 0; i < 30; i++) { const a = Math.PI + (rng() - 0.3) * 1.8, d = 18 + rng() * 120; c.fillStyle = i % 3 ? '#ffd45e' : '#fff2b0'; c.globalAlpha = 0.5 + rng() * 0.5; c.beginPath(); c.arc(mx + 168 + Math.cos(a + Math.PI) * d, my - 170 + Math.sin(a) * d * 0.8, 1.6 + rng() * 3, 0, Math.PI * 2); c.fill(); } c.globalAlpha = 1; KT.glow(c, mx + 168, my - 170, 120, '#ffd25e', 0.35); for (let i = 0; i < 6; i++) { c.fillStyle = '#6d6660'; c.strokeStyle = 'rgba(10,5,2,0.85)'; c.lineWidth = 2; c.beginPath(); c.arc(mx + 150 + (rng() - 0.5) * 200, my - 20 + rng() * 20, 6 + rng() * 8, 0, Math.PI * 2); c.fill(); c.stroke(); } }
+    // props: barrels, crates, sacks of ore, gold when rich
+    KT.barrel(c, 1180, 712, 1.1, '#6a4a2a'); KT.crate(c, 1290, 712, 1.05, '#7a5a3a'); KT.crate(c, 1290, 650, 0.9, '#8a6a42');
+    KT.sack(c, 1100, 716, 1.0); KT.sack(c, 120, 716, 1.0);
+    if (lvl >= 3) { KT.chest(c, 1020, 700, 1.0, true); KT.coinPile(c, 1020, 690, 1.0, mulberry32(o.seed + 31), 18); }
+    KT.glow(c, 330, 420, 520, '#ff9a4a', 0.12); KT.glow(c, 700, 330, 420, '#ffb25a', 0.14);
+    KT.dust(c, 200, 100, 1000, 560, o.seed, 44);
+}
+
+const PAINTERS = { mines: paintMines, shop: paintShop, alchemy: paintAlchemy, blacksmith: paintBlacksmith, medbay: paintMedbay, barracks: paintBarracks };
 
 function hasInterior(type) { return TYPES.has(type); }
 
