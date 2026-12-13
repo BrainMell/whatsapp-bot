@@ -167,6 +167,14 @@ function enemyIdOf(enemy) {
         .replace(/[^\w\s'-]/g, '').trim().replace(/\s+/g, '_').toUpperCase();
     return name || null;
 }
+let _bestiary = null;
+function bestiaryFiles() {
+    if (_bestiary) return _bestiary;
+    try {
+        _bestiary = fs.readdirSync(ENEMY_ABYSS_DIR).filter((f) => /\.png$/i.test(f)).sort();
+    } catch (e) { _bestiary = []; }
+    return _bestiary;
+}
 function resolveEnemyArt(enemy) {
     const id = enemyIdOf(enemy);
     // 1a) colossal boss art (phase 4): enemies/abyss/colossal/<id>.png, drawn
@@ -187,7 +195,15 @@ function resolveEnemyArt(enemy) {
         const p = path.join(ENEMY_ABYSS_DIR, `${id.toLowerCase()}.png`);
         if (fs.existsSync(p)) return { dir: ENEMY_ABYSS_DIR, file: `${id.toLowerCase()}.png` };
     }
-    // 2) documented sheet index (same file the Go service resolves)
+    if (enemy && (enemy.isBoss || /^abyss_/.test(String(enemy.id || '')) || enemy.bossId)) {
+        const pool = bestiaryFiles();
+        if (pool.length) {
+            const key = String(id || enemy.name || '');
+            let h = 0;
+            for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+            return { dir: ENEMY_ABYSS_DIR, file: pool[h % pool.length] };
+        }
+    }
     const idx = Number(enemy && enemy.spriteIndex);
     const list = enemySheetList();
     if (Number.isFinite(idx) && idx >= 0 && idx < list.length) {
@@ -459,6 +475,11 @@ const ENEMY_FACING = {
     // bias, natively LEFT) — so exactly one row survives, for the one id that
     // resolves to hybrides (1).png via ABYSS_SPRITE_MAP:
     SHADOW_STALKER: 'L',
+    MUTATED_HOUND: 'L',
+    DUSK_CRAWLER: 'L',
+    CRIMSON_DEVOURER: 'L',
+    CORRUPTED_GUARDIAN: 'L',
+    PRIMORDIAL_CHAOS: 'L',
 };
 function enemyNativeFacing(id) {
     const key = String(id || '').toUpperCase();
@@ -600,34 +621,20 @@ function planWildSpeciesKey(state, enemy) {
 // which put back-row bodies ON the wall). floorClamp() below now hard-clamps
 // every slot's feet into the stage's readable floor band.
 const BG_META = {
-    'dark_hall_abyss.png':      { floorTop: 0.53, floorBottom: 0.95, vp: [0.50, 0.47], tags: ['plaza', 'wide'],    suit: ['beast', 'brute', 'undead'] },
-    'drowned_vault_abyss.png':  { floorTop: 0.53, floorBottom: 0.95, vp: [0.50, 0.48], tags: ['plaza', 'pit'],    suit: ['aquatic', 'undead', 'brute'] },
-    // (mist_hollow_abyss removed from the pool by owner ruling 2026-10-10 —
-    //  file deleted; entry kept out so a stray copy can never be staged)
-    'violet_sanctum_abyss.png': { floorTop: 0.53, floorBottom: 0.95, vp: [0.50, 0.47], tags: ['plaza', 'sanctum'], suit: ['ethereal', 'arcane', 'flying', 'brute', 'undead'] },
-    // 🕳️ round-13 (owner 02:56Z image-2 brief: dusk-wasteland inspiration,
-    // "different and unique maps", keep the existing three): five NEW
-    // crimson-dusk stages generated from the owner's reference, floor bands
-    // measured on the 1920x1440 renders (zoom pass 2026-10-10)
-    // (crimson_dunes_abyss / sunken_amphitheater_abyss removed from the pool
-    //  AND this table by owner ruling round-15 2026-10-10 — "the arena and
-    //  sand dune looking ones literally don't fit"; files deleted, entries
-    //  kept out so a stray copy can never be staged)
-    'ruined_causeway_abyss.png':    { floorTop: 0.52, floorBottom: 0.95, vp: [0.50, 0.38], tags: ['causeway', 'gate'],  suit: ['brute', 'undead', 'arcane', 'beast'] },
-    'bone_fields_abyss.png':        { floorTop: 0.47, floorBottom: 0.95, vp: [0.44, 0.38], tags: ['basin', 'bones'],    suit: ['undead', 'beast', 'ethereal'] },
-    'obsidian_ridge_abyss.png':     { floorTop: 0.40, floorBottom: 0.95, vp: [0.50, 0.28], tags: ['volcanic', 'ridge'], suit: ['brute', 'beast', 'arcane'] },
-    // 🕳️ round-15 (owner 09:15Z: "2 of the backgrounds — the arena and sand
-    // dune looking ones — literally don't fit"): amphitheater + dunes DELETED
-    // from the pool and disk; replaced by two unique maps generated from the
-    // APPROVED dusk family (bone_fields / obsidian_ridge anchors), floor
-    // bands grid-measured on the 1200x900 cover-fits. Flat walkable floors
-    // only — no tiered seating, no dune slopes.
-    // round-17 (owner 10:30Z: "the background gloom brute DOESN'T WORK"):
-    // 'brute' dropped from the suit — the dim red nave swallowed big
-    // dark-magenta hulks (zero silhouette separation); brutes now stage on
-    // the bright plaza / causeway / ridge floors where they pop.
-    'ashen_basilica_abyss.png':     { floorTop: 0.66, floorBottom: 0.95, vp: [0.50, 0.44], tags: ['basilica', 'nave'],     suit: ['undead', 'ethereal', 'arcane', 'flying'] },
-    'withered_grove_abyss.png':     { floorTop: 0.47, floorBottom: 0.95, vp: [0.50, 0.30], tags: ['grove', 'wasteland'],   suit: ['beast', 'undead', 'ethereal', 'flying'] },
+    'obsidian_throne.png': { floorTop: 0.61, floorBottom: 0.96, vp: [0.50, 0.37], tags: ['hall'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'drowned_crypt.png': { floorTop: 0.61, floorBottom: 0.96, vp: [0.50, 0.37], tags: ['hall'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'ember_forge.png': { floorTop: 0.61, floorBottom: 0.96, vp: [0.50, 0.37], tags: ['hall'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'frost_reliquary.png': { floorTop: 0.61, floorBottom: 0.96, vp: [0.50, 0.37], tags: ['hall'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'void_sanctum.png': { floorTop: 0.61, floorBottom: 0.96, vp: [0.50, 0.37], tags: ['hall'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'bone_cathedral.png': { floorTop: 0.61, floorBottom: 0.96, vp: [0.50, 0.37], tags: ['hall'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'gargoyle_hall.png': { floorTop: 0.54, floorBottom: 0.96, vp: [0.50, 0.40], tags: ['cavern'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'crystal_vault.png': { floorTop: 0.54, floorBottom: 0.96, vp: [0.50, 0.40], tags: ['cavern'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'ashen_plains.png': { floorTop: 0.53, floorBottom: 0.96, vp: [0.50, 0.40], tags: ['wastes'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'violet_ruins.png': { floorTop: 0.53, floorBottom: 0.96, vp: [0.50, 0.40], tags: ['wastes'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'drowned_marsh.png': { floorTop: 0.53, floorBottom: 0.96, vp: [0.50, 0.40], tags: ['wastes'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'crimson_basin.png': { floorTop: 0.53, floorBottom: 0.96, vp: [0.50, 0.40], tags: ['wastes'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'frozen_causeway.png': { floorTop: 0.53, floorBottom: 0.96, vp: [0.50, 0.40], tags: ['wastes'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
+    'bone_fields.png': { floorTop: 0.53, floorBottom: 0.96, vp: [0.50, 0.40], tags: ['wastes'], suit: ['beast', 'brute', 'undead', 'ethereal', 'arcane', 'flying', 'aquatic'] },
 };
 // creature → habitat (drives stage compatibility; audit §5 "choose
 // backgrounds by tag compatibility with the enemy/summon set")
