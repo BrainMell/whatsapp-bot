@@ -474,12 +474,15 @@ const ENEMY_FACING = {
     // (round-20 single-frame audit: only hybrides (1) has a real directional
     // bias, natively LEFT) — so exactly one row survives, for the one id that
     // resolves to hybrides (1).png via ABYSS_SPRITE_MAP:
-    SHADOW_STALKER: 'L',
-    MUTATED_HOUND: 'L',
-    DUSK_CRAWLER: 'L',
-    CRIMSON_DEVOURER: 'L',
-    CORRUPTED_GUARDIAN: 'L',
-    PRIMORDIAL_CHAOS: 'L',
+    // 2026-12-13 re-audit of the NEW pixel bestiary on a labeled contact sheet with a
+    // center bisector (head right of the line = natively RIGHT). Everything not listed is
+    // front-facing and is never flipped.
+    SHADOW_STALKER: 'L',      // dagger + body lean left
+    CRIMSON_DEVOURER: 'L',    // maw opens left
+    MUTATED_HOUND: 'R',       // head + fangs on the right
+    DUSK_CRAWLER: 'R',        // jaws on the right
+    PRIMORDIAL_CHAOS: 'R',    // skull + jaw on the right
+    BLOOD_REAVER: 'R',        // snout points right
 };
 function enemyNativeFacing(id) {
     const key = String(id || '').toUpperCase();
