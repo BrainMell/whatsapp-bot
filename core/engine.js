@@ -11520,21 +11520,20 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                   // intercept so all RPG commands are caught regardless of dispatch path.
                   if (_looksLikeCmd && await testerSystem.getTestMode()) {
                     try {
-                      const words = lowerTxt.split(' ');
-                      const prefixPart = botConfig.getPrefix().toLowerCase();
-                      let firstWord = words[0].startsWith(prefixPart) ? words[0].slice(prefixPart.length) : (words[0].startsWith('.') ? words[0].slice(1) : words[0]);
-                      // 2026-12-13 FIX: with a spaced prefix (`.g awaken`) words[0] IS the prefix, so firstWord was '' and
-                      // every inline RPG command (awaken, profile, char, ...) slipped past this lock. Use the next word.
-                      if (!firstWord) firstWord = words.slice(1).find(Boolean) || '';
-                      // 2026-12-14 FIX (owner): card commands stay AVAILABLE during RPG maintenance.
-                      // The 2026-12-13 spaced-prefix fix made this gate finally match them (they were
-                      // always listed in RPG_CMDS below), which locked .g coll / .g claim and friends.
-                      // CardSystem owns these commands - they are not RPG commands and keep working
-                      // while the RPG is locked. Gate 2's CARDS category clause removed in same pass.
+                      // Parse the command after the complete configured prefix. Do not infer
+                      // the command from words[0]: prefixes such as ".g" are a whole token
+                      // when the user sends ".g coll", and aliases may contain spaces.
+                      const prefixPart = String(botConfig.getPrefix() || '.').toLowerCase().trim();
+                      const commandText = lowerTxt.startsWith(prefixPart)
+                        ? lowerTxt.slice(prefixPart.length).trim()
+                        : lowerTxt.replace(/^[.!/]+/, '').trim();
+                      const firstWord = (commandText.split(/\\s+/)[0] || '').toLowerCase();
+                      // CardSystem owns these commands. They must remain available while
+                      // RPG maintenance is active, independently of RPG command gating.
                       const CARD_CMDS_OPEN = new Set(['claim','coll','info','deck','t2deck','t2cdeck','t2coll','t2edeck','t2ecoll','swap','buycard','eshop','sc','auction','bid','lock','mergeall','merge','cs','cg','cltr','scc','maker','burn','accept','decline','cdeck','tokens','event','setprice','esummon','listitem','unlistitem','buyitem','itemmarket','spin','tussle','chest','market','fc','spawn']);
-                      const isCardCmd = CARD_CMDS_OPEN.has(firstWord.toLowerCase());
+                      const isCardCmd = CARD_CMDS_OPEN.has(firstWord);
                       const RPG_CMDS = new Set(['cointrade', 'tradecoin', 'char', 'character', 'stats', 'kills', 'killcount', 'profile', 'me', 'whois', 'cardstyle', 'setdefaultcard', 'combatstatus', 'fightstatus', 'cstatus', 'inventory', 'bag', 'inv', 'dismantle', 'equip', 'unequip', 'use', 'enhance', 'blacksmith', 'repair', 'inspect', 'shop', 'buy', 'recipes', 'craft', 'brew', 'forge', 'cook', 'source', 'mine', 'fish', 'fishing', 'cast', 'hunt', 'hunting', 'skill', 'skills', 'skilltree', 'st', 'abilities', 'allocate', 'classes', 'evolve', 'trial', 'quest', 'solo', 'adventure', 'join', 'stop', 'vote', 'raid', 'dungeon', 'abyss', 'world', 'bounty', 'duel', 'challenge', 'pvp', 'combat', 'summon', 'summons', 'summoncards', 'dragonlord', 'dglord', 'dragongod', 'rune', 'clinic', 'heal', 'health', 'hospital', 'rank', 'adventurer', 'monster', 'handbook', 'guide', 'lore', 'leaderboard', 'lb', 'upgrade', 'claim', 'coll', 'info', 'deck', 't2deck', 't2cdeck', 't2coll', 't2edeck', 't2ecoll', 'buycard', 'eshop', 'sc', 'auction', 'bid', 'lock', 'mergeall', 'merge', 'cs', 'cg', 'cltr', 'scc', 'maker', 'burn', 'accept', 'decline', 'cdeck', 'tokens', 'spin', 'tussle', 'chest', 'event', 'setprice', 'esummon', 'fc', 'spawn', 'listitem', 'unlistitem', 'buyitem', 'itemmarket', 'market', 'purse', 'coins', 'pouch', 'givecoin', 'givecoins', 'paycoin', 'sendcoin', 'balance', 'bal', 'daily', 'register', 'deposit', 'withdraw', 'transfer', 'rob', 'bug', 'rich', 'lottery', 'invest', 'investment', 'gamble', 'slots', 'dice', 'coinflip', 'blackjack', 'roulette', 'plinko', 'wheel', 'crash', 'cups', 'scratch', 'rps', 'horse', 'hl', 'mines', 'penalty', 'guess', 'guild', 'reset', 'handbook', 'tutorial', 'core', 'sigils', 'awaken', 'passive', 'passives']);
-                      const isRpg = !isCardCmd && RPG_CMDS.has(firstWord.toLowerCase()) && !testerSystem.isLockExempt(firstWord);
+                      const isRpg = !isCardCmd && RPG_CMDS.has(firstWord) && !testerSystem.isLockExempt(firstWord);
                       if (isRpg) {
                         const bypass = await testerSystem.canBypassRpgLock(senderJid, chatId);
                         if (!bypass) {
@@ -31036,19 +31035,9 @@ ${senderName} said y'all should know:
                     await sock.sendMessage(chatId, {
                       text: BOT_MARKER + result.message,
                     });
-                    await awardProgression(senderJid, chatId);
-                    // 💡 NEW PLAYER TUTORIAL (2026-10-03): invite every fresh
-                    // registration to the hands-on walkthrough.
+                    // Registration creates the general bot account only. RPG progression,
+                    // Core awakening and tutorials begin when the player chooses to enter the RPG.
                     if (result.success) {
-                      // 🎬 First-time registration cinematic (fire-and-forget, once per player, silent on any failure).
-                      try { await sock.sendMessage(chatId, { text: BOT_MARKER + `🔮 Ready to step into the RPG? Send *${botConfig.getPrefix()} awaken* to awaken your Core and choose your first summon.` }); } catch (e) { /* non-fatal */ }
-                      try {
-                        const isDM = typeof chatId === 'string' && !chatId.endsWith('@g.us');
-                        const tutLine = require('./rpg/systems/meta/tutorial').offerLine(botConfig.getPrefix());
-                        await sock.sendMessage(chatId, {
-                          text: BOT_MARKER + (isDM ? tutLine : tutLine.replace(/\n\n/g, ' ')),
-                        });
-                      } catch (e) { /* non-fatal */ }
                     }
                     return;
                   }
