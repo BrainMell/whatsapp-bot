@@ -77,6 +77,13 @@ async function setGroup(chatId, enabled) {
   await System.updateOne({ key: GROUPS_KEY }, { $set: { value: [...next] } }, { upsert: true });
 }
 
+function unbox(text) {
+  if (typeof text !== 'string' || text.indexOf('┏') === -1) return text;
+  return text
+    .replace(/[❄️🎁 ]*┏━+┓[❄️🎁 ]*\n[ ]*┃[ ]*(.+?)[ ]*\n[❄️🎁 ]*┗━+┛[❄️🎁 ]*/g, (m, t) => (/🎄/.test(t) ? t : `🎄 ${t} 🎄`))
+    .replace(/[ ]*┏━+┓[ ]*\n[ ]*┃[ ]*(.+?)[ ]*\n[ ]*┗━+┛/g, (m, t) => `🎄 ${t} 🎄`);
+}
+
 function head(text, left = '🎄', right = '❄️') {
   return on() ? `${left} *${text}* ${right}` : `*${text}*`;
 }
@@ -87,4 +94,4 @@ const _decorated = new WeakSet();
 function markDecorated(buf) { try { if (buf && typeof buf === 'object') _decorated.add(buf); } catch (e) { /* ignore */ } return buf; }
 function isDecorated(buf) { try { return !!buf && _decorated.has(buf); } catch (e) { return false; } }
 
-module.exports = { markDecorated, isDecorated, on, isEnabled, setEnabled, setGroup, head, refresh, enter, withChat, known, learn, chatAllowed };
+module.exports = { unbox, markDecorated, isDecorated, on, isEnabled, setEnabled, setGroup, head, refresh, enter, withChat, known, learn, chatAllowed };

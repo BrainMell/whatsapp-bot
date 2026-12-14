@@ -7101,9 +7101,7 @@ What to do:
       if (_christmas.on()) {
         // 🎄 XMAS MENU CARD (owner 2026-12-05): fully decorated festive card —
         // snow on the top corners, gifts on the bottom, hat+tree in the title.
-        return `🎄🎄🎄🎄🎄🎄🎄🎄🎄
-🎄  ✨ ${title} ✨  🎄
-🎄🎄🎄🎄🎄🎄🎄🎄🎄
+        return `🎄✨ ${title} ✨🎄
 ❄️  _Merry Krismasuu from the whole bot crew!_ ❄️`;
       }
       // Ensure title fits or is handled
@@ -8506,6 +8504,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                 const _origSendMessage = sock.sendMessage.bind(sock);
                 sock.sendMessage = async (chatId, content, options = {}) => {
                   try {
+                    if (content && (typeof content.text === 'string' || typeof content.caption === 'string')) { const _xm = require('./utils/christmas'); if (_xm.on(chatId)) { if (typeof content.text === 'string') content.text = _xm.unbox(content.text); if (typeof content.caption === 'string') content.caption = _xm.unbox(content.caption); } }
                     if (content && Buffer.isBuffer(content.image) && !content.gifPlayback) {
                       const _before = content.image;
                       content.image = await bubbleFitImage(await xmasDecorateGeneric(_before, chatId));
