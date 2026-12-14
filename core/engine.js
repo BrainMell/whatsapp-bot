@@ -31084,6 +31084,9 @@ ${senderName} said y'all should know:
 ━━━━━━━━━━━━━━━
 💎 Total: ${economy.getZENI()}${balance.total.toLocaleString()}`;
 
+                    // 2026-12-13 (owner): tell players where their RPG currency is
+                    const balTip = `\n\n\u{1F4A1} Tip: this is your Zeni wallet. Your RPG coins (bronze / silver / gold) are in your purse: \`${botConfig.getPrefix()} purse\``;
+
                     // Try to use the Go image service for a beautiful economy card
                     try {
                       let pfpUrl = "";
@@ -31112,7 +31115,7 @@ ${senderName} said y'all should know:
                         await sock.sendMessage(chatId, {
                           image: cardBuffer,
                           caption:
-                            BOT_MARKER + `💰 *${user.nickname || "Balance"}*`,
+                            BOT_MARKER + `💰 *${user.nickname || "Balance"}*` + balTip,
                           mentions: [senderJid],
                         });
                         await awardProgression(senderJid, chatId);
@@ -31129,12 +31132,12 @@ ${senderName} said y'all should know:
                     if (fs.existsSync(zeniPath)) {
                       await sock.sendMessage(chatId, {
                         image: fs.readFileSync(zeniPath),
-                        caption: BOT_MARKER + balText,
+                        caption: BOT_MARKER + balText + balTip,
                         mentions: [senderJid],
                       });
                     } else {
                       await sock.sendMessage(chatId, {
-                        text: BOT_MARKER + balText,
+                        text: BOT_MARKER + balText + balTip,
                         mentions: [senderJid],
                       });
                     }
