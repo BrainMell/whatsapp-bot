@@ -68,8 +68,24 @@ function mapSnap(s, guild, jid) {
 }
 function status(s, guild, jid) {
     const g = s.guilds[guild]; const p = s.players[jid]; const mins = Math.max(0, Math.round((s.endsAt - Date.now()) / 60000));
-    return [`🏰 *${guild}* — ${g.tiles.length} tiles · score ${Math.round(g.score)}`, `📦 Supplies ${Math.floor(g.supplies)} · 📜 War Writs ${Math.floor(g.writs)} · 💎 Treasury ${g.treasury} · ☄️ Skyfall ${g.skyfalls}`, `🧍 ${p.status}${p.status === 'transit' && s.marches[p.marchId] ? ' → ' + label(s, s.marches[p.marchId].to) + ' in ' + fmtSec(s.marches[p.marchId].arrive - Date.now()) : ''} · at ${label(s, p.at)}`, `⛏️ Carrying ${p.carried || 0} ore · banked this war ${p.banked || 0}`, `⏳ ${mins} min left`].join('\n');
+    return [`🏰 *${guild}* — ${g.tiles.length} tiles · score ${Math.round(g.score)}`, `📦 Supplies ${Math.floor(g.supplies)} · 📜 War Writs ${Math.floor(g.writs)} · 💎 Treasury ${g.treasury} · ☄️ Skyfall ${g.skyfalls}`, `🧍 ${p.status}${p.status === 'transit' && s.marches[p.marchId] ? ' → ' + label(s, s.marches[p.marchId].to) + ' in ' + fmtSec(s.marches[p.marchId].arrive - Date.now()) : ''} · at ${label(s, p.at)}`, `⛏️ Carrying ${p.carried || 0} ore · banked this war ${p.banked || 0}`, `⏳ ${mins} min left`, nextSteps(s, guild, jid)].filter(Boolean).join('\n');
 }
+function nextSteps(s, guild, jid) {
+    const p = s.players[jid]; if (!p) return '';
+    if (p.status === 'transit') return '➡️ *Next:* wait for arrival (`cq status` shows the clock). Changed your mind? `cq retreat`.';
+    if (p.status === 'breach') {
+        const b = s.breaches[p.breachId]; const e = s.encounters[p.breachId];
+        if (b) return b.phase === 'wall' ? '➡️ *Next:* pick a siege move: `cq ram gate` · `cq ladder left` · `cq sapper right` · `cq fire curtain` · `cq shield`. Do nothing and you auto-ram the gate. `cq retreat` to leave.' : '➡️ *Next:* fight the golems: `cq strike 1` · `cq guard` · `cq shatter` · `cq rally`. Idle = auto-strike. `cq retreat` to leave.';
+        if (e && e.type === 'ritual') return `➡️ *Next:* order the 4 glyphs: \`cq ritual ${GLYPH_HINT}\` (🟢 right place, ⚪ wrong place). ${e.tries} tries left.`;
+        if (e && e.type === 'treaty') return '➡️ *Next:* pay the spirits: `cq offer supplies` · `cq offer gems` · `cq offer oath` (3+ warriors).';
+    }
+    const here = E.view(s, p.at); const mine = here && here.owner === guild;
+    const bits = ['`cq targets` → pick a number → `cq march <#>`'];
+    if (here && here.kind === 'gem_vein' && mine) bits.push('`cq mine` here');
+    if (here && (here.kind === 'keep' || here.kind === 'ley_gate') && mine && (p.carried || 0) > 0) bits.push('`cq bank` your ore');
+    return '➡️ *Next:* ' + bits.join(' · ');
+}
+const GLYPH_HINT = '☀ ☾ ✦ ❄';
 function pushEvents(events, guildOf) { return events; }
 
 async function handle({ jid, text, prefix = '.', eventDoc, chatId = null, botId = null }) {
@@ -100,7 +116,7 @@ async function handle({ jid, text, prefix = '.', eventDoc, chatId = null, botId 
     return out || { text: '…' };
 }
 /** departure card for a freshly started march (leader's own screen) */
-function routeReply(s, r, guildName, jid, now) { if (!r.ok || !r.march) return { text: r.msg }; const d = mapSnap(s, guildName, jid); d.route = travel.routeOf(s, r.march, 'depart', now, jid); return { text: r.msg, render: { what: 'map', data: d }, imageText: r.msg, video: d }; }
+function routeReply(s, r, guildName, jid, now) { if (!r.ok || !r.march) return { text: r.msg + '\nTip: run `cq targets` for a fresh numbered list.' }; r.msg += '\n' + nextSteps(s, guildName, jid); const d = mapSnap(s, guildName, jid); d.route = travel.routeOf(s, r.march, 'depart', now, jid); return { text: r.msg, render: { what: 'map', data: d }, imageText: r.msg, video: d }; }
 function run(s, { jid, guildName, verb, args, rest, now, L, events }) {
     if (s.status !== 'active') return { text: '🏁 The conquest has ended. ' + JSON.stringify(E.standings(s)) };
     if (!s.guilds[guildName]) return { text: '❌ Your guild did not enter this war.' };
@@ -118,7 +134,7 @@ function run(s, { jid, guildName, verb, args, rest, now, L, events }) {
         case 'cards': return { text: '🃏 Environment cards: ' + envCards.CARDS.map((c) => c.id).join(', ') + '\nSee one: `cq card <id>`' };
         case 'card': { const c = envCards.BY_ID[(args[0] || '').toLowerCase()]; if (!c) return { text: 'Unknown card. `cq cards` lists them.' }; return { text: `${c.name}: ${c.text}`, render: { what: 'card', data: { id: c.id } } }; }
         case 'siege': { const b = s.breaches[p.breachId]; if (!b) return { text: 'You are not in a siege.' }; return { text: breach.statusText(b), render: { what: 'siege', data: JSON.parse(JSON.stringify(b)) } }; }
-        case 'targets': case 't': { const td = targetsData(s, guildName, jid, parseInt(args[0], 10) || 1); return { text: `🎯 ${td.list.length} targets on your border — pick a number: \`${'.j'} cq march <#>\`.`, render: { what: 'targets', data: td }, imageText: `🎯 *Targets on your border* — page ${td.page}/${td.pages}\nPick a number: \`cq march <#>\` · details: \`cq tile <#>\`` }; }
+        case 'targets': case 't': { const td = targetsData(s, guildName, jid, parseInt(args[0], 10) || 1); return { text: `🎯 ${td.list.length} targets on your border — pick a number: \`${'.j'} cq march <#>\`.`, render: { what: 'targets', data: td }, imageText: `🎯 *Targets on your border* — page ${td.page}/${td.pages}\nPick a number: \`cq march <#>\` to walk there yourself · \`cq tile <#>\` for details · \`cq targets 2\` for more` }; }
         case 'territory': case 'land': { const td = territoryData(s, guildName, jid); return { text: '🏰 Territory', render: { what: 'territory', data: td }, imageText: `🏰 *${guildName}* — territory & upkeep` }; }
         case 'tile': { const tid = T(args[0]) || p.at; const v = E.view(s, tid); if (!v) return { text: 'No such tile.' }; return { text: `${v.name}`, render: { what: 'tile', data: tileData(s, guildName, jid, tid) }, imageText: `🔎 *${v.name}* — ${map.KINDS[v.kind].label}` }; }
         case 'status': case 's': case 'travel': case 'where': { const m = p.status === 'transit' && s.marches[p.marchId]; if (m) return { text: status(s, guildName, jid), render: { what: 'map', data: mapSnap(s, guildName, jid) }, imageText: status(s, guildName, jid) }; return { text: status(s, guildName, jid) }; }
@@ -154,8 +170,32 @@ function run(s, { jid, guildName, verb, args, rest, now, L, events }) {
         }
         case 'mine': { const r = gems.mine(s, { jid, level: minesLevel(jid), now }); if (r.ok) { const u = L.economy.getUser(jid); if (u && u.professions && u.professions.mining) u.professions.mining.xp = (u.professions.mining.xp || 0); } return reply(r); }
         case 'bank': { const r = gems.bank(s, { jid }); if (r.ok) { const u = L.economy.getUser(jid); gems.credit(u, r.credit); if (L.economy.scheduleSave) L.economy.scheduleSave(jid); } return reply(r); }
-        default: return { text: helpText() };
+        default: return { text: `Unknown command \`cq ${verb}\`.\n\n` + helpText() };
     }
 }
-function helpText() { return ['⚔️ *CONQUEST*', '🧪 Test war: `cqtest` then `cq dbg <kind>` jumps to any encounter', '`cq map` · `cq targets` · `cq tile [#]` · `cq status` · `cq top`', 'Everyone: `cq march #` (any member can walk to a border tile)', 'Leaders: `cq muster #` → `join` → `launch` · `cq send # members…` · `cq tp # members…` · `cq skyfall #` · `cq fortify wall|golem k|turret k|upgrade|buff`', 'Everyone: `cq accept|decline` · `cq auto on|off` · `cq recall` (whole march) · `cq retreat` (leave a march or fight yourself)', 'In a siege: `ram ladder sapper fire rune shield scout` + gate/left/right/curtain; vs golems: `strike guard shatter lure rally`', 'Rituals: `cq ritual ☀ ☾ ✦ ❄` · Treaties: `cq offer supplies|gems|oath`', '💎 `cq mine` (on a ◆ vein) · `cq bank` (at your Keep/Ley Gate) · `cq shop` · `cq buy <card>`'].join('\n'); }
-module.exports = { createFor, rolesFor, mapSnap, handle, run, helpText, targetsText, gridText, status };
+function helpText() {
+    return [
+        '⚔️ *CONQUEST — how to play*',
+        '',
+        '*1. Get going (everyone)*',
+        '`cq` — your map · `cq targets` — numbered places next to your land',
+        '`cq march <#>` — walk there. Open ground is yours on arrival; forts, rites and shrines start a fight there',
+        '`cq status` — where you are, what is happening, what to do next',
+        '',
+        '*2. Fights*',
+        '• Siege (forts, passes, gates): `ram` `ladder` `sapper` `fire` `rune` `shield` `scout` + gate/left/right/curtain, then `strike` `guard` `shatter` `lure` `rally` vs golems. Idle = auto-play',
+        '• Rite (ruins): `cq ritual ☀ ☾ ✦ ❄` — order the 4 glyphs',
+        '• Shrine: `cq offer supplies|gems|oath`',
+        '• Stuck or scared? `cq retreat` takes you out of any march or fight',
+        '',
+        '*3. Team play*',
+        '`cq roster` · `cq accept` / `cq decline` an order · `cq auto on|off` · `cq top` scores · `cq territory` your land',
+        'Leaders: `cq muster <#>` → members `cq join` → `cq launch` · `cq send <#> <members>` · `cq tp <#> <members>` (War Writs) · `cq skyfall <#>` · `cq fortify wall|golem k|turret k|upgrade|buff`',
+        '',
+        '*4. Gems*',
+        '`cq mine` on a ◆ vein you hold · `cq bank` at your Keep or a Ley Gate · `cq shop` · `cq buy <card>`',
+        '',
+        '🧪 Test war: `cqtest`, then `cq dbg <kind>` jumps to any encounter.',
+    ].join('\n');
+}
+module.exports = { nextSteps, createFor, rolesFor, mapSnap, handle, run, helpText, targetsText, gridText, status };

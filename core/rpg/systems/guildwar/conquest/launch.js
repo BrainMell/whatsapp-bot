@@ -16,7 +16,7 @@ function helpCaption(prefix, test, guildNames) {
     const P = `${prefix} cq`;
     return `🗺️ *THE MAP IS OPEN* — Guild Conquest has begun${test ? ' (🧪 TEST WAR: everything runs ~7x faster, 2 NPC rival guilds hold keeps for you to siege)' : ''}!\n\n` +
         `Guilds in the field: ${guildNames.map((n) => `*${n}*`).join(' · ')}\n\n` +
-        `Nothing is forced and nobody has to DM: play right here in the group — or DM the bot if you prefer.\n` +
+        `Nothing is forced and nobody has to DM: play right here in the group — or DM the bot if you prefer.\n\n*Quick start (everyone can do this):*\n1️⃣ \`${P} targets\` — see places next to your land\n2️⃣ \`${P} march 1\` — walk to #1 (any member can)\n3️⃣ follow the *Next:* line the bot sends you. Lost? \`${P} help\` · stuck? \`${P} retreat\`\n\n` +
         `• \`${P}\` — your map (zoomed, with your Keep)\n• \`${P} targets\` — numbered places to claim\n• \`${P} march <#>\` — walk there (route card + arrival reminders)\n` +
         `• \`${P} realm\` — whole-realm overview\n• \`${P} help\` — everything else\n\n` +
         `Every place is different: open ground & villages claim on arrival · fortresses, passes & gates need a *Wall Breach* siege · ruins hide a *glyph rite* · shrines want a *treaty* · Titan lairs hold a *boss*. ` +

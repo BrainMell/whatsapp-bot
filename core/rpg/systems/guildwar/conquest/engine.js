@@ -90,7 +90,7 @@ function startMarch(state, { guild, jids, to, type, by, now }) {
 }
 function marchSolo(state, { guild, by, to, now = Date.now() }) {
     const p = state.players[by]; if (!p || p.guild !== guild) return fail('You are not in this war.');
-    if (locked(state, by)) return fail('You are already on the move or in a fight.');
+    if (locked(state, by)) return fail('You are already on the move or in a fight. `cq status` shows what is happening; `cq retreat` leaves it.');
     const bad = validTarget(state, guild, to); if (bad) return bad;
     const m = startMarch(state, { guild, jids: [by], to, type: 'solo', by, now });
     const th = threat(state, to); const warn = p.power < th * 0.5 ? ` ⚠️ Strong garrison (recommended power ~${th}).` : '';
