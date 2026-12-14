@@ -156,4 +156,12 @@ async function tradeReply(sock, chatId, jid, action, marker, prefix, quoted) {
   }
 }
 
-module.exports = { RPG_GATED, isAwakened, gateMessage, purse, give, trade, tradeReply };
+// Registration lock (owner 2026-12-13): every RPG / economy / card / casino command needs an account.
+// Open to everyone: register, the read-only handbook/guide/lore/tutorial, and bug reports.
+const REG_LOCKED = new Set(["cointrade","tradecoin","char","character","stats","kills","killcount","profile","me","whois","cardstyle","setdefaultcard","combatstatus","fightstatus","cstatus","inventory","bag","inv","dismantle","equip","unequip","use","enhance","blacksmith","repair","inspect","shop","buy","recipes","craft","brew","forge","cook","source","mine","fish","fishing","cast","hunt","hunting","skill","skills","skilltree","st","abilities","allocate","classes","evolve","trial","quest","solo","adventure","join","stop","vote","raid","dungeon","abyss","world","bounty","duel","challenge","pvp","combat","summon","summons","summoncards","dragonlord","dglord","dragongod","rune","clinic","heal","health","hospital","rank","adventurer","monster","leaderboard","lb","upgrade","claim","coll","info","deck","t2deck","t2cdeck","t2coll","t2edeck","t2ecoll","buycard","eshop","sc","auction","bid","lock","mergeall","merge","cs","cg","cltr","scc","maker","burn","accept","decline","cdeck","tokens","spin","tussle","chest","event","setprice","esummon","fc","spawn","listitem","unlistitem","buyitem","itemmarket","market","purse","coins","pouch","givecoin","givecoins","paycoin","sendcoin","balance","bal","daily","deposit","withdraw","transfer","rob","rich","lottery","invest","investment","gamble","slots","dice","coinflip","blackjack","roulette","plinko","wheel","crash","cups","scratch","rps","horse","hl","mines","penalty","guess","guild","reset","core","sigils","awaken","passive","passives"]);
+
+function registerFirstMessage(prefix) {
+  return `\u{1F512} *Register first!*\n\nCreate your account with *${sp(prefix)}register <nickname>*, then *${sp(prefix)}awaken* to unlock the RPG.`;
+}
+
+module.exports = { REG_LOCKED, registerFirstMessage, RPG_GATED, isAwakened, gateMessage, purse, give, trade, tradeReply };

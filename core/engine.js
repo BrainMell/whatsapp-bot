@@ -11886,6 +11886,14 @@ _💡 Reply with another number from your search list!_`.trim();
                     } catch (e) { /* tutorial must never break commands */ }
 
                     try {
+                      const _regCmds = require('./rpg/systems/economy/coinCommands');
+                      if (_regCmds.REG_LOCKED.has(String(primaryCmd || '').toLowerCase()) && !economy.isRegistered(senderJid)) {
+                        await sock.sendMessage(chatId, { text: BOT_MARKER + _regCmds.registerFirstMessage(botConfig.getPrefix()) }, { quoted: m });
+                        return;
+                      }
+                    } catch (e) { console.warn('[RegLock]', e && e.message ? e.message : e); }
+
+                    try {
                       const _coinCmds = require('./rpg/systems/economy/coinCommands');
                       if (_coinCmds.RPG_GATED.has(String(primaryCmd || '').toLowerCase()) && !_coinCmds.isAwakened(senderJid) && !require('./rpg/systems/meta/tutorial').hasSession(senderJid)) {
                         await sock.sendMessage(chatId, { text: BOT_MARKER + _coinCmds.gateMessage(botConfig.getPrefix(), economy.isRegistered(senderJid)) }, { quoted: m });
