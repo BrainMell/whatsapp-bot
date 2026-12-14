@@ -9728,6 +9728,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                 quizmod: 20000,  // legacy alias
                 stock: 90000,    // Yahoo quote + chart render (cold cache)
                 gstatus: 150000, // media upload to status (internal 120s guard)
+                status: 150000,  // alias of gstatus (owner 2026-12-13)
                 img: 90000,      // pinterest search + up to 5 image downloads
                 video: 120000,   // video search + download + upload
                 sticker: 90000,  // media download + webp convert + send
@@ -13107,15 +13108,15 @@ _💡 Reply with another number from your search list!_`.trim();
 
                     // .j status
                     if (
-                      primaryCmd === "status" &&
+                      (primaryCmd === "combatstatus" || primaryCmd === "fightstatus" || primaryCmd === "cstatus") &&
                       guildAdventure.getGameState(chatId)
                     ) {
                       await guildAdventure.showCombatStatus(sock, chatId);
                       return;
                     }
-                    if (primaryCmd === "status" && cmdArgs.length === 1) {
+                    if ((primaryCmd === "combatstatus" || primaryCmd === "fightstatus" || primaryCmd === "cstatus") && cmdArgs.length === 1) {
                       // nothing else claims a bare `status`: never leave the player with silence
-                      await sock.sendMessage(chatId, { text: BOT_MARKER + `ℹ️ No fight is running in this chat. \`${botConfig.getPrefix()} status\` shows the live combat status; use \`${botConfig.getPrefix()} stats\` for your character.` }, { quoted: m });
+                      await sock.sendMessage(chatId, { text: BOT_MARKER + `ℹ️ No fight is running in this chat. \`${botConfig.getPrefix()} combatstatus\` shows the live combat status; use \`${botConfig.getPrefix()} stats\` for your character.` }, { quoted: m });
                       return;
                     }
 
@@ -19920,7 +19921,10 @@ Commands:
                       `${botConfig.getPrefix().toLowerCase()} gstatus` ||
                     lowerTxt.startsWith(
                       `${botConfig.getPrefix().toLowerCase()} gstatus `,
-                    )
+                    ) ||
+                    // 2026-12-13 (owner): `.g status` is now exactly `.g gstatus` (the old combat status moved to `combatstatus`)
+                    lowerTxt === `${botConfig.getPrefix().toLowerCase()} status` ||
+                    lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} status `)
                   ) {
                     // 👑 OWNER LOCK (2026-12-12, owner request): gstatus is
                     // owner-only. Admins/mods/regular users get a maintenance
@@ -20071,8 +20075,9 @@ Commands:
                     // and Baileys' sharp-based thumbnail path can never run.)
                     const qm =
                       m.message?.extendedTextMessage?.contextInfo?.quotedMessage || null;
-                    const idxGS = txt.toLowerCase().indexOf("gstatus");
-                    const typedText = idxGS >= 0 ? txt.slice(idxGS + 7).trim() : "";
+                    const __gsM = /(?:^|\s)(gstatus|status)(?=\s|$)/i.exec(txt);
+                    const idxGS = __gsM ? __gsM.index + __gsM[0].toLowerCase().lastIndexOf(__gsM[1].toLowerCase()) : -1;
+                    const typedText = idxGS >= 0 ? txt.slice(idxGS + __gsM[1].length).trim() : "";
                     // 💡 DIRECT MEDIA (2026-09-15): the caption/media can arrive ATTACHED to
                     // the command message itself - `.gstatus <caption>` sent with a
                     // photo/video/audio/sticker - not only as a reply to another message.

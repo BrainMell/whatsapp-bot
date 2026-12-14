@@ -58,6 +58,7 @@ const COMMAND_REGISTRY = {
     { cmd: 'antispam', desc: 'Enable/disable anti-spam protection.', usage: 'antispam on/off' },
     { cmd: 'antibot', desc: 'Detect other bots posting in the group and act on them.', usage: 'antibot on/off/action/mode' },
     { cmd: 'listen', desc: 'Make Joker always listen in this group (learns and remembers even when the AI is off; replies still need the AI on). Admins/mods.', usage: 'listen on/off/status' },
+    { cmd: 'combatstatus', desc: 'Live status of the fight running in this chat (was `status`; aliases: fightstatus, cstatus).', usage: 'combatstatus' },
     { cmd: 'gstatus', desc: "Post group statuses; Joker automatically revokes statuses from anyone except the bot owner and global moderators. Group admins are not exempt.", usage: "gstatus <text> | gstatus (reply media) | gstatus list | gstatus delete [id|all] | gstatus lock" },
     { cmd: 'gname', desc: 'Rename the group (admins).', usage: 'gname <new name>' },
     { cmd: 'gdesc', desc: 'Set or clear the group description (admins).', usage: 'gdesc <text> | gdesc clear' },
