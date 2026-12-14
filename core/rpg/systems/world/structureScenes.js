@@ -809,11 +809,14 @@ async function renderStructureCard(o = {}) {
     const seed = isPondView ? hashStr('dockpov-still') : isHuntView ? hashStr('huntpov-still') : hashStr(`${o.seed || 'x'}:${type}`);
     // detailed interiors (owner 2026-12-13): shop, alchemy, blacksmith, med bay and barracks step INSIDE the building.
     // Hand-inked scenes get the gentler 'classic' toon look (comic+cel posterises them into olive mush); TOON_INTERIOR / o.interiorToonStyle override.
-    const interior = o.interior !== false && !isPondView && !isHuntView && require('./structureInteriors').hasInterior(type);
+    // owner 2026-12-13: shop / hospital / brewing / forging+repairs / hunting grounds wear the owner's generated art as the MAIN backdrop
+    // (structureBackdrops: day/night windows + lights); o.backdrop === false falls back to the old interiors / scenes
+    const useBackdrop = o.backdrop !== false && !isPondView && require('./structureBackdrops').hasBackdrop(type);
+    const interior = !useBackdrop && o.interior !== false && !isPondView && !isHuntView && require('./structureInteriors').hasInterior(type);
     // owner 2026-12-13: mining, fishing and hunting keep their ORIGINAL look - no cartoon shell shader on those three
-    const noToon = type === 'mines' || type === 'pond' || type === 'hunting';
+    const noToon = useBackdrop || type === 'mines' || type === 'pond' || type === 'hunting';
     const toonName = (o.cartoon === false || noToon) ? 'off' : require('../shared/toonShader').resolve(interior ? (o.interiorToonStyle || process.env.TOON_INTERIOR || 'classic') : o.toonStyle).name;
-    const key = hashStr(JSON.stringify(['sc5', toonName, interior ? 'interior' : '', isPondView ? 'pond_pov' : isHuntView ? 'hunt_pov' : type, lvl, biome, seed, activity, spotlight, tint, phase, o.spec || {}]));
+    const key = hashStr(JSON.stringify(['sc6', toonName, useBackdrop ? 'gembg' : '', interior ? 'interior' : '', isPondView ? 'pond_pov' : isHuntView ? 'hunt_pov' : type, lvl, biome, seed, activity, spotlight, tint, phase, o.spec || {}]));
     return mediaCache.cached('structcard', key, async () => {
         fonts();
         // Task 25: loot portraits in the result banner — resolved from the
@@ -827,7 +830,9 @@ async function renderStructureCard(o = {}) {
         } catch (e) { /* art is decorative — never block the card */ }
         const { createCanvas } = require('canvas');
         const cv = createCanvas(W, H), ctx = cv.getContext('2d');
-        if (isPondView) {
+        if (useBackdrop) {
+            await require('./structureBackdrops').paint(ctx, W, H, type, { phase, activity });
+        } else if (isPondView) {
             require('./dockPov').paintStill(ctx, W, H, { biome, lvl, phase });
         } else if (isHuntView) {
             await require('./huntPov').paintStill(ctx, W, H, { biome, lvl, phase });

@@ -53,7 +53,8 @@ try {
     const crypto = require('crypto');
     const sys = path.join(__dirname, '..');   // core/rpg/systems (these files moved into subfolders; the old flat paths silently never matched, so art edits never busted the cache)
     const files = ['world/kingdom3d.js', 'world/kingdomTerrain.js', 'shared/ambient.js', 'guildwar/guildBaseRenderer.js', 'homestead/homesteadBaseRenderer.js', 'world/worldAtlasRenderer.js', 'world/structureScenes.js', 'homestead/baseBuilder.js', 'world/dockPov.js', 'world/huntPov.js', 'shared/dayNight.js', 'shared/toonShader.js', 'world/structureInteriors.js', 'world/interiorKit.js', 'world/receiptPaper.js']
-        .map((f) => path.join(sys, f)).concat([path.join(sys, '..', '..', 'rpgasset', 'kingdom3d', 'manifest.json')]);
+        .map((f) => path.join(sys, f)).concat([path.join(sys, '..', '..', 'rpgasset', 'kingdom3d', 'manifest.json')],
+            ['shop', 'medbay', 'alchemy', 'blacksmith', 'hunting'].map((n) => path.join(sys, '..', '..', 'rpgasset', 'structure_bg', n + '.jpg')));
     const h = crypto.createHash('sha1');
     for (const f of files) { try { h.update(fs.readFileSync(f)); } catch (e) { /* optional file */ } }
     // pack sprites drawn into the base interiors (swap one and every baked card refreshes)
