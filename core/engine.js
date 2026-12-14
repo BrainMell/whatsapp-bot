@@ -11527,7 +11527,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       const commandText = lowerTxt.startsWith(prefixPart)
                         ? lowerTxt.slice(prefixPart.length).trim()
                         : lowerTxt.replace(/^[.!/]+/, '').trim();
-                      const firstWord = (commandText.split(/\\s+/)[0] || '').toLowerCase();
+                      const firstWord = (commandText.split(/\s+/)[0] || '').toLowerCase();
                       // CardSystem owns these commands. They must remain available while
                       // RPG maintenance is active, independently of RPG command gating.
                       const CARD_CMDS_OPEN = new Set(['claim','coll','info','deck','t2deck','t2cdeck','t2coll','t2edeck','t2ecoll','swap','buycard','eshop','sc','auction','bid','lock','mergeall','merge','cs','cg','cltr','scc','maker','burn','accept','decline','cdeck','tokens','event','setprice','esummon','listitem','unlistitem','buyitem','itemmarket','spin','tussle','chest','market','fc','spawn']);
@@ -31037,8 +31037,6 @@ ${senderName} said y'all should know:
                     });
                     // Registration creates the general bot account only. RPG progression,
                     // Core awakening and tutorials begin when the player chooses to enter the RPG.
-                    if (result.success) {
-                    }
                     return;
                   }
 
