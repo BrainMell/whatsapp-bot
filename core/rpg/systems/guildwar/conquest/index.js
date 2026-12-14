@@ -12,6 +12,7 @@ async function handleChat(sock, chatId, jid, text, prefix = '.') {
     try { const k = await require('./store').keyFor(jid); if (k) require('./testWar').ensureTicker(sock, k); } catch (e) { /* ticker is best-effort */ }
     const inGroup = String(chatId).endsWith('@g.us'); const tag = inGroup ? `@${String(jid).split('@')[0]} ` : ''; const opt = inGroup ? { mentions: [jid] } : {};
     if (r.image) await sock.sendMessage(chatId, { image: r.image, caption: tag + (r.text || ''), ...opt }); else await sock.sendMessage(chatId, { text: tag + (r.text || '…'), ...opt });
+    try { const k2 = await require('./store').keyFor(jid); if (k2) await require('./ticker').tickWar({ eventId: k2 }, sock); } catch (e) { /* best-effort */ }
     if (r.video) { try { await sock.sendMessage(chatId, { video: r.video, ptv: true, mimetype: 'video/mp4' }); } catch (e) { console.warn('[conquest] video note failed:', e.message); } }
     return true;
 }

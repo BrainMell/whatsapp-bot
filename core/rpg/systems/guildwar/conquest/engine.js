@@ -91,7 +91,7 @@ function startMarch(state, { guild, jids, to, type, by, now }) {
 function marchSolo(state, { guild, by, to, now = Date.now() }) {
     const p = state.players[by]; if (!p || p.guild !== guild) return fail('You are not in this war.');
     if (locked(state, by)) return fail('You are already on the move or in a fight.');
-    const e = spendOrder(state, guild, by, now); if (e) return e; const bad = validTarget(state, guild, to); if (bad) { refund(state, guild, by); return bad; }
+    const bad = validTarget(state, guild, to); if (bad) return bad;
     const m = startMarch(state, { guild, jids: [by], to, type: 'solo', by, now });
     const th = threat(state, to); const warn = p.power < th * 0.5 ? ` ⚠️ Strong garrison (recommended power ~${th}).` : '';
     return ok(`🚩 Marching to *${view(state, to).name}* (${m.dist} tiles, arrive in ${Math.round((m.arrive - now) / 1000)}s).${warn}`, { march: m });
@@ -141,6 +141,26 @@ function recall(state, { guild, by, marchId }) {
     for (const j of m.members) { const p = state.players[j]; p.status = 'idle'; p.marchId = null; } m.status = 'recalled'; delete state.marches[m.id]; return ok('📯 Recalled — the claim is forfeited.');
 }
 
+function retreat(state, { jid, now = Date.now() }) {
+    const p = state.players[jid]; if (!p) return fail('Not in this war.');
+    if (p.status === 'transit') { const m = state.marches[p.marchId]; if (m) { m.members = m.members.filter((x) => x !== jid); if (!m.members.length) delete state.marches[m.id]; } p.status = 'idle'; p.marchId = null; return ok('📯 You turn back and make camp where you stood.'); }
+    if (p.status === 'breach') {
+        const b = state.breaches[p.breachId]; const e = state.encounters[p.breachId]; const back = p.from || p.at;
+        if (b) { delete b.party[jid]; p.status = 'idle'; p.breachId = null; p.at = back; if (!Object.keys(b.party).length) { b.outcome = 'lost'; b.phase = 'lost'; const o = ov(state, b.tileId); o.restUntil = now + CFG.CLAIM_ATTACK_COOLDOWN_SEC * 1000 * tfOf(state); delete state.breaches[b.id]; } return ok('🏳️ You fall back from the assault.'); }
+        if (e) { e.members = e.members.filter((x) => x !== jid); p.status = 'idle'; p.breachId = null; p.at = e.from || back; if (!e.members.length) delete state.encounters[e.id]; return ok('🏳️ You step away from the rite.'); }
+        p.status = 'idle'; p.breachId = null; return ok('Back on your feet.');
+    }
+    return fail('You are not on a march or in a fight.');
+}
+function heal(state, now = Date.now()) {
+    for (const p of Object.values(state.players)) {
+        if (p.status === 'transit' && !state.marches[p.marchId]) { p.status = 'idle'; p.marchId = null; }
+        else if (p.status === 'breach' && !state.breaches[p.breachId] && !state.encounters[p.breachId]) { p.status = 'idle'; p.breachId = null; }
+        if (p.status === 'idle' && !p.at && state.guilds[p.guild]) p.at = state.guilds[p.guild].keep;
+    }
+    for (const b of Object.values(state.breaches)) if (!Object.keys(b.party).some((j) => state.players[j] && state.players[j].breachId === b.id) && !b.outcome) { b.outcome = 'lost'; delete state.breaches[b.id]; }
+}
+
 // ── War Writs: teleport sacrifice ───────────────────────────────────────────────────────────
 function writCost(state, guild, jids, to) {
     const g = gmap(state); const from = state.guilds[guild].keep; const d = map.distance(g, from, to); const dist = Number.isFinite(d) ? d : 25;
@@ -162,6 +182,7 @@ function teleport(state, { guild, by, jids, to, skyfall = false, now = Date.now(
 
 // ── arrival & encounters ────────────────────────────────────────────────────────────────────
 function tick(state, now = Date.now(), events = []) {
+    heal(state, now);
     for (const m of Object.values(state.marches)) if (m.status === 'marching') {
         const tot = m.arrive - m.depart;   // reminders: halfway (long trips) + "arriving soon" - each fires once
         if (now < m.arrive && tot >= 90e3 && !m.nHalf && now >= m.depart + tot / 2) { m.nHalf = 1; events.push({ type: 'march_half', id: m.id, guild: m.guild, members: m.members.slice(), tile: m.to }); }
@@ -169,7 +190,7 @@ function tick(state, now = Date.now(), events = []) {
         if (now >= m.arrive) arrive(state, m, now, events);
     }
     for (const b of Object.values(state.breaches)) if (!b.outcome && (breach.allSubmitted(b) || breach.due(b, now))) { const r = breach.resolveRound(b); events.push({ type: 'breach_round', id: b.id, lines: r.lines, guild: b.attacker }); if (b.outcome) finishBreach(state, b, now, events); else breach.startRound(b, now); }
-    for (const e of Object.values(state.encounters)) if (e.exp && now >= e.exp) { ov(state, e.tile).restUntil = now + 60e3; endEncounter(state, e); events.push({ type: 'encounter_expired', guild: e.guild, tile: e.tile }); }
+    for (const e of Object.values(state.encounters)) if (e.exp && now >= e.exp) { ov(state, e.tile).restUntil = now + 60e3; endEncounter(state, e, true); events.push({ type: 'encounter_expired', members: e.members.slice(), guild: e.guild, tile: e.tile }); }
     for (const [id, mu] of Object.entries(state.musters)) if (mu.closes < now - 600e3) delete state.musters[id];
     economy(state, now, events);
     if (state.status === 'active' && now >= state.endsAt) { state.status = 'ended'; events.push({ type: 'war_end', standings: standings(state) }); }
@@ -181,23 +202,38 @@ function arrive(state, m, now, events) {
     delete state.marches[m.id]; events.push({ type: 'arrived', guild, members: m.members.slice(), tile: m.to, from: m.from, path: m.path, dist: m.dist, mtype: m.type, depart: m.depart, arriveAt: m.arrive });
     if (v.owner === guild) { events.push({ type: 'reinforce', guild, tile: m.to }); return; }
     if (v.owner && v.shieldUntil > now) { events.push({ type: 'bounced', guild, tile: m.to }); return; }
+    const busy = activeOn(state, m.to);
+    if (busy) {
+        const bg = busy.attacker || busy.guild;
+        if (bg === guild) { joinActive(state, busy, m, now); events.push({ type: 'joined', guild, tile: m.to, members: m.members.slice() }); return; }
+        for (const j of m.members) { const p = state.players[j]; p.at = m.from; }
+        events.push({ type: 'contested', guild, tile: m.to, members: m.members.slice(), holder: bg }); return;
+    }
     const kind = v.claim = require('./mapgen').KINDS[v.kind].claim;
     if (kind === 'siege' || kind === 'titan' || (hasDefence(v) && (v.owner || (kind !== 'ritual' && kind !== 'treaty')))) return startBreach(state, m, v, now, events);   // neutral ruins/shrines keep their rite/treaty even with a stray garrison; held ones are sieged
     if (kind === 'ritual') return startRitual(state, m, v, now, events);
     if (kind === 'treaty') return startTreaty(state, m, v, now, events);
     claimTile(state, guild, m.to, now); events.push({ type: 'claimed', guild, tile: m.to, by: m.members });
 }
+function joinActive(state, a, m, now) {
+    for (const j of m.members) {
+        const p = state.players[j]; p.status = 'breach'; p.breachId = a.id; p.from = m.from;
+        if (a.party) { if (!a.party[j]) { const mx = breach.maxHpFor(p.power); a.party[j] = { jid: j, name: p.name || j.split('@')[0], power: p.power, sprite: p.sprite || null, hp: mx, max: mx, action: null, target: null, lastAction: null, ult: 0 }; } }
+        else if (!a.members.includes(j)) a.members.push(j);
+    }
+}
 function titanDefence(state, v) { const lv = 3 + Math.floor(map.hashStr(v.realm) % 3); return { wall: null, golems: [{ kind: 'iron', lvl: lv }, { kind: 'rune', lvl: lv }, { kind: 'iron', lvl: lv }], turrets: [], buffs: { atk: 0.1, hp: 0.4 } }; }
+function activeOn(state, tile) { return Object.values(state.breaches).find((b) => b.tileId === tile && !b.outcome) || Object.values(state.encounters).find((e) => e.tile === tile) || null; }
 function startBreach(state, m, v, now, events) {
     const def = v.kind === 'titan' && !v.owner ? titanDefence(state, v) : { wall: v.wall ? { type: v.wall.type, hp: v.wall.hp, max: v.wall.max || v.wall.hp } : null, golems: v.golems, turrets: v.turrets, buffs: v.buffs };
     const id = uid(state, 'B'); const b = breach.create({ id, tileId: v.id, biome: v.biome, tileName: v.name, attacker: m.guild, defender: v.owner, party: m.members.map((j) => ({ jid: j, name: state.players[j].name, power: state.players[j].power, sprite: state.players[j].sprite })), defence: def, now, isTitan: v.kind === 'titan' });
     b.tf = tfOf(state); b.kind = v.kind; const gi = (n) => n ? Math.abs(map.hashStr(n)) % 4 : -1; b.defIdx = gi(v.owner); b.attIdx = gi(m.guild);
     b.surround = {}; for (const n of map.neighbors(gmap(state), v.id) || []) { const k = (view(state, n) || {}).kind; if (k) b.surround[k] = (b.surround[k] || 0) + 1; }
-    state.breaches[id] = b; for (const j of m.members) { const p = state.players[j]; p.status = 'breach'; p.breachId = id; }
+    b.from = m.from; state.breaches[id] = b; for (const j of m.members) { const p = state.players[j]; p.status = 'breach'; p.breachId = id; p.from = m.from; }
     if (b.outcome) return finishBreach(state, b, now, events); breach.startRound(b, now); events.push({ type: 'breach_start', id, guild: m.guild, tile: v.id, defender: v.owner });
 }
 function finishBreach(state, b, now, events) {
-    for (const j of Object.keys(b.party)) { const p = state.players[j]; p.status = 'idle'; p.breachId = null; if (b.outcome === 'lost') { const lost = Math.floor((p.carried || 0) * CFG.GEM_DROP_ON_DEFEAT); p.carried -= lost; } }
+    for (const j of Object.keys(b.party)) { const p = state.players[j]; if (!p) continue; p.status = 'idle'; p.breachId = null; if (b.outcome === 'lost' && p.from) p.at = p.from; if (b.outcome === 'lost') { const lost = Math.floor((p.carried || 0) * CFG.GEM_DROP_ON_DEFEAT); p.carried -= lost; } }
     const o = ov(state, b.tileId);
     if (b.outcome === 'won') { claimTile(state, b.attacker, b.tileId, now); events.push({ type: 'claimed', guild: b.attacker, tile: b.tileId, by: Object.keys(b.party), breach: b.id }); if (b.tileId && view(state, b.tileId).kind === 'titan') titanSlain(state, b, events); }
     else { o.restUntil = now + CFG.CLAIM_ATTACK_COOLDOWN_SEC * 1000 * tfOf(state); const rem = breach.wallRemaining(b); if (b.wallType && !o.owner) { o.wall = { type: b.wallType, hp: rem, max: (view(state, b.tileId).wall || { max: rem }).max || rem }; o.golems = view(state, b.tileId).golems; o.turrets = view(state, b.tileId).turrets; } else if (b.wallType && o.owner && o.wall) o.wall.hp = Math.max(1, rem); events.push({ type: 'repelled', guild: b.attacker, tile: b.tileId, defender: b.defender, breach: b.id }); }
@@ -217,20 +253,20 @@ function claimTile(state, guild, id, now) {
 const GLYPHS = ['☀', '☾', '✦', '❄', '🔥', '🌊', '🌿', '⚡'];
 function startRitual(state, m, v, now, events) {
     const rng = mulberry32(hashStr(v.id + ':' + m.id + ':ritual')); const n = 4; const seq = []; while (seq.length < n) { const gph = GLYPHS[Math.floor(rng() * GLYPHS.length)]; if (!seq.includes(gph)) seq.push(gph); }
-    const id = uid(state, 'R'); state.encounters[id] = { id, type: 'ritual', tile: v.id, guild: m.guild, members: m.members.slice(), seq, tries: 4, tileName: v.name, exp: now + 6 * 60e3 };
-    for (const j of m.members) { state.players[j].status = 'breach'; state.players[j].breachId = id; } events.push({ type: 'ritual_start', id, guild: m.guild, tile: v.id });
+    const id = uid(state, 'R'); state.encounters[id] = { id, type: 'ritual', from: m.from, tile: v.id, guild: m.guild, members: m.members.slice(), seq, tries: 4, tileName: v.name, exp: now + 6 * 60e3 };
+    for (const j of m.members) { state.players[j].status = 'breach'; state.players[j].breachId = id; state.players[j].from = m.from; } events.push({ type: 'ritual_start', id, guild: m.guild, tile: v.id });
 }
 function ritualGuess(state, { jid, glyphs, now = Date.now() }) {
     const p = state.players[jid]; const e = p && state.encounters[p.breachId]; if (!e || e.type !== 'ritual') return fail('No ritual in progress.');
     const g = (Array.isArray(glyphs) ? glyphs : String(glyphs).split(/[\s,]+/)).filter(Boolean); if (g.length !== e.seq.length) return fail(`Give ${e.seq.length} glyphs from: ${GLYPHS.join(' ')}`);
     const exact = g.filter((x, i) => x === e.seq[i]).length; const near = g.filter((x) => e.seq.includes(x)).length - exact; e.tries -= 1;
     if (exact === e.seq.length) { claimTile(state, e.guild, e.tile, now); endEncounter(state, e); return ok(`🌟 The rite completes — *${e.tileName}* is yours!`, { claimed: true }); }
-    if (e.tries <= 0) { endEncounter(state, e); ov(state, e.tile).restUntil = now + 60e3; return ok('💥 The circle fizzles out. The ruin rejects you for now.', { failed: true }); }
+    if (e.tries <= 0) { endEncounter(state, e, true); ov(state, e.tile).restUntil = now + 60e3; return ok('💥 The circle fizzles out. The ruin rejects you for now.', { failed: true }); }
     return ok(`🔮 ${exact} glyph(s) in the right place, ${near} right but misplaced. ${e.tries} attempts left.`);
 }
 function startTreaty(state, m, v, now, events) {
-    const id = uid(state, 'T'); state.encounters[id] = { id, type: 'treaty', tile: v.id, guild: m.guild, members: m.members.slice(), tileName: v.name, exp: now + 5 * 60e3, price: { supplies: 20, gems: 40, oath: 3 } };
-    for (const j of m.members) { state.players[j].status = 'breach'; state.players[j].breachId = id; } events.push({ type: 'treaty_start', id, guild: m.guild, tile: v.id });
+    const id = uid(state, 'T'); state.encounters[id] = { id, type: 'treaty', from: m.from, tile: v.id, guild: m.guild, members: m.members.slice(), tileName: v.name, exp: now + 5 * 60e3, price: { supplies: 20, gems: 40, oath: 3 } };
+    for (const j of m.members) { state.players[j].status = 'breach'; state.players[j].breachId = id; state.players[j].from = m.from; } events.push({ type: 'treaty_start', id, guild: m.guild, tile: v.id });
 }
 function treatyOffer(state, { jid, offer, now = Date.now() }) {
     const p = state.players[jid]; const e = p && state.encounters[p.breachId]; if (!e || e.type !== 'treaty') return fail('No treaty talks.'); const g = state.guilds[e.guild];
@@ -241,7 +277,7 @@ function treatyOffer(state, { jid, offer, now = Date.now() }) {
     else return fail('Offer: supplies, gems or oath.');
     claimTile(state, e.guild, e.tile, now); ov(state, e.tile).allied = true; endEncounter(state, e); return ok(`🕊️ The spirits accept your ${offer}. *${e.tileName}* joins your cause.`, { claimed: true });
 }
-function endEncounter(state, e) { for (const j of e.members) { const p = state.players[j]; if (p) { p.status = 'idle'; p.breachId = null; } } delete state.encounters[e.id]; }
+function endEncounter(state, e, retreat) { for (const j of e.members) { const p = state.players[j]; if (p) { p.status = 'idle'; p.breachId = null; if (retreat && (e.from || p.from)) p.at = e.from || p.from; } } delete state.encounters[e.id]; }
 
 // ── defences ────────────────────────────────────────────────────────────────────────────────
 function fortify(state, { guild, by, tile, op, arg }) {
@@ -269,4 +305,4 @@ function economy(state, now, events) {
     }
 }
 function standings(state) { return Object.values(state.guilds).map((g) => ({ guild: g.name, tiles: g.tiles.length, score: Math.round(g.score + g.tiles.length * 2 + g.tiles.filter((t) => view(state, t).kind === 'titan').length * 25) })).sort((a, b) => b.score - a.score); }
-module.exports = { startMarch, travelSec, newWar, registerPlayer, view, frontier, threat, power, marchSolo, detach, acceptOrder, declineOrder, setAuto, openMuster, joinMuster, launchMuster, recall, teleport, writCost, tick, claimTile, ritualGuess, treatyOffer, fortify, standings, locked, isLeader, roleOf, GLYPHS, validTarget, hasDefence, ov };
+module.exports = { retreat, heal, activeOn, startMarch, travelSec, newWar, registerPlayer, view, frontier, threat, power, marchSolo, detach, acceptOrder, declineOrder, setAuto, openMuster, joinMuster, launchMuster, recall, teleport, writCost, tick, claimTile, ritualGuess, treatyOffer, fortify, standings, locked, isLeader, roleOf, GLYPHS, validTarget, hasDefence, ov };

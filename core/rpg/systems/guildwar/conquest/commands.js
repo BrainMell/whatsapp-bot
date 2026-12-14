@@ -93,7 +93,6 @@ async function handle({ jid, text, prefix = '.', eventDoc, chatId = null, botId 
     let out = null;
     await store.mutate(key, (s) => {
         out = run(s, { jid, guildName, verb, args, rest, now, L, events }); if (s.players[jid]) s.players[jid].chat = chatId || jid; if (botId) { s.tickOwner = botId; s.tickOwnerAt = now; }   // replies/reminders go back to where they play
-        E.tick(s, now, events);
     }, eventDoc ? createFor(eventDoc) : undefined);
     if (out === undefined || out === null && !(await store.load(key))) return { text: '⚔️ That war has ended.' };
     if (out && out.afterApply) { try { out.afterApply(); } catch (e) { console.warn('[conquest] afterApply', e.message); } }
@@ -112,7 +111,7 @@ function run(s, { jid, guildName, verb, args, rest, now, L, events }) {
     const R = (n) => (roster()[parseInt(n, 10) - 1] || {}).jid;
     const reply = (r) => ({ text: r.msg });
     // fight verbs
-    if (FIGHT_VERBS.has(verb)) { const b = s.breaches[p.breachId]; if (!b) return { text: 'You are not in a fight. `cq targets` → `cq march <#>`.' }; const r = breach.submit(b, jid, verb, args[0]); const extra = r.ok ? '\n' + breach.statusText(b) : ''; if (r.ok && breach.allSubmitted(b)) { const ev = []; E.tick(s, now, ev); events.push(...ev); } return { text: (r.ok ? `✔ ${r.action}${r.target ? ' → ' + r.target : ''}` : '❌ ' + r.msg) + extra }; }
+    if (FIGHT_VERBS.has(verb)) { const b = s.breaches[p.breachId]; if (!b) return { text: 'You are not in a fight. `cq targets` → `cq march <#>`.' }; const r = breach.submit(b, jid, verb, args[0]); const extra = r.ok ? '\n' + breach.statusText(b) : ''; return { text: (r.ok ? `✔ ${r.action}${r.target ? ' → ' + r.target : ''}` : '❌ ' + r.msg) + extra }; }
     switch (verb) {
         case 'map': case 'm': return { text: gridText(s, guildName, jid), render: { what: 'map', data: mapSnap(s, guildName, jid) }, imageText: gridText(s, guildName, jid) };
         case 'realm': case 'overview': { const d = mapSnap(s, guildName, jid); d.view = 'overview'; return { text: gridText(s, guildName, jid), render: { what: 'map', data: d }, imageText: gridText(s, guildName, jid) }; }
@@ -130,6 +129,7 @@ function run(s, { jid, guildName, verb, args, rest, now, L, events }) {
         case 'join': return reply(E.joinMuster(s, { guild: guildName, jid, now }));
         case 'launch': return reply(E.launchMuster(s, { guild: guildName, by: jid, now }));
         case 'recall': return reply(E.recall(s, { guild: guildName, by: jid }));
+        case 'retreat': case 'flee': case 'leave': case 'back': return reply(E.retreat(s, { jid, now }));
         case 'send': { const to = T(args[0]); if (!to) return { text: '`cq send <target#> <member#...>` (see `cq roster`, `cq targets`).' }; return reply(E.detach(s, { guild: guildName, by: jid, to, targets: args.slice(1).map(R).filter(Boolean), now })); }
         case 'accept': return reply(E.acceptOrder(s, { guild: guildName, jid, now }));
         case 'decline': return reply(E.declineOrder(s, { jid }));
@@ -157,5 +157,5 @@ function run(s, { jid, guildName, verb, args, rest, now, L, events }) {
         default: return { text: helpText() };
     }
 }
-function helpText() { return ['⚔️ *CONQUEST*', '🧪 Test war: `cqtest` then `cq dbg <kind>` jumps to any encounter', '`cq map` · `cq targets` · `cq tile [#]` · `cq status` · `cq top`', 'Leaders: `cq march #` · `cq muster #` → `join` → `launch` · `cq send # members…` · `cq tp # members…` · `cq skyfall #` · `cq fortify wall|golem k|turret k|upgrade|buff`', 'Everyone: `cq accept|decline` · `cq auto on|off` · `cq recall`', 'In a siege: `ram ladder sapper fire rune shield scout` + gate/left/right/curtain; vs golems: `strike guard shatter lure rally`', 'Rituals: `cq ritual ☀ ☾ ✦ ❄` · Treaties: `cq offer supplies|gems|oath`', '💎 `cq mine` (on a ◆ vein) · `cq bank` (at your Keep/Ley Gate) · `cq shop` · `cq buy <card>`'].join('\n'); }
+function helpText() { return ['⚔️ *CONQUEST*', '🧪 Test war: `cqtest` then `cq dbg <kind>` jumps to any encounter', '`cq map` · `cq targets` · `cq tile [#]` · `cq status` · `cq top`', 'Everyone: `cq march #` (any member can walk to a border tile)', 'Leaders: `cq muster #` → `join` → `launch` · `cq send # members…` · `cq tp # members…` · `cq skyfall #` · `cq fortify wall|golem k|turret k|upgrade|buff`', 'Everyone: `cq accept|decline` · `cq auto on|off` · `cq recall` (whole march) · `cq retreat` (leave a march or fight yourself)', 'In a siege: `ram ladder sapper fire rune shield scout` + gate/left/right/curtain; vs golems: `strike guard shatter lure rally`', 'Rituals: `cq ritual ☀ ☾ ✦ ❄` · Treaties: `cq offer supplies|gems|oath`', '💎 `cq mine` (on a ◆ vein) · `cq bank` (at your Keep/Ley Gate) · `cq shop` · `cq buy <card>`'].join('\n'); }
 module.exports = { createFor, rolesFor, mapSnap, handle, run, helpText, targetsText, gridText, status };
