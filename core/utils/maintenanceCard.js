@@ -152,8 +152,17 @@ function render(opts = {}) {
   return cv.toBuffer('image/jpeg', { quality: 0.92 });
 }
 
+// The owner-supplied pixel-art screen (2026-12-14) is the real maintenance image; the drawn card above
+// stays as the fallback if that file is ever missing.
 function getMaintenanceCard() {
-  if (!cached) cached = render();
+  if (!cached) {
+    try {
+      const p = require('path').join(__dirname, '..', 'rpgasset', 'maintenance', 'rpg_maintenance.jpg');
+      cached = require('fs').readFileSync(p);
+    } catch (e) {
+      cached = render();
+    }
+  }
   return cached;
 }
 
