@@ -11510,20 +11510,9 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                           // Try image card via Go service
                           let cardSent = false;
                           try {
-                            const goService = require('./utils/goImageService');
-                            if (await goService.isHealthy()) {
-                              const cardBuf = await goService.generateBossSplash({
-                                sprite: 'enemies/boss_0_N.png',
-                                name: 'RPG UNDER MAINTENANCE',
-                                flavorText: 'The RPG is currently under maintenance indefinitely. Only Game Testers and Mods can access RPG features during this testing phase.',
-                                rank: '???',
-                                floor: 404
-                              });
-                              if (cardBuf) {
-                                await sock.sendMessage(chatId, { image: cardBuf, caption: BOT_MARKER + '🚧 *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\nGame Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.' }, { quoted: m });
-                                cardSent = true;
-                              }
-                            }
+                            const cardBuf = require('./utils/maintenanceCard').getMaintenanceCard();
+                            await sock.sendMessage(chatId, { image: cardBuf, caption: BOT_MARKER + '🚧 *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\nGame Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.' }, { quoted: m });
+                            cardSent = true;
                           } catch (e) { console.error('[TestMode-ExpandLock] card gen failed:', e.message); }
                           if (!cardSent) {
                             await sock.sendMessage(chatId, {
@@ -11938,30 +11927,14 @@ _💡 Reply with another number from your search list!_`.trim();
                           // (was: Go service boss splash with sprite - wrong visual for a maintenance page)
                           let cardSent = false;
                           try {
-                            // Free online asset (Unsplash, hotlink-safe): construction workers
-                            const imgUrl = 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&q=80';
-                            const axios = require('axios');
-                            const imgRes = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 8000 });
-                            if (imgRes.data && imgRes.data.length > 1000) {
-                              const imgBuf = Buffer.from(imgRes.data);
-                              await sock.sendMessage(chatId, {
-                                image: imgBuf,
-                                caption: BOT_MARKER + '🚧 *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\n🔧 Game Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.'
-                              }, { quoted: m });
-                              cardSent = true;
-                            }
-                          } catch (e) { console.error('[TestMode] image fetch failed:', e.message); }
-                          // Fallback: try direct URL send (no buffer)
-                          if (!cardSent) {
-                            try {
-                              const imgUrl = 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&q=80';
-                              await sock.sendMessage(chatId, {
-                                image: { url: imgUrl },
-                                caption: BOT_MARKER + '🚧 *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\n🔧 Game Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.'
-                              }, { quoted: m });
-                              cardSent = true;
-                            } catch (e) { console.error('[TestMode] URL send failed:', e.message); }
-                          }
+                            // 2026-12-13 (owner): local pixel-art maintenance card (no hotlinked photo, no network call)
+                            const imgBuf = require('./utils/maintenanceCard').getMaintenanceCard();
+                            await sock.sendMessage(chatId, {
+                              image: imgBuf,
+                              caption: BOT_MARKER + '🚧 *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\n🔧 Game Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.'
+                            }, { quoted: m });
+                            cardSent = true;
+                          } catch (e) { console.error('[TestMode] maintenance card failed:', e.message); }
                           if (!cardSent) {
                             return await sock.sendMessage(chatId, {
                               text: BOT_MARKER + '🚧 *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\nGame Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.'
