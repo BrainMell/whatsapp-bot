@@ -11486,6 +11486,26 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                     );
                   }
 
+                  // ── GLOBAL REGISTRATION LOCK (owner 2026-12-13: "registration lock all the commands, sticker, whatever") ──
+                  // Every command of THIS bot (RPG, economy, sticker, image search, AI, downloads, group tools, ...)
+                  // needs an account. Open: register, menu/help (so newcomers can learn), tutorial/handbook/guide/lore,
+                  // bug reports. The bot owner and global mods are never locked out.
+                  if (_looksLikeCmd && !isOwner && !isGlobalMod(senderJid)) {
+                    try {
+                      const _rlPfx = botConfig.getPrefix().toLowerCase();
+                      const _rlTxt = lowerTxt.trim();
+                      if (_rlTxt.startsWith(_rlPfx)) {
+                        const _rlRest = _rlTxt.slice(_rlPfx.length).trim();
+                        const _rlCmd = (_rlRest.split(/\s+/)[0] || '').replace(/^[.!\/]+/, '');
+                        const _RL_OPEN = new Set(['register', 'reg', 'menu', 'help', 'tutorial', 'handbook', 'guide', 'lore', 'bug']);
+                        if (_rlCmd && !_RL_OPEN.has(_rlCmd) && !economy.isRegistered(senderJid)) {
+                          await sock.sendMessage(chatId, { text: BOT_MARKER + require('./rpg/systems/economy/coinCommands').registerFirstMessage(botConfig.getPrefix()) }, { quoted: m });
+                          return;
+                        }
+                      }
+                    } catch (e) { console.warn('[GlobalRegLock]', e && e.message ? e.message : e); }
+                  }
+
                   // ── EXPANDED RPG TEST-MODE LOCK (PHASE 7 FIX 2026-08-29) ──────────
                   // PHASE 7 FIX 2026-08-29: expanded RPG lock - hardcoded command list
                   // The lock at line ~7298 (after isCommandDisabled) only catches commands
