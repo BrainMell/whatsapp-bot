@@ -12499,6 +12499,16 @@ _💡 Reply with another number from your search list!_`.trim();
                             }
                           } catch (_) {}
                           msg += `\n_Updated every 30s. Use \`${botConfig.getPrefix()} instances\` (mods only) for full details._`;
+                          // 🚧 while the RPG is locked for maintenance, the status screen wears the maintenance picture
+                          let __rpgLocked = false;
+                          try { __rpgLocked = await testerSystem.getTestMode(); } catch (_) { /* treat as open */ }
+                          if (__rpgLocked) {
+                            msg += `\n\n🚧 *RPG:* under maintenance - Game Testers and Mods can still access it.`;
+                            try {
+                              await sock.sendMessage(chatId, { image: require('./utils/maintenanceCard').getMaintenanceCard(), caption: BOT_MARKER + msg }, { quoted: m });
+                              return;
+                            } catch (imgErr) { console.error('[bots] maintenance picture failed:', imgErr.message); }
+                          }
                           await sock.sendMessage(chatId, { text: BOT_MARKER + msg });
                         } catch (e) {
                           await sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Failed to fetch bot status.' });
