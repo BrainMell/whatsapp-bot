@@ -7101,9 +7101,9 @@ What to do:
       if (_christmas.on()) {
         // 🎄 XMAS MENU CARD (owner 2026-12-05): fully decorated festive card —
         // snow on the top corners, gifts on the bottom, hat+tree in the title.
-        return `❄️ ┏━━━━━━━━━━━━━━━┓ ❄️
-┃   🎄 ${title} 🎄
-🎁 ┗━━━━━━━━━━━━━━━┛ 🎁
+        return `🎄🎄🎄🎄🎄🎄🎄🎄🎄
+🎄  ✨ ${title} ✨  🎄
+🎄🎄🎄🎄🎄🎄🎄🎄🎄
 ❄️  _Merry Krismasuu from the whole bot crew!_ ❄️`;
       }
       // Ensure title fits or is handled
