@@ -1066,6 +1066,18 @@ const gameModTools = require('./games/gameModTools');
 const gameNight = require('./games/gameNight');
 const debate = require('./games/debate');
 const ludo = require('./games/ludo');
+
+// 2026-12-13: RPG maintenance card. One local image (original pixel art, core/rpgasset/ui/rpg_maintenance.png), no network fetch.
+async function sendRpgMaintenanceCard(sock, chatId, quoted, marker) {
+  const caption = (marker || '') + '\u{1F6E0}\uFE0F *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\n\u{1F9EA} Game Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.';
+  const opts = quoted ? { quoted } : undefined;
+  try {
+    const imgPath = path.join(__dirname, 'rpgasset', 'ui', 'rpg_maintenance.png');
+    if (fs.existsSync(imgPath)) { await sock.sendMessage(chatId, { image: fs.readFileSync(imgPath), caption }, opts); return true; }
+  } catch (e) { console.error('[TestMode] maintenance card failed:', e.message); }
+  await sock.sendMessage(chatId, { text: caption }, opts);
+  return true;
+}
 const wordle = require('./games/wordle');
 const murderMystery = require('./games/murdermystery'); // 🔪 Blackvale Manor - isolated social deduction module
 const quizGame = require('./games/quiz'); // 🎯 anime quiz - AniList/Jikan data + AI questions (2026-09-25)
@@ -11498,35 +11510,25 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                     try {
                       const words = lowerTxt.split(' ');
                       const prefixPart = botConfig.getPrefix().toLowerCase();
-                      const firstWord = words[0].startsWith(prefixPart) ? words[0].slice(prefixPart.length) : (words[0].startsWith('.') ? words[0].slice(1) : words[0]);
-                      const RPG_CMDS = new Set(['cointrade', 'tradecoin', 'char', 'character', 'stats', 'kills', 'killcount', 'profile', 'me', 'whois', 'cardstyle', 'setdefaultcard', 'status', 'inventory', 'bag', 'inv', 'dismantle', 'equip', 'unequip', 'use', 'enhance', 'blacksmith', 'repair', 'inspect', 'shop', 'buy', 'recipes', 'craft', 'brew', 'forge', 'cook', 'source', 'mine', 'fish', 'fishing', 'cast', 'hunt', 'hunting', 'skill', 'skills', 'skilltree', 'st', 'abilities', 'allocate', 'classes', 'evolve', 'trial', 'quest', 'solo', 'adventure', 'join', 'stop', 'vote', 'raid', 'dungeon', 'abyss', 'world', 'bounty', 'duel', 'challenge', 'pvp', 'combat', 'summon', 'summons', 'summoncards', 'dragonlord', 'dglord', 'dragongod', 'rune', 'clinic', 'heal', 'health', 'hospital', 'rank', 'adventurer', 'monster', 'handbook', 'guide', 'lore', 'leaderboard', 'lb', 'upgrade', 'claim', 'coll', 'info', 'deck', 't2deck', 't2cdeck', 't2coll', 't2edeck', 't2ecoll', 'buycard', 'eshop', 'sc', 'auction', 'bid', 'lock', 'mergeall', 'merge', 'cs', 'cg', 'cltr', 'scc', 'maker', 'burn', 'accept', 'decline', 'cdeck', 'tokens', 'spin', 'tussle', 'chest', 'event', 'setprice', 'esummon', 'fc', 'spawn', 'listitem', 'unlistitem', 'buyitem', 'itemmarket', 'market', 'purse', 'coins', 'pouch', 'givecoin', 'givecoins', 'paycoin', 'sendcoin', 'balance', 'bal', 'daily', 'register', 'deposit', 'withdraw', 'transfer', 'rob', 'bug', 'rich', 'lottery', 'invest', 'investment', 'gamble', 'slots', 'dice', 'coinflip', 'blackjack', 'roulette', 'plinko', 'wheel', 'crash', 'cups', 'scratch', 'rps', 'horse', 'hl', 'mines', 'penalty', 'guess', 'guild', 'reset', 'handbook', 'tutorial', 'core', 'sigils', 'awaken', 'passive', 'passives']);
-                      const isRpg = RPG_CMDS.has(firstWord.toLowerCase()) && !testerSystem.isLockExempt(firstWord);
+                      // 2026-12-13 FIX: commands are written "<prefix> <cmd>" (".g awaken"), so once the prefix is stripped the first word is EMPTY
+                      // and the command is the NEXT word. The old line returned '' here, so this lock never fired for spaced commands.
+                      let firstWord;
+                      { const w0 = words[0]; const rest0 = w0.startsWith(prefixPart) ? w0.slice(prefixPart.length) : (w0.startsWith('.') ? w0.slice(1) : w0); firstWord = rest0 || (words[1] || ''); }
+                      const RPG_CMDS = new Set(['cointrade', 'tradecoin', 'char', 'character', 'stats', 'kills', 'killcount', 'profile', 'me', 'whois', 'cardstyle', 'setdefaultcard', 'combatstatus', 'cstatus', 'inventory', 'bag', 'inv', 'dismantle', 'equip', 'unequip', 'use', 'enhance', 'blacksmith', 'repair', 'inspect', 'shop', 'buy', 'recipes', 'craft', 'brew', 'forge', 'cook', 'source', 'mine', 'fish', 'fishing', 'cast', 'hunt', 'hunting', 'skill', 'skills', 'skilltree', 'st', 'abilities', 'allocate', 'classes', 'evolve', 'trial', 'quest', 'solo', 'adventure', 'join', 'stop', 'vote', 'raid', 'dungeon', 'abyss', 'world', 'bounty', 'duel', 'challenge', 'pvp', 'combat', 'summon', 'summons', 'summoncards', 'dragonlord', 'dglord', 'dragongod', 'rune', 'clinic', 'heal', 'health', 'hospital', 'rank', 'adventurer', 'monster', 'handbook', 'guide', 'lore', 'leaderboard', 'lb', 'upgrade', 'claim', 'coll', 'info', 'deck', 't2deck', 't2cdeck', 't2coll', 't2edeck', 't2ecoll', 'buycard', 'eshop', 'sc', 'auction', 'bid', 'lock', 'mergeall', 'merge', 'cs', 'cg', 'cltr', 'scc', 'maker', 'burn', 'accept', 'decline', 'cdeck', 'tokens', 'spin', 'tussle', 'chest', 'event', 'setprice', 'esummon', 'fc', 'spawn', 'listitem', 'unlistitem', 'buyitem', 'itemmarket', 'market', 'purse', 'coins', 'pouch', 'givecoin', 'givecoins', 'paycoin', 'sendcoin', 'balance', 'bal', 'daily', 'register', 'deposit', 'withdraw', 'transfer', 'rob', 'bug', 'rich', 'lottery', 'invest', 'investment', 'gamble', 'slots', 'dice', 'coinflip', 'blackjack', 'roulette', 'plinko', 'wheel', 'crash', 'cups', 'scratch', 'rps', 'horse', 'hl', 'mines', 'penalty', 'guess', 'guild', 'reset', 'handbook', 'tutorial', 'core', 'sigils', 'awaken', 'passive', 'passives']);
+                      // also lock anything the command registry files under the RPG-ish categories, so a new RPG command is locked without editing this list
+                      let _regRpg = false;
+                      try {
+                        const _CR = require('./utils/commandRegistry'); const _fw = firstWord.toLowerCase();
+                        for (const [_cat, _list] of Object.entries(_CR)) {
+                          if (!(_cat === 'RPG' || _cat === 'GUILDS' || _cat === 'PROGRESSION' || _cat === 'CARDS')) continue;
+                          if ((_list || []).some((c) => c && c.cmd && String(c.cmd).toLowerCase().split(' ')[0] === _fw)) { _regRpg = true; break; }
+                        }
+                      } catch (e) { /* registry optional */ }
+                      const isRpg = (RPG_CMDS.has(firstWord.toLowerCase()) || _regRpg) && !testerSystem.isLockExempt(firstWord);
                       if (isRpg) {
                         const bypass = await testerSystem.canBypassRpgLock(senderJid, chatId);
                         if (!bypass) {
-                          // Try image card via Go service
-                          let cardSent = false;
-                          try {
-                            const goService = require('./utils/goImageService');
-                            if (await goService.isHealthy()) {
-                              const cardBuf = await goService.generateBossSplash({
-                                sprite: 'enemies/boss_0_N.png',
-                                name: 'RPG UNDER MAINTENANCE',
-                                flavorText: 'The RPG is currently under maintenance indefinitely. Only Game Testers and Mods can access RPG features during this testing phase.',
-                                rank: '???',
-                                floor: 404
-                              });
-                              if (cardBuf) {
-                                await sock.sendMessage(chatId, { image: cardBuf, caption: BOT_MARKER + '🚧 *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\nGame Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.' }, { quoted: m });
-                                cardSent = true;
-                              }
-                            }
-                          } catch (e) { console.error('[TestMode-ExpandLock] card gen failed:', e.message); }
-                          if (!cardSent) {
-                            await sock.sendMessage(chatId, {
-                              text: BOT_MARKER + '🚧 *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\nGame Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.'
-                            }, { quoted: m });
-                          }
+                          await sendRpgMaintenanceCard(sock, chatId, m, BOT_MARKER);
                           return;
                         }
                       }
@@ -11931,39 +11933,7 @@ _💡 Reply with another number from your search list!_`.trim();
                       if (isRpgCommand) {
                         const bypass = await testerSystem.canBypassRpgLock(senderJid, chatId);
                         if (!bypass) {
-                          // 💡 FIX 2026-08-29: Use a direct construction/repair image URL
-                          // (was: Go service boss splash with sprite - wrong visual for a maintenance page)
-                          let cardSent = false;
-                          try {
-                            // Free online asset (Unsplash, hotlink-safe): construction workers
-                            const imgUrl = 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&q=80';
-                            const axios = require('axios');
-                            const imgRes = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 8000 });
-                            if (imgRes.data && imgRes.data.length > 1000) {
-                              const imgBuf = Buffer.from(imgRes.data);
-                              await sock.sendMessage(chatId, {
-                                image: imgBuf,
-                                caption: BOT_MARKER + '🚧 *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\n🔧 Game Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.'
-                              }, { quoted: m });
-                              cardSent = true;
-                            }
-                          } catch (e) { console.error('[TestMode] image fetch failed:', e.message); }
-                          // Fallback: try direct URL send (no buffer)
-                          if (!cardSent) {
-                            try {
-                              const imgUrl = 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=800&q=80';
-                              await sock.sendMessage(chatId, {
-                                image: { url: imgUrl },
-                                caption: BOT_MARKER + '🚧 *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\n🔧 Game Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.'
-                              }, { quoted: m });
-                              cardSent = true;
-                            } catch (e) { console.error('[TestMode] URL send failed:', e.message); }
-                          }
-                          if (!cardSent) {
-                            return await sock.sendMessage(chatId, {
-                              text: BOT_MARKER + '🚧 *RPG UNDER MAINTENANCE*\n\nThe RPG is currently under maintenance indefinitely.\n\nGame Testers and Mods can still access RPG features.\nIf you believe this is in error, contact a moderator.'
-                            }, { quoted: m });
-                          }
+                          await sendRpgMaintenanceCard(sock, chatId, m, BOT_MARKER);
                           return;
                         }
                       }
@@ -13106,17 +13076,17 @@ _💡 Reply with another number from your search list!_`.trim();
                       return;
                     }
 
-                    // .j status
+                    // .j combatstatus (alias cstatus) - was `.j status`. 2026-12-13 owner: `status` is now the SAME command as `gstatus`.
                     if (
-                      primaryCmd === "status" &&
+                      (primaryCmd === "combatstatus" || primaryCmd === "cstatus") &&
                       guildAdventure.getGameState(chatId)
                     ) {
                       await guildAdventure.showCombatStatus(sock, chatId);
                       return;
                     }
-                    if (primaryCmd === "status" && cmdArgs.length === 1) {
-                      // nothing else claims a bare `status`: never leave the player with silence
-                      await sock.sendMessage(chatId, { text: BOT_MARKER + `ℹ️ No fight is running in this chat. \`${botConfig.getPrefix()} status\` shows the live combat status; use \`${botConfig.getPrefix()} stats\` for your character.` }, { quoted: m });
+                    if ((primaryCmd === "combatstatus" || primaryCmd === "cstatus") && cmdArgs.length === 1) {
+                      // never leave the player with silence
+                      await sock.sendMessage(chatId, { text: BOT_MARKER + `ℹ️ No fight is running in this chat. \`${botConfig.getPrefix()} combatstatus\` shows the live combat status; use \`${botConfig.getPrefix()} stats\` for your character.` }, { quoted: m });
                       return;
                     }
 
@@ -19921,7 +19891,10 @@ Commands:
                       `${botConfig.getPrefix().toLowerCase()} gstatus` ||
                     lowerTxt.startsWith(
                       `${botConfig.getPrefix().toLowerCase()} gstatus `,
-                    )
+                    ) ||
+                    // 2026-12-13 owner: `status` is the same command as `gstatus`
+                    lowerTxt === `${botConfig.getPrefix().toLowerCase()} status` ||
+                    lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} status `)
                   ) {
                     // 👑 OWNER LOCK (2026-12-12, owner request): gstatus is
                     // owner-only. Admins/mods/regular users get a maintenance
@@ -20072,8 +20045,9 @@ Commands:
                     // and Baileys' sharp-based thumbnail path can never run.)
                     const qm =
                       m.message?.extendedTextMessage?.contextInfo?.quotedMessage || null;
-                    const idxGS = txt.toLowerCase().indexOf("gstatus");
-                    const typedText = idxGS >= 0 ? txt.slice(idxGS + 7).trim() : "";
+                    const __gsM = /\b(gstatus|status)\b/i.exec(txt);   // either spelling, after the prefix
+                    const idxGS = __gsM ? __gsM.index : -1;
+                    const typedText = __gsM ? txt.slice(idxGS + __gsM[0].length).trim() : "";
                     // 💡 DIRECT MEDIA (2026-09-15): the caption/media can arrive ATTACHED to
                     // the command message itself - `.gstatus <caption>` sent with a
                     // photo/video/audio/sticker - not only as a reply to another message.
@@ -31102,7 +31076,7 @@ ${senderName} said y'all should know:
 🏦 Bank: ${economy.getZENI()}${balance.bank.toLocaleString()}
 ❄️ Frozen: ${economy.getZENI()}${((user.frozenAssets?.wallet || 0) + (user.frozenAssets?.bank || 0)).toLocaleString()}
 ━━━━━━━━━━━━━━━
-💎 Total: ${economy.getZENI()}${balance.total.toLocaleString()}`;
+💎 Total: ${economy.getZENI()}${balance.total.toLocaleString()}\n\n🪙 Tip: your RPG coins (bronze, silver & gold) are kept separately - check them with \`${botConfig.getPrefix()} purse\``;
 
                     // Try to use the Go image service for a beautiful economy card
                     try {
@@ -31132,7 +31106,7 @@ ${senderName} said y'all should know:
                         await sock.sendMessage(chatId, {
                           image: cardBuffer,
                           caption:
-                            BOT_MARKER + `💰 *${user.nickname || "Balance"}*`,
+                            BOT_MARKER + `💰 *${user.nickname || "Balance"}*\n\n🪙 _Tip: your RPG coins (bronze, silver & gold) are kept separately - check them with_ \`${botConfig.getPrefix()} purse\``,
                           mentions: [senderJid],
                         });
                         await awardProgression(senderJid, chatId);
