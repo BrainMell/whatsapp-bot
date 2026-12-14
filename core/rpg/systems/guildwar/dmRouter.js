@@ -365,7 +365,7 @@ async function _handleDMInner(sock, senderJid, chatId, txt, BOT_MARKER, opts = {
         }
         // ⚔️ 2026-10-05: "move …" always answers here — never falls through to
         // the games pipeline (tictactoe's "No active game in this chat").
-        if (QUIET_ACTION_RE.test(norm) || /^move\b/.test(norm)) {
+        if (!opts.prefixed && (QUIET_ACTION_RE.test(norm) || /^move\b/.test(norm))) {
             return { text: `🕯️ *The Ruins stand quiet.* No war is running right now.\n\nWhen one deploys, my DMs become your game screen — your room will show itself the moment the war begins.\nMods start it with \`${prefix} gw start\` - players join with \`${prefix} gw join\`.` };
         }
         return null;

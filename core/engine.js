@@ -11502,6 +11502,10 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                           await sock.sendMessage(chatId, { text: BOT_MARKER + require('./rpg/systems/economy/coinCommands').registerFirstMessage(botConfig.getPrefix()) }, { quoted: m });
                           return;
                         }
+                        if (_rlCmd && !_RL_OPEN.has(_rlCmd) && typeof chatId === 'string' && !chatId.endsWith('@g.us') && !(await require('./utils/dmAccess').has(senderJid))) {
+                          await sock.sendMessage(chatId, { text: BOT_MARKER + `🔒 *DM access needed*\n\nYou can't use commands in my DMs without authorization from a moderator.\n\n• Use me in a group chat instead, or\n• Ask a moderator for DM access (they run \`${botConfig.getPrefix()} dmaccess @you 1h\`).` }, { quoted: m });
+                          return;
+                        }
                       }
                     } catch (e) { console.warn('[GlobalRegLock]', e && e.message ? e.message : e); }
                   }
@@ -17790,6 +17794,35 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                       text: BOT_MARKER + modMsg,
                       mentions: modArray,
                     });
+                  }
+
+                  // .g dmaccess - let someone use the bot in DMs for a limited time (mods + owner)
+                  if (lowerTxt === `${botConfig.getPrefix().toLowerCase()} dmaccess` || lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} dmaccess `)) {
+                    const _dm = require('./utils/dmAccess');
+                    const _pf = botConfig.getPrefix();
+                    if (!isOwner && !isGlobalMod(senderJid)) {
+                      return await sock.sendMessage(chatId, { text: BOT_MARKER + '❌ Only moderators can grant DM access.' }, { quoted: m });
+                    }
+                    const _parts = txt.trim().split(/\s+/).slice(2);
+                    const _sub = (_parts[0] || '').toLowerCase();
+                    const _usage = `*DM access*\n\`${_pf} dmaccess @user <time>\` - e.g. 30m, 1h, 2d (max 30d)\n\`${_pf} dmaccess revoke @user\`\n\`${_pf} dmaccess list\`\n_Reply to someone's message or paste a number instead of tagging._`;
+                    if (_sub === 'list') {
+                      const rows = await _dm.list();
+                      return await sock.sendMessage(chatId, { text: BOT_MARKER + (rows.length ? '🔓 *Active DM access*\n\n' + rows.map((r) => `• ${r.id} - ${_dm.fmt(r.left)} left`).join('\n') : 'Nobody has DM access right now.') }, { quoted: m });
+                    }
+                    const _mention = getMentionOrReply(m);
+                    const _numTok = _parts.find((t) => /^\+?\d{7,15}$/.test(t.replace(/[^\d+]/g, '')) && !_dm.parseDuration(t));
+                    const _target = _mention || (_numTok ? _numTok.replace(/\D/g, '') + '@s.whatsapp.net' : null);
+                    if (!_target) return await sock.sendMessage(chatId, { text: BOT_MARKER + _usage }, { quoted: m });
+                    if (_sub === 'revoke' || _sub === 'remove' || _sub === 'off') {
+                      const had = await _dm.revoke(_target);
+                      return await sock.sendMessage(chatId, { text: BOT_MARKER + (had ? `🔒 DM access removed for @${economy.getDisplayName(_target)}.` : 'They had no DM access.'), mentions: [_target] }, { quoted: m });
+                    }
+                    const _durTok = _parts.find((t) => _dm.parseDuration(t));
+                    const _ms = _durTok ? _dm.parseDuration(_durTok) : null;
+                    if (!_ms) return await sock.sendMessage(chatId, { text: BOT_MARKER + '❌ A time period is required: 1m, 1h, 2d …\n\n' + _usage }, { quoted: m });
+                    await _dm.grant(_target, _ms, senderJid);
+                    return await sock.sendMessage(chatId, { text: BOT_MARKER + `🔓 @${economy.getDisplayName(_target)} can use the bot in DMs for *${_dm.fmt(_ms)}*.`, mentions: [_target] }, { quoted: m });
                   }
 
                   // .j addmod - Add a global moderator

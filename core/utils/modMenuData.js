@@ -213,6 +213,7 @@ const MOD_MENU = {
     emoji: "🛡️",
     tier: "gmod",
     commands: [
+      { cmd: "dmaccess", usage: "dmaccess @user 1h", desc: "Allow a user to use the bot in DMs for a set time (1m, 1h, 2d)." },
       { cmd: "addmod", usage: "addmod @user", desc: "Add a Global Moderator (owner only)." },
       { cmd: "delmod", usage: "delmod @user", desc: "Remove a Global Moderator (owner only)." },
       { cmd: "addcardsmod", usage: "addcardsmod @user", desc: "Add a Cards Moderator (owner only)." },
