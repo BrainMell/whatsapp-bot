@@ -1010,28 +1010,13 @@ function registerUser(userId, nickname) {
   
   return {
     success: true,
-    message: `✅ *WELCOME, ${nickname.toUpperCase()}*
+    message: `✅ *ACCOUNT CREATED, ${nickname.toUpperCase()}*
 
-You're signed up with *${getZENI()}${STARTING_BALANCE.toLocaleString()}* in your wallet. Here's what the bot has for you:
+You're registered with *${getZENI()}${STARTING_BALANCE.toLocaleString()}* in your wallet.
 
-💰 *Wallet & Economy*
-Collect \`${botConfig.getPrefix()} daily\`, keep money safe with \`${botConfig.getPrefix()} deposit\`, send it with \`${botConfig.getPrefix()} transfer\`, and check \`${botConfig.getPrefix()} balance\`.
-
-🎰 *Casino*
-Bet your Zeni: \`${botConfig.getPrefix()} slots\`, \`${botConfig.getPrefix()} bj\`, \`${botConfig.getPrefix()} cf\`, \`${botConfig.getPrefix()} dice\`, \`${botConfig.getPrefix()} roulette\`, \`${botConfig.getPrefix()} crash\`, \`${botConfig.getPrefix()} mines\`, \`${botConfig.getPrefix()} plinko\`.
-
-🎮 *Games*
-Play friends in chess, tic-tac-toe, Ludo and tournaments: \`${botConfig.getPrefix()} chess\`, \`${botConfig.getPrefix()} ttt\`, \`${botConfig.getPrefix()} ludo\`.
-
-🃏 *Cards*
-Collect and trade anime cards: \`${botConfig.getPrefix()} claim\`, \`${botConfig.getPrefix()} coll\`, \`${botConfig.getPrefix()} deck\`.
-
-⚔️ *The RPG*
-Classes, combat, dungeons, guilds and more. Send \`${botConfig.getPrefix()} awaken\` when you're ready. RPG commands stay locked until you do.
-
-🎉 *And more:* fun, anime and info commands.
-
-📖 Send \`${botConfig.getPrefix()} menu\` to browse every command.`
+💰 Use \`${botConfig.getPrefix()} daily\` to collect your daily reward.
+Check your balance with \`${botConfig.getPrefix()} balance\`.
+Send \`${botConfig.getPrefix()} menu\` to browse the bot's commands.`
   };
 }
 //========================================
