@@ -14,6 +14,7 @@ core_backup
 go screaper
 DEVELOPER_GUIDE.md
 maintenance/
+!core/rpgasset/maintenance/
 bot.log
 Scrape_logic
 ImageGenScrapes
