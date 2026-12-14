@@ -11526,8 +11526,15 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       // 2026-12-13 FIX: with a spaced prefix (`.g awaken`) words[0] IS the prefix, so firstWord was '' and
                       // every inline RPG command (awaken, profile, char, ...) slipped past this lock. Use the next word.
                       if (!firstWord) firstWord = words.slice(1).find(Boolean) || '';
+                      // 2026-12-14 FIX (owner): card commands stay AVAILABLE during RPG maintenance.
+                      // The 2026-12-13 spaced-prefix fix made this gate finally match them (they were
+                      // always listed in RPG_CMDS below), which locked .g coll / .g claim and friends.
+                      // CardSystem owns these commands - they are not RPG commands and keep working
+                      // while the RPG is locked. Gate 2's CARDS category clause removed in same pass.
+                      const CARD_CMDS_OPEN = new Set(['claim','coll','info','deck','t2deck','t2cdeck','t2coll','t2edeck','t2ecoll','swap','buycard','eshop','sc','auction','bid','lock','mergeall','merge','cs','cg','cltr','scc','maker','burn','accept','decline','cdeck','tokens','event','setprice','esummon','listitem','unlistitem','buyitem','itemmarket','spin','tussle','chest','market','fc','spawn']);
+                      const isCardCmd = CARD_CMDS_OPEN.has(firstWord.toLowerCase());
                       const RPG_CMDS = new Set(['cointrade', 'tradecoin', 'char', 'character', 'stats', 'kills', 'killcount', 'profile', 'me', 'whois', 'cardstyle', 'setdefaultcard', 'combatstatus', 'fightstatus', 'cstatus', 'inventory', 'bag', 'inv', 'dismantle', 'equip', 'unequip', 'use', 'enhance', 'blacksmith', 'repair', 'inspect', 'shop', 'buy', 'recipes', 'craft', 'brew', 'forge', 'cook', 'source', 'mine', 'fish', 'fishing', 'cast', 'hunt', 'hunting', 'skill', 'skills', 'skilltree', 'st', 'abilities', 'allocate', 'classes', 'evolve', 'trial', 'quest', 'solo', 'adventure', 'join', 'stop', 'vote', 'raid', 'dungeon', 'abyss', 'world', 'bounty', 'duel', 'challenge', 'pvp', 'combat', 'summon', 'summons', 'summoncards', 'dragonlord', 'dglord', 'dragongod', 'rune', 'clinic', 'heal', 'health', 'hospital', 'rank', 'adventurer', 'monster', 'handbook', 'guide', 'lore', 'leaderboard', 'lb', 'upgrade', 'claim', 'coll', 'info', 'deck', 't2deck', 't2cdeck', 't2coll', 't2edeck', 't2ecoll', 'buycard', 'eshop', 'sc', 'auction', 'bid', 'lock', 'mergeall', 'merge', 'cs', 'cg', 'cltr', 'scc', 'maker', 'burn', 'accept', 'decline', 'cdeck', 'tokens', 'spin', 'tussle', 'chest', 'event', 'setprice', 'esummon', 'fc', 'spawn', 'listitem', 'unlistitem', 'buyitem', 'itemmarket', 'market', 'purse', 'coins', 'pouch', 'givecoin', 'givecoins', 'paycoin', 'sendcoin', 'balance', 'bal', 'daily', 'register', 'deposit', 'withdraw', 'transfer', 'rob', 'bug', 'rich', 'lottery', 'invest', 'investment', 'gamble', 'slots', 'dice', 'coinflip', 'blackjack', 'roulette', 'plinko', 'wheel', 'crash', 'cups', 'scratch', 'rps', 'horse', 'hl', 'mines', 'penalty', 'guess', 'guild', 'reset', 'handbook', 'tutorial', 'core', 'sigils', 'awaken', 'passive', 'passives']);
-                      const isRpg = RPG_CMDS.has(firstWord.toLowerCase()) && !testerSystem.isLockExempt(firstWord);
+                      const isRpg = !isCardCmd && RPG_CMDS.has(firstWord.toLowerCase()) && !testerSystem.isLockExempt(firstWord);
                       if (isRpg) {
                         const bypass = await testerSystem.canBypassRpgLock(senderJid, chatId);
                         if (!bypass) {
@@ -11939,12 +11946,12 @@ _💡 Reply with another number from your search list!_`.trim();
                       for (const [catName, cmdList] of Object.entries(CMD_REGISTRY)) {
                         if (cmdList && cmdList.some(c => c.cmd && c.cmd.toLowerCase() === primaryCmd.toLowerCase())) {
                           // Lock if the command is in any of these user-facing categories:
-                          // rpg (RPG + GUILDS + PROGRESSION), cards (CARDS), gambling (GAMBLING).
+                          // rpg (RPG + GUILDS + PROGRESSION). CARDS stays OPEN during RPG maintenance
+                          // (2026-12-14 owner fix: card commands must keep working while the RPG is locked).
                           // The lock covers the RPG only. The bot-wide account (register, wallet, daily),
                           // the casino and bug reports stay open; only the RPG coin-purse commands
                           // inside ECONOMY are locked.
                           if (catName === 'RPG' || catName === 'GUILDS' || catName === 'PROGRESSION'
-                              || catName === 'CARDS'
                               || (catName === 'ECONOMY' && testerSystem.isRpgEconomyCmd(primaryCmd))) {
                             isRpgCommand = true;
                           }
