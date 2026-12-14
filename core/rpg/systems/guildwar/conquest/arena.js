@@ -106,7 +106,7 @@ async function arenaScene(o) {
     const pm = o.party || []; const per = Math.min(5, Math.max(1, pm.length)); const rows = Math.ceil(pm.length / 5);
     for (const [i, m] of pm.entries()) { const row = Math.floor(i / 5), ci = i % 5; const inRow = Math.min(5, pm.length - row * 5); const x = W / 2 + (ci - (inRow - 1) / 2) * 96 + (row % 2) * 30; const y = H * 0.64 + row * 46 + (ci % 2) * 16; const im = m.sprite ? await SP.character(/\.png$/.test(m.sprite) ? m.sprite : m.sprite + '.png').catch(() => null) : null; if (im) { castShadow(ctx, im, 'pm' + m.sprite, x, y, 92, { alpha: m.hp === 0 ? 0.3 : 1 }); SP.standing(ctx, im, 'pm' + m.sprite, x, y, 92, { smooth: true, shadow: false, alpha: m.hp === 0 ? 0.3 : 1 }); } SPR.party.push({ x, y, m }); }
     // shadows are baked in before the shader so sprites and world get the same pixelation/palette
-    require('../../world/stylize').grade(c, process.env.CONQUEST_SHADER || 'conquest');
+    require('../../world/stylize').grade(c, process.env.CONQUEST_SHADER || 'cartoon');
     // atmosphere: colour wash, god-rays, drifting motes, vignette
     ctx.globalAlpha = mood.wash[1]; ctx.fillStyle = mood.wash[0]; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
     for (let i = 0; i < 4; i++) { const x = 140 + i * 230 + rng() * 60; const g = ctx.createLinearGradient(x, 0, x + 160, H * 0.7); g.addColorStop(0, mood.shaft); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 90, 0); ctx.lineTo(x + 330, H * 0.75); ctx.lineTo(x + 130, H * 0.75); ctx.closePath(); ctx.fill(); }

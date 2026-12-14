@@ -18,7 +18,7 @@ async function siegeInProcess(b) {
         return cv.toBuffer('image/jpeg', { quality: 0.9 });
     }
     const S3 = require('./scene3d'); const { c, ctx, W, H, card } = await S3.siegeScene(b);
-    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(0, 44, W, 36); ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 16px serif'; ctx.textAlign = 'center'; ctx.fillText(`${card.icon || ''} ${card.name.toUpperCase()} — ${card.text || ''}`.slice(0, 112), W / 2, 68); ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(0, 44, W, 36); ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 16px serif'; ctx.textAlign = 'center'; ctx.fillText(`${card.name.toUpperCase()} — ${card.text || ''}`.slice(0, 112), W / 2, 68); ctx.textAlign = 'left';
     title(ctx, W, `${b.tileName} — ${b.attacker} assault${b.defender ? ' vs ' + b.defender : ''}`, `Round ${b.round}/12 · ${b.phase === 'wall' ? 'BREAK THE WALL' : b.phase === 'golems' ? 'FACE THE GOLEMS' : b.phase.toUpperCase()}`);
     if (b.outcome) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 250, W, 110); ctx.fillStyle = b.outcome === 'won' ? '#ffe28a' : '#e86a5a'; ctx.font = 'bold 56px serif'; ctx.textAlign = 'center'; ctx.fillText(b.outcome === 'won' ? 'STRONGHOLD TAKEN' : 'ASSAULT REPELLED', W / 2, 325); ctx.textAlign = 'left'; }
     return c.toBuffer('image/png');

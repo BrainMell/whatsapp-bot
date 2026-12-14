@@ -20,7 +20,8 @@ const PRESETS = {
     // chunky pixel identity (opt-in)
     // conquest: real 3D hex world + pixel shader over the environment (chunky 3px pixels, palette-posterised, ink edges)
     conquest: { outline: { px: 3, color: INK }, posterize: { levels: 7, mix: 0.5 }, grade: { contrast: 1.08, sat: 0.8, warm: 0.0, leaf: 0.4, cel: 5, celMix: 0.9 }, shadeBand: { below: 0.34, dark: 0.16 }, edge: { thick: 1, thresh: 0.5, color: INK, strength: 0.4 }, pixel: 3 },
-    cartoon: { smooth: 0.5, outline: { px: 2.4, color: INK }, posterize: { levels: 6, mix: 0.55 }, grade: { contrast: 1.1, sat: 1.28, warm: 0.01, cel: 4, celMix: 0.85 }, shadeBand: null, edge: { thick: 1, thresh: 0.2, color: INK, strength: 0.85 }, pixel: 0 },
+    cartoon: { smooth: 0.5, outline: { px: 2.4, color: INK }, posterize: { levels: 7, mix: 0.45 }, grade: { contrast: 1.05, sat: 1.0, warm: 0, leaf: 0.75, cel: 4, celMix: 0.6 }, shadeBand: null, edge: { thick: 1, thresh: 0.22, color: INK, strength: 0.8 }, pixel: 0 },
+    toonpix: { outline: { px: 1.2, color: INK }, posterize: { levels: 8, mix: 0.35 }, grade: { contrast: 1.04, sat: 0.95, warm: 0, leaf: 0.75, cel: 5, celMix: 0.55 }, shadeBand: null, edge: { thick: 1, thresh: 0.3, color: INK, strength: 0.65 }, pixel: 0 },
     pixel: { outline: { px: 3, color: INK }, posterize: { levels: 6, mix: 0.6 }, grade: { contrast: 1.08, sat: 1.15, warm: 0.02 }, shadeBand: { below: 0.34, dark: 0.2 }, edge: { thick: 1, thresh: 0.2, color: INK, strength: 0.9 }, pixel: 2 },
 };
 const preset = (p) => (typeof p === 'string' ? PRESETS[p] : p) || PRESETS.aldafold;

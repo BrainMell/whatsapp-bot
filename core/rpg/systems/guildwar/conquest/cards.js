@@ -124,6 +124,7 @@ async function worldCard(snap, opts = {}) {
     else { S = 8; w = Math.floor(IW / S); h = Math.floor(IH / (S * 0.866)); x0 = me.x - (w >> 1); y0 = me.y - (h >> 1); }
     if (!over) { x0 = Math.max(minx - 2, Math.min(maxx + 2 - w + 1, x0)); y0 = Math.max(miny - 1, Math.min(maxy + 1 - h + 1, y0)); if (y0 & 1) y0--; }
     const small = createCanvas(IW, IH); const sctx = small.getContext('2d'); const W = paintWorld(sctx, g, snap, x0, y0, w, h, S, IW, IH, { t: opts.t || 0, waves: true, lava: realm.biome === 'volcanic' });
+    try { require('../../world/stylize').grade(small, 'toonpix'); } catch (e) { /* shader is cosmetic */ }
     const left = snap.sub || ''; const title = R ? 'ON THE MARCH' : over ? 'THE REALM' : 'CONQUEST'; const sub = `${snap.title || ''} · ${realm.name}`;
     const { c, ctx } = frame(title, sub, left); blit(ctx, small, MAPX, MAPY, MAPW, MAPH);
     const toX = (x, y) => MAPX + W.cx(x, y) * K + (S * K) / 2, toY = (x, y) => MAPY + (W.cy(y) + (S * W.RP) / 2) * K;
@@ -197,7 +198,7 @@ async function targetsCard(data) {
         // distance + threat
         ctx.textAlign = 'right'; ctx.font = '22px Cinzel, serif'; ctx.fillStyle = '#ffe066'; ctx.fillText(`${t.dist} tile${t.dist === 1 ? '' : 's'} · ~${t.eta}s`, X + cw - 20, ty + 67 - 24 + 0);
         const thr = Math.max(0, Math.min(1, (t.threat || 0) / Math.max(1, (data.myPower || 1) * 2))); ctx.fillStyle = '#2d2438'; ctx.fillRect(X + 20, Y + chh - 22, cw - 40, 10); ctx.fillStyle = thr < 0.5 ? '#7ed957' : thr < 0.85 ? '#ffd166' : '#ff4d6d'; ctx.fillRect(X + 20, Y + chh - 22, Math.max(6, (cw - 40) * thr), 10);
-        ctx.textAlign = 'left'; ctx.font = '16px Cinzel, serif'; ctx.fillStyle = '#8f7fb0'; ctx.fillText(`danger ⚔️ ~${t.threat || 0}`, X + 20, Y + chh - 28);
+        ctx.textAlign = 'left'; ctx.font = '16px Cinzel, serif'; ctx.fillStyle = '#8f7fb0'; ctx.fillText(`danger ~${t.threat || 0}`, X + 20, Y + chh - 28);
         if (t.owner) { const oc = ownerColor(names, t.owner); ctx.beginPath(); ctx.arc(X + cw - 40, Y + chh * 0.5 + 12 - 12, 0, 0, 1); ctx.fillStyle = oc; }
     }
     if (!list.length) { ctx.textAlign = 'center'; ctx.font = '34px Cinzel, serif'; ctx.fillStyle = PAPER; ctx.fillText('No border targets yet — claim more ground first!', CW / 2, 600); }
