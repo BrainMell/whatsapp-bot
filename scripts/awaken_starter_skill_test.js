@@ -32,4 +32,14 @@ u = { skills: {}, core: { awakened: false } }; aw.checkUnlocks(mkDeps(u), 'j');
 t('no class -> nothing granted', Object.keys(u.skills).length === 0);
 u = { skills: {}, level: 1 }; t('brand-new classless account can still choose a class', aw.canChooseClass(u) === true);
 u = { class: 'FIGHTER', skills: { slash: 1 }, level: 1 }; t('...but not once a skill exists (why timing matters)', aw.canChooseClass(u) === false);
+// 2026-12-15 owner report: "Your Core resonates..." popped up for people who only registered. Not awakened = silent grant, no event.
+{
+  const unaw = { class: 'FIGHTER', skills: {}, core: { awakened: false } }; const dn = mkDeps(unaw);
+  const evn = aw.checkUnlocks(dn, 'j');
+  t('registered but NOT awakened: skill still granted + saved, but NO announcement event', unaw.skills.slash === 1 && evn.length === 0 && dn.economy.saved >= 1, JSON.stringify(evn));
+  const legacy = { class: 'FIGHTER', skills: {} };
+  t('legacy account with no core object: granted silently', aw.checkUnlocks(mkDeps(legacy), 'j').length === 0 && legacy.skills.slash === 1);
+  const awk = { class: 'FIGHTER', skills: {}, core: { awakened: true } };
+  t('awakened player is still told about their starter skill', aw.checkUnlocks(mkDeps(awk), 'j').some((e) => e.type === 'starterSkill'));
+}
 log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

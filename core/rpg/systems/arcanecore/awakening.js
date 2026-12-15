@@ -74,7 +74,12 @@ function checkUnlocks(deps, jid) {
     // anyone who HAS a class holds its starter skill - awakened or not (registration, class reset, admin, trial all hand out classes without awakening).
     // Never while the class step is still open, so a brand-new player keeps the class choice.
     const _core = user.core || {};
-    if (user.class && !(_core.classPending || (_core.offer && _core.offer.kind === 'class')) && ensureStarterSkill(user)) { out.push({ type: 'starterSkill' }); deps.economy.scheduleSave(jid); }
+    // The grant is silent until the player has awakened: the Core/RPG messages belong to the RPG, and a player who only
+    // registered must never get a "Your Core resonates" popup out of nowhere (2026-12-15 owner report).
+    if (user.class && !(_core.classPending || (_core.offer && _core.offer.kind === 'class')) && ensureStarterSkill(user)) {
+      if (_core.awakened) out.push({ type: 'starterSkill' });
+      deps.economy.scheduleSave(jid);
+    }
     if (!user.core || !user.core.awakened) return out;
     const st = state(user), snap = deps.arcane.snapshot(user), claimed = Array.isArray(st.stagesClaimed) ? st.stagesClaimed : (st.stagesClaimed = []);
     for (let s = 1; s <= snap.stage.id; s++) {
