@@ -126,4 +126,4 @@ function render(P, o) {
 }
 module.exports.render = render;
 module.exports.BY_ID = designs;
-for (const f of ['purseA', 'purseB', 'purseC']) { try { require('./' + f)(module.exports); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; } }
+for (const f of ['purseA', 'purseB', 'purseC', 'purseD']) { try { require('./' + f)(module.exports); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; } }
