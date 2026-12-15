@@ -294,7 +294,7 @@ async function renderLockedCard(s) {
     const rows = [
         [`REACH LEVEL 40`, s.levelOk, `your level: ${s.level}`],
         [`FACE THE DEEP FLOORS`, s.floorOk, `deepest descent: ${s.bestFloor ? 'floor ' + s.bestFloor : 'none yet'}  (need floor 31)`],
-        [`PAY THE READER'S FEE`, s.feeOk, s.feePaid ? 'the debt of three coins is settled' : `three coins - ${s.feeAmount.toLocaleString()} Zeni  ( \`${'kills pay'}\` )`],
+        [`PAY THE READER'S FEE`, s.feeOk, s.feePaid ? 'the debt of three coins is settled' : `three coins - ${require('../economy/economy').formatCoins(s.feeAmount)}  ( \`${'kills pay'}\` )`],
     ];
     let ry = py + 130;
     for (const [label, ok, sub] of rows) {

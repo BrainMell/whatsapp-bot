@@ -205,7 +205,7 @@
       "needs": "guild"
      },
      {
-      "t": "{ZENI} ZENI"
+      "t": "{ZENI} COINS"
      },
      {
       "t": "{RANKX}"
@@ -384,7 +384,7 @@
     "maxW": 640,
     "parts": [
      {
-      "t": "{ZENI} ZENI"
+      "t": "{ZENI} COINS"
      },
      {
       "t": "PVP {PVPA}"
@@ -692,7 +692,7 @@
     "op": "text",
     "x": 320,
     "y": 765,
-    "s": "ZENI",
+    "s": "COINS",
     "font": "cinzel",
     "size": 24,
     "color": "#ffeec8",
@@ -736,7 +736,7 @@
       "t": "{RANKX}"
      },
      {
-      "t": "{ZENI} ZENI"
+      "t": "{ZENI} COINS"
      }
     ]
    }
@@ -892,7 +892,7 @@
     "op": "text",
     "x": 400,
     "y": 1036,
-    "s": "{ZENI} ZENI",
+    "s": "{ZENI} COINS",
     "font": "cinzel",
     "size": 26,
     "color": "#f6d670",
@@ -1355,7 +1355,7 @@
     "coinY": 836,
     "textDx": 16,
     "textY": 862,
-    "s": "{ZENI} Zeni",
+    "s": "{ZENI} Coins",
     "font": "imfell",
     "size": 48,
     "color": "#281c12",
@@ -1532,7 +1532,7 @@
     "op": "text",
     "x": 400,
     "y": 1018,
-    "s": "ZENI {ZENI}",
+    "s": "COINS {ZENI}",
     "font": "ps2p",
     "size": 16,
     "color": "#ffffff",
@@ -1743,7 +1743,7 @@
     "maxW": 660,
     "parts": [
      {
-      "t": "{ZENI} ZENI"
+      "t": "{ZENI} COINS"
      },
      {
       "t": "PVP {PVPD}"
@@ -1898,7 +1898,7 @@
     "coinY": 994,
     "textDx": 10,
     "textY": 1014,
-    "s": "{ZENI} ZENI",
+    "s": "{ZENI} COINS",
     "font": "cinzel_dec_b",
     "size": 32,
     "color": "#f6d670",
