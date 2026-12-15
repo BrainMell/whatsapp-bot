@@ -30,6 +30,7 @@ const getZENI = () => getCurrency().symbol;
 const getPlaceholderPFP = () => botConfig.getAssetPath("placeholder.png");
 const STARTING_BALANCE = 1000;
 const DAILY_REWARD = 2000; // 💡 Rebalanced 2026-08-17: 500 was below common-item floor; 2K = 2× common potion, fits daily bonus band.
+const DAILY_COIN_REWARD = 500; // RPG coins (bronze): 5 silver a day, awakened players only - they are the ones who can hold RPG coins
 
 function getTodayKey() {
   return new Date().toISOString().slice(0, 10);
@@ -2243,6 +2244,14 @@ async function claimDaily(userId) {
 
   logTransaction(userId, `Daily Reward${membershipLabel}`, totalReward, user.wallet);
 
+  // RPG coins ride along with the daily, but only for awakened players (nobody else can hold them).
+  let coinLine = '';
+  try {
+    if (user.core && user.core.awakened && addCoins(userId, DAILY_COIN_REWARD, 'Daily Reward (coins)')) {
+      coinLine = `\n🪙 *RPG Coins:* +${formatCoins(DAILY_COIN_REWARD)}  _(purse: ${formatCoins(getCoins(userId))})_`;
+    }
+  } catch (e) { console.warn('[economy] daily coin reward failed:', e && e.message ? e.message : e); }
+
   scheduleSave(userId);
 
   const bonusLine = bonus > 0
@@ -2255,7 +2264,7 @@ async function claimDaily(userId) {
 
 ━━━━━━━━━━━━━━━
 ${bonusLine}
-*Total:* +${getZENI()}${totalReward.toLocaleString()}
+*Total:* +${getZENI()}${totalReward.toLocaleString()}${coinLine}
 ━━━━━━━━━━━━━━━
 
 💵 *New Balance:* ${getZENI()}${user.wallet.toLocaleString()}
