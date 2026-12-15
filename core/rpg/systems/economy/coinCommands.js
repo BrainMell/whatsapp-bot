@@ -33,11 +33,24 @@ function styleOf(jid) {
   try { const u = economy.getUser(jid); return u && u.cardStyle ? u.cardStyle : undefined; } catch (e) { return undefined; }
 }
 
+function subOf(jid) {
+  try {
+    const guilds = require('../guildwar/guilds'); const gn = guilds.getUserGuild(jid); if (!gn) return '';
+    const m = guilds.getGuildMember(gn, jid); if (!m) return '';
+    const role = { leader: 'Leader', officer: 'Officer', recruit: 'Recruit' }[m.role] || 'Member';
+    return `${role} of ${String(gn).toUpperCase()}`;
+  } catch (e) { return ''; }
+}
+
+function rankOf(jid) {
+  try { const u = economy.getUser(jid); return u && u.adventurerRank ? String(u.adventurerRank) : ''; } catch (e) { return ''; }
+}
+
 async function purse(sock, chatId, jid, marker, prefix, quoted) {
   const coins = economy.getCoins(jid);
   const cap = `👝 *${nameOf(jid)}'s Purse*\n${economy.formatCoins(coins)}`;
   try {
-    const img = coinCard.renderPurse({ name: nameOf(jid), coins, style: styleOf(jid) });
+    const img = coinCard.renderPurse({ name: nameOf(jid), coins, style: styleOf(jid), sub: subOf(jid), rank: rankOf(jid) });
     await sock.sendMessage(chatId, { image: img, caption: marker + cap }, quoted ? { quoted } : undefined);
   } catch (e) {
     await sock.sendMessage(chatId, { text: marker + cap }, quoted ? { quoted } : undefined);

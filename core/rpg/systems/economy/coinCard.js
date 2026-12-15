@@ -17,6 +17,7 @@ const PALETTES = {
   4: { name: 'Woodmere', bg: '#583a22', bg2: '#422a18', panel: '#e2c08e', edge: '#3c2814', ink: '#34220f', muted: '#74522e', accent: '#d68a2e', accent2: '#f0b45e', seal: '#6e4622', sealTx: '#f4d694', light: true },
   5: { name: 'Emblem Noir', bg: '#0e0e10', bg2: '#18181c', panel: '#1e1e22', edge: '#c6a664', ink: '#eeece6', muted: '#9e9a92', accent: '#c6a664', accent2: '#94202c', seal: '#94202c', sealTx: '#f4d68c', light: false },
   6: { name: 'Soul Forge', bg: '#1b1b30', bg2: '#232345', panel: '#20203a', edge: '#c9a961', ink: '#ece4cc', muted: '#a89f8a', accent: '#c9a961', accent2: '#7fd7d0', seal: '#2a2a4a', sealTx: '#7fd7d0', light: false },
+  7: { name: 'Royal Decree', bg: '#e6d6b0', bg2: '#dcc99c', panel: '#e9d9b2', edge: '#5a4630', ink: '#2e2216', muted: '#6a5438', accent: '#a51d22', accent2: '#8c7350', seal: '#a51d22', sealTx: '#f6d9d4', light: true },
   8: { name: 'Neon Arcade', bg: '#0a0c1c', bg2: '#121630', panel: '#10142c', edge: '#40e0ff', ink: '#e0f2ff', muted: '#80a8d0', accent: '#ff40a0', accent2: '#40e0ff', seal: '#ff40a0', sealTx: '#fff0fa', light: false },
   9: { name: 'Rune Monolith', bg: '#2c322e', bg2: '#1e2220', panel: '#424a44', edge: '#e88c40', ink: '#e0e6d6', muted: '#9ca698', accent: '#e88c40', accent2: '#ffbe78', seal: '#b44618', sealTx: '#fad696', light: false },
   10: { name: 'Crimson Court', bg: '#420c16', bg2: '#2c0810', panel: '#601622', edge: '#d4a856', ink: '#f4e2ce', muted: '#c69c92', accent: '#d4a856', accent2: '#e8dcc8', seal: '#8c1824', sealTx: '#f4d696', light: false },

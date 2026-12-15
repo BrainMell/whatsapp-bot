@@ -586,7 +586,6 @@ function paintStill(ctx, w, h, { lvl = 1, biome = 'isle', phase = null, t = 0 } 
     }
     paintCelestial(ctx, w, h, t, phase, { lvl });
     dayNight.grade(ctx, w, h, phase, null, { rays: false });
-    require('./stylize').cartoon(ctx, 0, 0, w, h);
     if (phase === 'night') nightSky(ctx, w, h);
     if (phase === 'night' || phase === 'dusk') {
         const A = dockAnchors(w, h, lvl);
@@ -622,7 +621,6 @@ async function composePond({ biome = 'isle', lvl = 1, phase = null, band = 'low'
             }
             paintCelestial(c2, master.gw, master.gh, i / FRAMES, phase, { lvl });
             dayNight.grade(c2, master.gw, master.gh, phase, null, { rays: false });
-            require('./stylize').cartoon(c2, 0, 0, master.gw, master.gh);
             if (phase === 'night') nightSky(c2, master.gw, master.gh);
             if (phase === 'night' || phase === 'dusk') {
                 const A = dockAnchors(master.gw, master.gh, lvl);
