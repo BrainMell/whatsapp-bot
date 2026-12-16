@@ -20,6 +20,8 @@ const VERIFIED_MIN_SILENCE = 4 * 60e3, VERIFIED_EXPECTED = 6;     // steady stat
 const VERIFY_MIN_SILENCE = 150e3, VERIFY_EXPECTED = 3;             // right after a reconnect: be quicker
 const SETTLE_MS = 45e3;                                            // let a forced reconnect finish
 const FORCE_CAP = { windowMs: 6 * HOUR, max: 12 };                 // if the model is wrong, stop thrashing
+const FALLBACK_RATE = 0.5;                                           // unlearned hour: conservative msgs/min floor (2026-12-16)
+const ABSOLUTE_MAX_SILENCE = 15 * 60e3;                            // hard cap: 15 min with ZERO live inbound fires even with no baseline (2026-12-16)
 
 const bots = new Map();
 let armed = false;
@@ -61,14 +63,19 @@ function onOpen(botId, now) { const s = st(botId); s.openedAt = now || Date.now(
 function evaluate(botId, now, sockOpen) {
   const s = st(botId); roll(s, now); if (sockOpen === false) return { action: 'none' };
   s.observedMs += TICK_MS;
-  const lam = lambda(s, now); if (lam == null) return { action: 'none' };
+  // 2026-12-16 FIX: an unlearned hour used to DISABLE the guard entirely (lam==null -> action none);
+  // Goten sat deaf 50 min (07:47-08:37 UTC, baseline slots 78-83 all NULL) until a random 500 close.
+  // Fall back to a conservative floor rate + an absolute silence cap so every hour is protected.
+  let lam = lambda(s, now); const unlearned = lam == null; if (unlearned) lam = FALLBACK_RATE;
   const silent = now - Math.max(s.lastLive, s.openedAt); const expected = lam * silent / 60e3;
-  const bad = s.verified ? (silent >= VERIFIED_MIN_SILENCE && expected >= VERIFIED_EXPECTED) : (silent >= VERIFY_MIN_SILENCE && expected >= VERIFY_EXPECTED);
+  const bad = s.verified
+    ? (silent >= VERIFIED_MIN_SILENCE && expected >= VERIFIED_EXPECTED) || silent >= ABSOLUTE_MAX_SILENCE
+    : (silent >= VERIFY_MIN_SILENCE && expected >= VERIFY_EXPECTED) || silent >= ABSOLUTE_MAX_SILENCE;
   if (!bad) return { action: 'none' };
   if (now - s.lastForce < SETTLE_MS) return { action: 'none' };
   s.forces = s.forces.filter((t) => now - t < FORCE_CAP.windowMs);
   if (s.forces.length >= FORCE_CAP.max) return { action: 'none', reason: 'force cap reached; baseline may be wrong' };
-  const why = `${s.verified ? 'silent' : 'not verified after reconnect'} ${Math.round(silent / 1000)}s, expected ~${expected.toFixed(1)} msgs (baseline ${lam.toFixed(2)}/min)`;
+  const why = `${s.verified ? 'silent' : 'not verified after reconnect'} ${Math.round(silent / 1000)}s, expected ~${expected.toFixed(1)} msgs (baseline ${lam.toFixed(2)}/min${unlearned ? ', unlearned-hour fallback' : ''})`;
   s.lastForce = now; s.forces.push(now);
   if (s.tries >= MAX_RECONNECTS) return { action: 'exit', reason: why + `, ${s.tries} reconnects did not restore live delivery` };
   s.tries++; s.verified = false; s.openedAt = now; return { action: 'reconnect', reason: why, attempt: s.tries };
