@@ -42,7 +42,7 @@ module.exports = function (M) {
     if (count === 1) { A('stack', 0, 0, 46); return; }
     if (count === 2) { A('stack', 1, 0, 74); return; }
     if (count <= 6) { A('stack', 2, 0, 118); return; }
-    if (count <= 14) { A('stack', 3, 0, 196); return; }
+    if (count <= 14) { A('bag', 1, 96, 118); A('stack', 3, -8, 190); A('pile', 0, -66, 58); return; }
     if (count < 100) { A('bag', 2, 92, 150); A('stack', 3, -34, 196); A('pile', 0, -78, 66); return; }
     if (count < 1000) { A('bag', 3, 104, 176); A('stack', 4, -52, 200); return; }
     A('bag', 4, 60, 214); A('stack', 4, -78, 168); A('pile', 3, 10, 120);
@@ -72,13 +72,13 @@ module.exports = function (M) {
     TF(D, D.name, W / 2, 292, (px) => `700 ${px}px "Fell Reg", "IM Fell Italic", serif`, 760, 124, 44, INK);
     if (D.sub) TF(D, D.sub, W / 2, 346, (px) => `italic ${px}px "IM Fell Italic", serif`, 620, 38, 20, '#3d2e1c');
     inkRule(D, W / 2, 378, 520, SEPIA);
-    const tx = 74, ty = 540; const ti = img('table'); const tw = 876, th = ti.height * tw / ti.width;
+    const tx = 90, ty = 548; const ti = img('table'); const tw = 846, th = ti.height * tw / ti.width;
     softShadow(c, W / 2, ty + 122, 420, 22, 0.28);
     c.drawImage(ti, tx, ty, tw, th);
     const base = ty + 86; const hi = K.topKind(D);
-    denom(D, 'silver', 240, base, s.silver, -1, 1);
-    denom(D, 'gold', 512, base - 6, s.gold, 1, 1);
-    denom(D, 'bronze', 770, base, s.bronze, 1, 1);
+    denom(D, 'silver', 290, base, s.silver, -1, 0.95);
+    denom(D, 'gold', 512, base + 4, s.gold, 1, 0.95);
+    denom(D, 'bronze', 736, base, s.bronze, 1, 0.95);
     const slots = [['silver', 'SILVER', 150], ['gold', 'GOLD', 407], ['bronze', 'BRONZE', 664]];
     slots.forEach(([k, lab, x]) => {
       const sx = x, sy = 692, sw = 210, sh = 124; const lit = k === hi;
@@ -87,7 +87,7 @@ module.exports = function (M) {
       c.strokeStyle = '#8c7350'; c.lineWidth = 2; c.stroke(); c.strokeStyle = 'rgba(255,248,225,0.55)'; c.lineWidth = 1; RR(c, sx + 4, sy + 4, sw - 8, sh - 8, 11); c.stroke();
       T(D, lab, sx + 22, sy + 42, h.LABEL(21), '#3d2e1c', 'left');
       put(D, `stack_${k}_0`, sx + sw - 38, sy + 48, 32);
-      TF(D, n(s[k]), sx + sw / 2, sy + 104, (px) => `700 ${px}px "Fell Reg", "Cinzel", serif`, sw - 40, 76, 34, INK);
+      TF(D, n(s[k]), sx + sw / 2, sy + 104, (px) => `700 ${px}px "Cinzel", serif`, sw - 40, 70, 30, INK);
     });
     inkRule(D, W / 2, 862, 640, SEPIA);
     TF(D, cmpact(D), W / 2, 922, h.LABEL, 520, 48, 26, INK);
