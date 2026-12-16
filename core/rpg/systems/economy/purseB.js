@@ -59,7 +59,7 @@ module.exports = function (M) {
       c.strokeStyle = '#4a5166'; c.lineWidth = 10; c.beginPath(); c.moveTo(x, y1); c.lineTo(x, y0 + 110); c.arc(mid, y0 + 110, w / 2, Math.PI, 0); c.lineTo(x + w, y1); c.stroke();
       c.strokeStyle = 'rgba(255,255,255,0.1)'; c.lineWidth = 2; c.beginPath(); c.arc(mid, y0 + 110, w / 2 + 5, Math.PI, 0); c.stroke();
       c.fillStyle = '#3a4054'; c.fillRect(x - 12, y1 - 4, w + 24, 26); c.fillStyle = 'rgba(255,255,255,0.1)'; c.fillRect(x - 12, y1 - 4, w + 24, 3);
-      hoard(D, mid - 30, y1 - 6, k, s[k], 1.5, { dishColor: 'rgba(160,170,200,0.4)' });
+      K.hoard(D, mid - 30, y1 - 6, k, s[k], 1.5, { dishColor: 'rgba(160,170,200,0.4)' });
       RR(c, x + 14, 774, w - 28, 112, 10); const pg2 = c.createLinearGradient(0, 774, 0, 886); pg2.addColorStop(0, '#2c3140'); pg2.addColorStop(1, '#1b1f2b'); c.fillStyle = pg2; c.fill(); c.strokeStyle = isG ? '#c9a24a' : '#5b627a'; c.lineWidth = 3; c.stroke();
       [[x + 28, 788], [x + w - 28, 788], [x + 28, 872], [x + w - 28, 872]].forEach(([a, b]) => { c.fillStyle = '#7a819a'; c.beginPath(); c.arc(a, b, 4, 0, 7); c.fill(); });
       T(D, lab, mid, 806, h.LABEL(20), isG ? '#c9a24a' : '#9aa3bd');
@@ -177,7 +177,10 @@ module.exports = function (M) {
       c.beginPath(); c.ellipse(cx, by, bw, 30, 0, 0, Math.PI, false); c.fillStyle = wg; c.fill();
       c.strokeStyle = 'rgba(30,16,4,0.5)'; c.lineWidth = 2; c.beginPath(); c.ellipse(cx, by, bw, 30, 0, 0, Math.PI * 2); c.stroke();
       c.strokeStyle = 'rgba(30,16,4,0.25)'; for (let i = 0; i < 4; i++) { c.beginPath(); c.ellipse(cx, by + 20 + i * 14, bw - 20 - i * 18, 8, 0, 0, Math.PI); c.stroke(); }
-      pile(D, cx, by + 4, k, cnt, 34, bw * 1.15, cx);
+      if (K.sprites && K.sprites.img('pile_' + k + '_4')) {
+        const idx = cnt <= 0 ? -1 : cnt === 1 ? 0 : cnt <= 6 ? 1 : cnt <= 14 ? 2 : cnt < 100 ? 3 : 4; const hts = [60, 110, 170, 190, 190];
+        if (idx >= 0) K.sprites.put(D, `pile_${k}_${idx}`, cx, by + 14, hts[idx] * 1.15);
+      } else pile(D, cx, by + 4, k, cnt, 34, bw * 1.15, cx);
       if (cnt <= 0) { c.fillStyle = 'rgba(20,10,2,0.55)'; c.beginPath(); c.ellipse(cx, by, bw - 10, 24, 0, 0, Math.PI * 2); c.fill(); }
       RR(c, cx - 80, 870, 160, 100, 8); const tg = c.createLinearGradient(0, 870, 0, 970); tg.addColorStop(0, '#e6d5ab'); tg.addColorStop(1, '#cdb685'); c.fillStyle = tg; c.fill(); c.strokeStyle = '#4a3420'; c.lineWidth = 3; c.stroke();
       c.fillStyle = '#3a3a3c'; c.beginPath(); c.arc(cx, 880, 5, 0, 7); c.fill();
