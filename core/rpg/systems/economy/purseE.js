@@ -60,7 +60,34 @@ module.exports = function (M) {
   const inkRule = (D, cx, y, w, color) => M.A.inkRule(D, cx, y, w, color);
   const oldRoyal = designs[7];
 
-  designs[7] = function (P, o) {
+  const plate = () => { const k = '__plate'; if (loaded.has(k)) return loaded.get(k); if (cache.has(k)) return cache.get(k); let v = null; try { const i = new Image(); i.src = fs.readFileSync(path.join(DIR, 'royal_plate.jpg')); v = i; } catch (e) { v = null; } cache.set(k, v); return v; };
+  try { if (typeof loadImage === 'function') loadImage(path.join(DIR, 'royal_plate.jpg')).then((i) => loaded.set('__plate', i)).catch(() => {}); } catch (e) { /* cosmetic */ }
+
+  const plateRoyal = function (P, o, fallback) {
+    const pl = plate();
+    if (!pl || !ensure()) return fallback(P, o);
+    const D = mk(o, 1024, 1024); const { c, W, Ht, h, s } = D; const INK = '#2f2218';
+    c.drawImage(pl, 0, 0, W, Ht);
+    TF(D, D.name, W / 2, 300, (px) => `700 ${px}px "Fell Reg", "IM Fell Italic", serif`, 500, 108, 44, INK);
+    if (D.sub) TF(D, D.sub, W / 2, 352, (px) => `italic ${px}px "IM Fell Italic", serif`, 560, 38, 20, '#3d2e1c');
+    const base = 646; const sc = 1.12;
+    denom(D, 'silver', 298, base, s.silver, -1, sc);
+    denom(D, 'gold', 512, base + 2, s.gold, 1, sc);
+    denom(D, 'bronze', 742, base, s.bronze, 1, sc);
+    const hi = ['silver', 'gold', 'bronze'].reduce((a, b) => (s[b] > s[a] ? b : a), 'silver');
+    [['silver', 'SILVER', 170, 383, 360, 726], ['gold', 'GOLD', 405, 618, 598, 722], ['bronze', 'BRONZE', 641, 855, 840, 732]].forEach(([k, lab, x0, x1, ix, iy]) => {
+      const cx = (x0 + x1) / 2;
+      if (k === hi) { c.save(); RR(c, x0 + 3, 709, x1 - x0 - 6, 108, 11); c.clip(); const g = c.createLinearGradient(0, 709, 0, 817); g.addColorStop(0, 'rgba(236,178,96,0.55)'); g.addColorStop(1, 'rgba(226,160,80,0.4)'); c.fillStyle = g; c.fillRect(x0, 709, x1 - x0, 110); c.restore(); }
+      T(D, lab, cx, 742, `600 25px "Cinzel", serif`, '#3a2b1a');
+      put(D, `stack_${k}_0`, ix, iy + 16, 30);
+      TF(D, n(s[k]), cx, 808, (px) => `700 ${px}px "Cinzel", serif`, x1 - x0 - 50, 74, 30, INK);
+    });
+    TF(D, cmpact(D), W / 2, 914, (px) => `700 ${px}px "Cinzel", serif`, 400, 44, 24, INK);
+    if (D.rank) { c.save(); c.shadowColor = 'rgba(255,205,195,0.55)'; c.shadowOffsetY = 1.5; T(D, D.rank.slice(0, 2), 894, 924, `700 58px "Cinzel", serif`, '#4e0b10'); c.restore(); }
+    return out(D);
+  };
+
+  const procRoyal = function (P, o) {
     if (!ensure()) return oldRoyal ? oldRoyal(P, o) : null;
     const D = mk(o, 1024, 1024); const { c, W, Ht, h, s } = D; const INK = '#2e2216', SEPIA = '#5a4630';
     M.A.parchment(c, 0, 0, W, Ht, 71, ['#eadcb8', '#e1cfa2', '#d3bb8c']);
@@ -98,6 +125,8 @@ module.exports = function (M) {
     vignette(c, W, Ht, 0.1);
     return out(D);
   };
+
+  designs[7] = function (P, o) { return plateRoyal(P, o, procRoyal); };
 
   const oldCrimson = designs[10];
   designs[10] = function (P, o) {
