@@ -71,16 +71,21 @@ module.exports = function (M) {
     TF(D, D.name, W / 2, 300, (px) => `700 ${px}px "Fell Reg", "IM Fell Italic", serif`, 500, 108, 44, INK);
     if (D.sub) TF(D, D.sub, W / 2, 352, (px) => `italic ${px}px "IM Fell Italic", serif`, 560, 38, 20, '#3d2e1c');
     const base = 646; const sc = 1.12;
-    denom(D, 'silver', 298, base, s.silver, -1, sc);
-    denom(D, 'gold', 512, base + 2, s.gold, 1, sc);
-    denom(D, 'bronze', 742, base, s.bronze, 1, sc);
+    const fs2 = (v) => (v >= 100 ? 0.74 : sc);
+    denom(D, 'silver', 298, base, s.silver, -1, fs2(s.silver));
+    denom(D, 'gold', 512, base + 2, s.gold, 1, fs2(s.gold));
+    denom(D, 'bronze', 742, base, s.bronze, 1, fs2(s.bronze));
     const hi = ['silver', 'gold', 'bronze'].reduce((a, b) => (s[b] > s[a] ? b : a), 'silver');
-    [['silver', 'SILVER', 170, 383, 360, 726], ['gold', 'GOLD', 405, 618, 598, 722], ['bronze', 'BRONZE', 641, 855, 840, 732]].forEach(([k, lab, x0, x1, ix, iy]) => {
-      const cx = (x0 + x1) / 2;
-      if (k === hi) { c.save(); RR(c, x0 + 3, 709, x1 - x0 - 6, 108, 11); c.clip(); const g = c.createLinearGradient(0, 709, 0, 817); g.addColorStop(0, 'rgba(236,178,96,0.55)'); g.addColorStop(1, 'rgba(226,160,80,0.4)'); c.fillStyle = g; c.fillRect(x0, 709, x1 - x0, 110); c.restore(); }
-      T(D, lab, cx, 742, `600 25px "Cinzel", serif`, '#3a2b1a');
-      put(D, `stack_${k}_0`, ix, iy + 16, 30);
-      TF(D, n(s[k]), cx, 808, (px) => `700 ${px}px "Cinzel", serif`, x1 - x0 - 50, 74, 30, INK);
+    [['silver', 'SILVER', 162, 391], ['gold', 'GOLD', 398, 626], ['bronze', 'BRONZE', 633, 862]].forEach(([k, lab, x0, x1]) => {
+      const cx = (x0 + x1) / 2; const y0 = 692, hh = 134; const lit = k === hi;
+      softShadow(c, cx, y0 + hh + 6, (x1 - x0) * 0.5, 9, 0.3);
+      RR(c, x0, y0, x1 - x0, hh, 16); const g = c.createLinearGradient(0, y0, 0, y0 + hh);
+      g.addColorStop(0, lit ? '#f0d29c' : '#f1e3c1'); g.addColorStop(1, lit ? '#e2b877' : '#e6d4aa'); c.fillStyle = g; c.fill();
+      c.strokeStyle = '#7e6540'; c.lineWidth = 2.5; c.stroke();
+      c.strokeStyle = 'rgba(255,250,232,0.6)'; c.lineWidth = 1.5; RR(c, x0 + 5, y0 + 5, x1 - x0 - 10, hh - 10, 12); c.stroke();
+      T(D, lab, cx - 12, y0 + 50, `600 25px "Cinzel", serif`, '#3a2b1a');
+      put(D, `stack_${k}_0`, x1 - 42, y0 + 50, 30);
+      TF(D, n(s[k]), cx, y0 + 118, (px) => `700 ${px}px "Cinzel", serif`, x1 - x0 - 60, 74, 30, INK);
     });
     TF(D, cmpact(D), W / 2, 914, (px) => `700 ${px}px "Cinzel", serif`, 400, 44, 24, INK);
     if (D.rank) { c.save(); c.shadowColor = 'rgba(255,205,195,0.55)'; c.shadowOffsetY = 1.5; T(D, D.rank.slice(0, 2), 894, 924, `700 58px "Cinzel", serif`, '#4e0b10'); c.restore(); }
