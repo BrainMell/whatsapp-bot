@@ -8425,6 +8425,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                 lastUpdated: Date.now(),
                 error: null,
               });
+              global._connectOpenAt = Date.now(); // ⏳ offline-backlog skip window anchor (re-armed every reconnect)
               console.log(`✅ [${BOT_ID}] WhatsApp connected (open).`);
               isRekeying = false; // BOT IS STABLE
               // 🎅 XMAS PFP (owner 2026-12-05): align the bot's profile picture
@@ -9626,9 +9627,9 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
               } catch (_dedupErr) { /* never block the pipeline */ }
 
               // Skip stale backlog messages sent while the bot was offline (older than 180 seconds)
-              // Only apply this check during the first 30 seconds of connection startup to avoid clock drift issues on live messages
+              // Window: 5 minutes after each connection open (re-armed on reconnect) + 30s after process boot — covers the offline replay burst that lands after the (slow) boot; live messages are never >180s old
               const msgTime = (typeof m.messageTimestamp === 'number' ? m.messageTimestamp : m.messageTimestamp?.low || m.messageTimestamp) * 1000;
-              const isStartupGracePeriod = botStartTime && (Date.now() - botStartTime < 30000);
+              const isStartupGracePeriod = (global._connectOpenAt && Date.now() - global._connectOpenAt < 300000) || (botStartTime && Date.now() - botStartTime < 30000);
               if (isStartupGracePeriod && msgTime && (Date.now() - msgTime > 180000)) {
                 console.log(`⏳ [${botConfig.getBotId()}] Skipped stale/backlog message during startup grace period (age: ${Math.floor((Date.now() - msgTime) / 1000)}s)`);
                 return;
