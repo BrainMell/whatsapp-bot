@@ -27,25 +27,34 @@ module.exports = function (M) {
   const { K, designs } = M;
   const { mk, out, T, TF, RR, softShadow, vignette, sparkle, glowBlob, rgba, n, clamp, cmpact, rnd, glow } = K;
 
-  function put(D, name, cx, baseY, th, alpha) {
+  function put(D, name, cx, baseY, th, alpha, drop) {
     const i = img(name); if (!i) return false;
     const w = i.width * th / i.height; const c = D.c;
-    c.save(); if (alpha != null) c.globalAlpha = alpha; c.drawImage(i, cx - w / 2, baseY - th, w, th); c.restore();
+    c.save(); if (alpha != null) c.globalAlpha = alpha;
+    if (drop) { c.shadowColor = 'rgba(52,32,12,0.34)'; c.shadowBlur = 5; c.shadowOffsetX = 3; c.shadowOffsetY = 2; }
+    c.drawImage(i, cx - w / 2, baseY - th, w, th); c.restore();
     return true;
   }
+  function contact(D, cx, baseY, w, th, alpha) {
+    const c = D.c; c.save();
+    c.translate(cx + w * 0.07, baseY - th * 0.01); c.scale(1, 0.2);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, w * 0.5);
+    g.addColorStop(0, `rgba(44,26,8,${alpha})`); g.addColorStop(0.55, `rgba(44,26,8,${alpha * 0.55})`); g.addColorStop(1, 'rgba(44,26,8,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, w * 0.5, 0, Math.PI * 2); c.fill(); c.restore();
+  }
   function denom(D, kind, cx, baseY, count, dir, sc) {
-    const k = kind; const s = sc || 1; const d = dir;
-    const P = (nm, dx, th, al) => put(D, nm + '_' + k.replace('_', ''), cx + dx * s * d, baseY, th * s, al);
-    const A = (pre, idx, dx, th, al) => put(D, `${pre}_${k}_${idx}`, cx + dx * s * d, baseY, th * s, al);
-    softShadow(D.c, cx + 4 * d * s, baseY - 4, (count >= 15 ? 150 : 70) * s, 10 * s, 0.32);
-    if (count <= 0) { A('stack', 0, 0, 40, 0.55); return; }
-    if (count === 1) { A('stack', 0, 0, 46); return; }
-    if (count === 2) { A('stack', 1, 0, 74); return; }
-    if (count <= 6) { A('stack', 2, 0, 118); return; }
-    if (count <= 14) { A('bag', 1, 96, 118); A('stack', 3, -8, 190); A('pile', 0, -66, 58); return; }
-    if (count < 100) { A('bag', 2, 92, 150); A('stack', 3, -34, 196); A('pile', 0, -78, 66); return; }
-    if (count < 1000) { A('bag', 3, 104, 176); A('stack', 4, -52, 200); return; }
-    A('bag', 4, 60, 214); A('stack', 4, -78, 168); A('pile', 3, 10, 120);
+    const k = kind; const s = sc || 1; const d = dir; const list = [];
+    const A = (pre, idx, dx, th, al) => list.push([`${pre}_${k}_${idx}`, cx + dx * s * d, th * s, al]);
+    if (count <= 0) A('stack', 0, 0, 40, 0.55);
+    else if (count === 1) A('stack', 0, 0, 46);
+    else if (count === 2) A('stack', 1, 0, 74);
+    else if (count <= 6) A('stack', 2, 0, 118);
+    else if (count <= 14) { A('bag', 1, 96, 118); A('stack', 3, -8, 190); A('pile', 0, -66, 58); }
+    else if (count < 100) { A('bag', 2, 92, 150); A('stack', 3, -34, 196); A('pile', 0, -78, 66); }
+    else if (count < 1000) { A('bag', 3, 104, 176); A('stack', 4, -52, 200); }
+    else { A('bag', 4, 60, 214); A('stack', 4, -78, 168); A('pile', 3, 10, 120); }
+    list.forEach(([nm, x, th, al]) => { const i = img(nm); if (i) contact(D, x, baseY, i.width * th / i.height * 0.92, th, 0.56 * (al == null ? 1 : al)); });
+    list.forEach(([nm, x, th, al]) => put(D, nm, x, baseY, th, al, true));
   }
   K.sprites = { img, put, denom };
   const procHoard = K.hoard;
@@ -70,7 +79,7 @@ module.exports = function (M) {
     c.drawImage(pl, 0, 0, W, Ht);
     TF(D, D.name, W / 2, 300, (px) => `700 ${px}px "Fell Reg", "IM Fell Italic", serif`, 500, 108, 44, INK);
     if (D.sub) TF(D, D.sub, W / 2, 352, (px) => `italic ${px}px "IM Fell Italic", serif`, 560, 38, 20, '#3d2e1c');
-    const base = 646; const sc = 1.12;
+    const base = 630; const sc = 1.12;
     const fs2 = (v) => (v >= 100 ? 0.74 : sc);
     denom(D, 'silver', 298, base, s.silver, -1, fs2(s.silver));
     denom(D, 'gold', 512, base + 2, s.gold, 1, fs2(s.gold));
