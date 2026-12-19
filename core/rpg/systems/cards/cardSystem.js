@@ -6037,6 +6037,24 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
         if (!args[1]) return reply(`Usage: ${p} spin delcard <card id>`), true;
         return reply((await spinEvent.delCard(args[1].toUpperCase())).text), true;
       }
+      if (sub === 'wins') {
+        if (!isCardMod) return await modOnly(), true;
+        const rows = await tussle.listGroups(tussleCtx(inst));
+        const on = new Set(await spinEvent.winGroupsInfo());
+        const act = (args[1] || '').toLowerCase();
+        if (!act || act === 'list' || act === 'status') {
+          const cfg = spinEvent.getCfg();
+          const list = rows.length ? rows.map((r, i) => `${i + 1}. ${on.has(r.gid) ? '🟢' : '🔴'} ${r.subject}`).join('\n') : '_No groups have cards on._';
+          return reply(`🎰 *WIN GROUPS*\n━━━━━━━━━━━━━━━\n${list}\n\n🎯 Win chance per spin: *${Math.round(cfg.winChance * 100)}%* · guaranteed by spin *${cfg.winPity}*\n🔴 Token drop chance there: *${Math.round(cfg.winDropChance * 100)}%*\n\n_${p} spin wins on|off <number|name|here>_\n_Tune: ${p} spin rate winchance|winpity|windrop|windropgc|wint6 <value>_`), true;
+        }
+        if (act !== 'on' && act !== 'off') return reply(`Usage: ${p} spin wins on|off <number|name|here>`), true;
+        const pick2 = (args[2] || '').toLowerCase();
+        if (!pick2) return reply(`Usage: ${p} spin wins on|off <number|name|here>`), true;
+        const targets = pick2 === 'all' ? rows : pick2 === 'here' ? rows.filter((r) => r.gid === chatId) : [(/^\d+$/.test(pick2) ? rows[parseInt(pick2, 10) - 1] : rows.find((r) => r.subject.toLowerCase().includes(pick2)))].filter(Boolean);
+        if (!targets.length) return reply(`❌ No group matches *${pick2}*. Run \`${p} spin wins\` to see the list.`), true;
+        for (const r of targets) await spinEvent.setWinGroup(r.gid, act === 'on');
+        return reply(`${act === 'on' ? '🟢 Wins ON' : '🔴 Wins OFF'} for: ${targets.map((r) => r.subject).join(', ')}`), true;
+      }
       if (sub === 'give') {
         if (!isCardMod) return await modOnly(), true;
         const target = resolveMentionJid(getTaggedJid(m) || (args[1]?.includes('@') ? args[1] : null));
@@ -6054,7 +6072,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       }
       if (sub) return reply(`❓ Unknown spin option *${sub}*. Try \`${p} spin help\`.`), true;
       const res = await spinEvent.spin({
-        senderJid, name: mine, prefix: p, cardOf,
+        senderJid, name: mine, prefix: p, cardOf, chatId,
         grant: (card) => grantCardCopy(senderJid, card),
       });
       if (!res.out && !res.card && res.text) return reply(res.text), true;

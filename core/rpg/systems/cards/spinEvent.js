@@ -34,6 +34,12 @@ const DEFAULTS = {
   eventEnd: Date.UTC(2026, 11, 31, 23, 59, 59),
   t6Open: Date.UTC(2026, 11, 25, 0, 0, 0),
   legendaryWindows: [],
+  winGroups: [],
+  winDropChance: 0.5,
+  winDropsPerGcDay: 60,
+  winChance: 0.3,
+  winPity: 5,
+  winT6Share: 0.1,
 };
 
 const RATE_KEYS = {
@@ -42,6 +48,7 @@ const RATE_KEYS = {
   cap5: ['capT5', 'int'], cap6: ['capT6', 'int'], daily: ['dailySpins', 'int'], ttl: ['tokenTtlMs', 'days'],
   drop: ['dropChance', 'oneIn'], dropgc: ['dropsPerGcDay', 'int'], slots: ['slots', 'int'],
   nothing: ['nullChance', 'pct'],
+  windrop: ['winDropChance', 'pct'], windropgc: ['winDropsPerGcDay', 'int'], winchance: ['winChance', 'pct'], winpity: ['winPity', 'int'], wint6: ['winT6Share', 'pct'],
 };
 
 let CFG = { ...DEFAULTS, cards: { '5': [...DEFAULTS.cards['5']], '6': [...DEFAULTS.cards['6']] } };
@@ -158,12 +165,19 @@ function armedChance(g, now = Date.now()) {
 
 const hasWon = (p) => !!(p.wonAny || p.wonT5);
 
-function decide({ spinNo, p, g, rng = Math.random, legendary = false, now = Date.now() }) {
+function decide({ spinNo, p, g, chatId = null, rng = Math.random, legendary = false, now = Date.now() }) {
   if (legendary) {
     const left = t5Left(g);
     return left.length ? { tier: '5', id: pick(left, rng), via: 'legendary' } : { tier: null, via: 'legendary' };
   }
-  return { tier: null, via: 'closed' };
+  if (hasWon(p) || eventOver(now) || !chatId || !(CFG.winGroups || []).includes(chatId)) return { tier: null, via: 'closed' };
+  const can5 = t5Open(g);
+  const can6 = t6Open(g) && now >= CFG.t6Open;
+  if (!can5 && !can6) return { tier: null, via: 'closed' };
+  const dry = (p.dry || 0) + 1;
+  if (!(dry >= CFG.winPity || rng() < CFG.winChance)) return { tier: null, via: 'roll' };
+  const six = can6 && (!can5 || rng() < CFG.winT6Share);
+  return six ? { tier: '6', id: pick(t6Left(g), rng), via: 'group' } : { tier: '5', id: pick(t5Left(g), rng), via: 'group' };
 }
 
 function applyOutcome(p, g, out, legendary) {
@@ -208,7 +222,8 @@ async function onClaim({ senderJid, chatId, prefix, guaranteed = false }) {
     const day = today();
     const d = g.drops[chatId] && g.drops[chatId].day === day ? g.drops[chatId] : { day, n: 0 };
     if (eventOver(now)) return { msg: '', kinds: [] };
-    if (guaranteed || (d.n < CFG.dropsPerGcDay && Math.random() < CFG.dropChance)) {
+    const winGc = (CFG.winGroups || []).includes(chatId);
+    if (guaranteed || (d.n < (winGc ? CFG.winDropsPerGcDay : CFG.dropsPerGcDay) && Math.random() < (winGc ? CFG.winDropChance : CFG.dropChance))) {
       d.n += 1;
       g.drops[chatId] = d;
       p.tokens = [...liveTokens(p, now), now];
@@ -230,7 +245,7 @@ async function nextSpinNo() {
 
 const prevSpinNo = () => System.updateOne({ key: C_KEY }, { $inc: { 'value.n': -1 } });
 
-async function spin({ senderJid, name, cardOf, grant, prefix }) {
+async function spin({ senderJid, name, cardOf, grant, prefix, chatId }) {
   return locked(async () => {
     await loadCfg();
     const g = normG(await readDoc(G_KEY));
@@ -259,7 +274,7 @@ async function spin({ senderJid, name, cardOf, grant, prefix }) {
       }
     }
     const spinNo = legendary ? 0 : await nextSpinNo();
-    const out = decide({ spinNo, p, g, legendary });
+    const out = decide({ spinNo, p, g, chatId, legendary });
     const card = out.id ? cardOf(out.id) : null;
     if (out.id && !card) {
       if (!legendary) await prevSpinNo();
@@ -284,6 +299,7 @@ async function spin({ senderJid, name, cardOf, grant, prefix }) {
     }
     if (!legendary) { g.spinLog = [...(g.spinLog || []).filter((t) => now - t < 48 * HOUR), now]; }
     applyOutcome(p, g, out, legendary);
+    if (!legendary) p.dry = out.tier ? 0 : ((CFG.winGroups || []).includes(chatId) ? (p.dry || 0) + 1 : (p.dry || 0));
     await writeDoc(pKey(senderJid), p);
     await writeDoc(G_KEY, g);
     // 🔮 CORE TRAITS: a legendary pull marks the soul — the trait sweep turns
@@ -500,6 +516,20 @@ async function stillImage(cards) {
 
 const giveLegendary = (jid) => give(jid, 'legendary', 1);
 
+async function winGroupsInfo() {
+  await loadCfg();
+  return [...(CFG.winGroups || [])];
+}
+
+async function setWinGroup(gid, on) {
+  await loadCfg();
+  const set = new Set(CFG.winGroups || []);
+  if (on) set.add(gid); else set.delete(gid);
+  CFG.winGroups = [...set];
+  await saveCfg();
+  return CFG.winGroups;
+}
+
 async function awardCard(jid, tier, cardOf, grant) {
   return locked(async () => {
     await loadCfg();
@@ -523,4 +553,4 @@ async function awardCard(jid, tier, cardOf, grant) {
 
 async function canWin(jid) { return !hasWon(normP(await readDoc(pKey(jid)))); }
 
-module.exports = { awardCard, canWin, giveLegendary, renderToken, prewarm, decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, cardsImage, stillImage, loadCfg, getCfg: () => CFG, normG, normP };
+module.exports = { winGroupsInfo, setWinGroup, awardCard, canWin, giveLegendary, renderToken, prewarm, decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, cardsImage, stillImage, loadCfg, getCfg: () => CFG, normG, normP };
