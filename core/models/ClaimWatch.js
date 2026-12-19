@@ -13,7 +13,6 @@ const SpawnLogSchema = new mongoose.Schema({
   claimedAt: Date,
   receipts: { type: mongoose.Schema.Types.Mixed, default: {} },
 }, { collection: 'claimWatchSpawns' });
-SpawnLogSchema.index({ at: 1 }, { expireAfterSeconds: 60 * 86400 });
 
 const ClaimLogSchema = new mongoose.Schema({
   botId: String,
@@ -35,7 +34,6 @@ const ClaimLogSchema = new mongoose.Schema({
   exactCase: Boolean,
   spaced: Boolean,
 }, { collection: 'claimWatchClaims' });
-ClaimLogSchema.index({ at: 1 }, { expireAfterSeconds: 60 * 86400 });
 
 module.exports = {
   SpawnLog: mongoose.models.ClaimWatchSpawn || mongoose.model('ClaimWatchSpawn', SpawnLogSchema),
