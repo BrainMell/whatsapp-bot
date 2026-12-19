@@ -9547,6 +9547,10 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
           };
         }
 
+        sock.ev.on("message-receipt.update", (updates) => {
+          try { require("./rpg/systems/cards/claimMonitor").onReceipts(updates); } catch (_) {}
+        });
+
         sock.ev.on("messages.upsert", async ({ messages, type }) => {
           if (type !== "notify" && type !== "append") return;
           global.waLastInbound = global.waLastInbound || {};
@@ -34903,6 +34907,7 @@ _(or reply to their message)_
                       "reloadservers",
                       "spawn",
                       "cardmod",
+                      "claimwatch",
                       "eshop",
                       "t2edeck",
                       "t2ecoll",

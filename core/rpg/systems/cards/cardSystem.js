@@ -19,6 +19,7 @@ const tussle = require('./tussle');
 const updatebot = require('./updatebot'); // 💡 owner self-update (.j updatebot) + boot announce (2026-11-11)
 const christmas = { on: () => false, head: (t) => `*${t}*`, withChat: (c, fn) => fn(), markDecorated: (b) => b, isDecorated: () => false };
 const sharpChild = require('../../../utils/sharpChild');
+const claimMonitor = require('./claimMonitor');
 
 // BUILD MARKER (47-k5, 2026-10-19): proves which build the RUNNING process
 // loaded. Incident 47-k5: a pm2 restart fired inside a git-reset window
@@ -1324,21 +1325,22 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
   const price   = calcPrice(card.tier, stat.totalSpawned, stat.maxCopies);
   const caption = christmas.withChat(targetGroup, () => buildSpawnCaption(card, stat.totalSpawned, stat.maxCopies, price)) + (spinGuaranteed ? `\n\n🔴 *SPIN TOKEN CARD* — claim it for a guaranteed spin token!` : '');
 
+  let spawnSent = null;
   try {
     if (isAnimatedCard(card)) {
       const gifBuffer = await goService.convertCardImage(card.imageUrl);
       if (gifBuffer) {
-        await inst.sock_ref.sendMessage(targetGroup, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
+        spawnSent = await inst.sock_ref.sendMessage(targetGroup, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
       } else {
         // 💡 FIX 2026-10-08: sniff the buffer - a raw .webm/.gif sent as
         // image/jpeg is unrenderable (blank card + "Mime type video/webm
         // does not support decoding" in the logs).
         const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
-        await sendCardMedia(inst.sock_ref, targetGroup, Buffer.from(res.data), caption);
+        spawnSent = await sendCardMedia(inst.sock_ref, targetGroup, Buffer.from(res.data), caption);
       }
     } else {
       const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
-      await sendCardMedia(inst.sock_ref, targetGroup, Buffer.from(res.data), caption);
+      spawnSent = await sendCardMedia(inst.sock_ref, targetGroup, Buffer.from(res.data), caption);
     }
 
     const spawnKey = `${targetGroup}_${card.id}`;
@@ -1373,6 +1375,7 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
       },
       { upsert: true, setDefaultsOnInsert: true },
     ).catch(() => {});
+    claimMonitor.recordSpawn({ botId: botConfig.getBotId(), groupJid: targetGroup, card, sent: spawnSent });
     console.log(`[CardSystem][${botConfig.getBotId()}] Spawned: ${card.cardName} (T${card.tier}) #${stat.totalSpawned}/${stat.maxCopies} in ${targetGroup}${isTokenSpawn ? ' [TOKEN BEARING]' : ''}`);
     return { card, copyNumber: stat.totalSpawned, stat, price };
   } catch (err) {
@@ -1538,7 +1541,7 @@ const TOKEN_CMD_COUNTER_KEY   = 'card_token_cmd_counters_v1';
 //  - all mod/owner management commands (prevents mod farming, keeps the
 //    mechanic a pure player-activity reward)
 const TOKEN_CMD_EXCLUDED = new Set([
-  'claim', 'cardmod', 'cards', 'event', 'setprice', 'spawn', 'espawn',
+  'claim', 'claimwatch', 'monitor', 'cardmod', 'cards', 'event', 'setprice', 'spawn', 'espawn',
   'reloadcards', 'einfo', 'spawnset', 'spawninfo', 'trc', 'ci', 'rc', 'erc',
   'info', 'endauction', 'setauctiongc', 't2edeck', 'tokenreset', 'src', 'tokenlb', 'tlb',
   'unsrc', 'restorecards', // Task 15c: backup restore (mod management, never token-eligible)
@@ -2135,8 +2138,9 @@ function sendUsage(reply, cmd, usage, example) {
   return reply(msg);
 }
 
-async function cmdClaim(args, senderJid, reply, chatId) {
+async function cmdClaim(args, senderJid, reply, chatId, m) {
   const inst = getInst();
+  const claimRecvAt = Date.now();
   const cardIdInput = args.join('').trim();
   if (!cardIdInput) return sendUsage(reply, `${P()} claim`, `${P()} claim <card-id>`, `${P()} claim 3-04521`);
 
@@ -2154,6 +2158,7 @@ async function cmdClaim(args, senderJid, reply, chatId) {
 
   if (!spawn || Date.now() > spawn.expiresAt) {
     if (spawn) inst.activeSpawns.delete(`${chatId}_${spawn.card.id}`);
+    claimMonitor.recordClaim({ botId: botConfig.getBotId(), chatId, senderJid, m, args, spawn: null, receivedAt: claimRecvAt });
     return reply(`❌  *CARD NOT FOUND*\n\n🆔⟢ *ID:* \`${cardIdInput}\`\n📍 ⟢ _No active card in this group_`);
   }
 
@@ -2165,6 +2170,7 @@ async function cmdClaim(args, senderJid, reply, chatId) {
   // DB write then fails we restore it (rollback) so the spawn isn't lost.
   const claimKey = `${chatId}_${spawn.card.id}`;
   inst.activeSpawns.delete(claimKey);
+  claimMonitor.recordClaim({ botId: botConfig.getBotId(), chatId, senderJid, m, args, spawn, receivedAt: claimRecvAt });
 
   // 💡 RESTART-SAFE SPAWNS (2026-10-08): spawns restored from the CardSpawn
   // collection after a restart carry no Mongoose stat doc - resolve it here
@@ -5814,8 +5820,23 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       }
       return sendUsage(reply, `${p} cards`, `${p} cards <on/off>`, `${p} cards on`), true;
 
+    case 'claimwatch':
+    case 'monitor': {
+      if (!isOwner && !isMod) return reply('❌ Only the owner and moderators can use claim watch.'), true;
+      const sub = (args[0] || '').toLowerCase();
+      let out;
+      try {
+        if (!sub || sub === 'help') out = `🕵️ *CLAIM WATCH*\n\nMonitoring is always on for every group with cards enabled.\n\n\`${p} claimwatch <phone number>\` - full report on one player (country code, no +)\n\`${p} claimwatch top\` - most suspicious players this week\n\`${p} claimwatch groups\` - spawn intervals and claim speed per group`;
+        else if (sub === 'top') out = await claimMonitor.topSuspects(Number(args[1]) || 7, 10);
+        else if (sub === 'groups') out = await claimMonitor.groupsReport(inst.sock_ref, Number(args[1]) || 7);
+        else out = await claimMonitor.reportFor(args.join(''), inst.sock_ref, 30);
+      } catch (e) { out = `❌ Claim watch failed: ${e.message}`; }
+      await reply(out);
+      return true;
+    }
+
     case 'claim':
-      await cmdClaim(args, senderJid, reply, chatId);
+      await cmdClaim(args, senderJid, reply, chatId, m);
       return true;
 
     case 'anim':

@@ -536,6 +536,7 @@ const COMMAND_REGISTRY = {
     { cmd: 'eshop deck approve', desc: 'Approve a pending deck listing.', usage: 'eshop deck approve <id>' },
     { cmd: 'eshop deck reject', desc: 'Reject a pending deck listing.', usage: 'eshop deck reject <id>' },
     { cmd: 'eshop deck pending', desc: 'View all decks awaiting approval.', usage: 'eshop deck pending' },
+    { cmd: 'claimwatch', desc: 'Card-claim botting monitor: full report on a player by phone number, top suspects, per-group spawn stats (mods).', usage: 'claimwatch <phone number> | claimwatch top | claimwatch groups' },
     { cmd: 'dmaccess', desc: 'Give someone temporary access to the bot in DMs (mods).', usage: 'dmaccess @user <1m|1h|2d> | dmaccess revoke @user | dmaccess list' },
     { cmd: 'addmod', desc: 'Add a global bot moderator.', usage: 'addmod @user' },
     { cmd: 'delmod', desc: 'Remove a global bot moderator.', usage: 'delmod @user' },

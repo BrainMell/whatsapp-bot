@@ -213,6 +213,7 @@ const MOD_MENU = {
     emoji: "🛡️",
     tier: "gmod",
     commands: [
+      { cmd: "claimwatch", usage: "claimwatch 233201234567", desc: "Card-claim botting report for a phone number (reaction times, blind claims, tiers, patterns). Also: claimwatch top, claimwatch groups." },
       { cmd: "dmaccess", usage: "dmaccess @user 1h", desc: "Allow a user to use the bot in DMs for a set time (1m, 1h, 2d)." },
       { cmd: "addmod", usage: "addmod @user", desc: "Add a Global Moderator (owner only)." },
       { cmd: "delmod", usage: "delmod @user", desc: "Remove a Global Moderator (owner only)." },
