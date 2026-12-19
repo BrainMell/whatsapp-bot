@@ -8487,6 +8487,18 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
               // bindSocket() is sync and only sets the sock_ref - the heavy
               // DB loads still happen later via cardSystem.init() below.
               try { cardSystem.bindSocket(sock); } catch (e) { /* best-effort */ }
+              try {
+                require("./utils/inactivePrune").init({
+                  getSock: () => sock,
+                  getMetadata: (gid) => sock.groupMetadata(gid).catch(() => null),
+                  get marker() { return BOT_MARKER; },
+                  isProtected: (jid, gid) => {
+                    let ph = jid;
+                    try { ph = lidResolver.resolveToPhone(jid); } catch (_) {}
+                    return isBotOwner(jid) || isBotOwner(ph) || isGlobalMod(jid) || isGlobalMod(ph) || isGcOwner(jid, gid) || isGcOwner(ph, gid);
+                  },
+                });
+              } catch (e) { /* best-effort */ }
 
               // 💡 REBUILT 2026-09-14 (owner: "the thumbnail is always black
               // instead of the blurry version - fix it"):
@@ -9074,6 +9086,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
         sock.ev.on("group-participants.update", async (update) => {
           try {
             const { id, participants, action, author } = update;
+            if (action === "add") { try { require("./utils/inactivePrune").noteJoin(id, participants); } catch (_) {} }
 
             // Get cached metadata or fetch it (non-forced)
             let groupMetadata = await getGroupMetadata(id, false);
@@ -26606,6 +26619,32 @@ _Those already below are not pulled out by the closing - only entry is gated._`;
                       });
                       const mentions = sorted.map((u) => u.userId);
                       await sock.sendMessage(chatId, { text, mentions });
+                      return;
+                    }
+
+                    if (
+                      lowerTxt === `${botConfig.getPrefix().toLowerCase()} prune` ||
+                      lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} prune `)
+                    ) {
+                      if (!isGroupChat || !groupMetadata) {
+                        await sock.sendMessage(chatId, { text: BOT_MARKER + "This command only works in groups." });
+                        return;
+                      }
+                      if (!canUseAdminCommands) {
+                        return await sock.sendMessage(chatId, { text: BOT_MARKER + "🔒 Admins only." });
+                      }
+                      try {
+                        const _pfx = botConfig.getPrefix().toLowerCase();
+                        const _pArgs = txt.slice(txt.toLowerCase().indexOf(_pfx + " prune") + _pfx.length + " prune".length).trim().split(/\s+/).filter(Boolean);
+                        const _pMeta = await sock.groupMetadata(chatId).catch(() => groupMetadata);
+                        await require("./utils/inactivePrune").handle({
+                          chatId, args: _pArgs, meta: _pMeta || groupMetadata, p: botConfig.getPrefix(),
+                          mentioned: m.message?.extendedTextMessage?.contextInfo?.mentionedJid || [],
+                          reply: (t, o = {}) => sock.sendMessage(chatId, { text: BOT_MARKER + t, ...o }),
+                        });
+                      } catch (err) {
+                        await sock.sendMessage(chatId, { text: BOT_MARKER + `❌ Prune failed: ${err.message}` });
+                      }
                       return;
                     }
 
