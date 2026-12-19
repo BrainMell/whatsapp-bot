@@ -134,6 +134,11 @@ function buildSchedule(g, now = Date.now(), rng = Math.random) {
 }
 
 function ensureSchedule(g) {
+  if (g.sched) { delete g.sched; return true; }
+  return false;
+}
+
+function ensureScheduleLegacy(g) {
   if (g.sched && g.sched.ver === 2) {
     const want = Math.max(0, wheelT5Cap() - g.t5Won.length);
     if ((g.sched.t5 || []).filter((x) => !x.won).length === want) return false;
@@ -158,18 +163,7 @@ function decide({ spinNo, p, g, rng = Math.random, legendary = false, now = Date
     const left = t5Left(g);
     return left.length ? { tier: '5', id: pick(left, rng), via: 'legendary' } : { tier: null, via: 'legendary' };
   }
-  if (hasWon(p) || eventOver(now)) return { tier: null, via: 'ineligible' };        // 0% once a player holds an event card
-  const sc = g.sched;
-  if (!sc) return { tier: null, via: 'roll' };
-  const pa = armedChance(g, now);
-  if (sc.t6 && !sc.t6.won && now >= Math.max(sc.t6.arm, CFG.t6Open) && t6Open(g)) {
-    if (now >= sc.t6.dead || rng() < pa) { sc.t6.won = true; return { tier: '6', id: pick(t6Left(g), rng), via: now >= sc.t6.dead ? 'deadline' : 'armed' }; }
-  }
-  const slot = (sc.t5 || []).find((x) => !x.won && now >= x.arm);
-  if (slot && t5Open(g)) {
-    if (now >= slot.dead || rng() < pa) { slot.won = true; return { tier: '5', id: pick(t5Left(g), rng), via: now >= slot.dead ? 'deadline' : 'armed' }; }
-  }
-  return { tier: null, via: 'roll' };
+  return { tier: null, via: 'closed' };
 }
 
 function applyOutcome(p, g, out, legendary) {
@@ -398,7 +392,8 @@ async function stats() {
   const sched = 'tussle chests (see the chests command)';
   const fmt = (t) => new Date(t).toISOString().slice(5, 16).replace('T', ' ') + 'Z';
   const sc = g.sched;
-  const next = sc ? `queue: T5 ${(sc.t5 || []).map((x) => (x.won ? '✅' : `arm ${fmt(x.arm)}`)).join(' · ') || '—'} | T6 ${sc.t6 ? (sc.t6.won ? '✅' : `arm ${fmt(sc.t6.arm)}`) : '—'} | ends ${fmt(CFG.eventEnd)}` : 'queue: (builds on first claim/spin)';
+  const next = 'wins: owner-picked chests only';
+  const unusedNext = sc ? `queue: T5 ${(sc.t5 || []).map((x) => (x.won ? '✅' : `arm ${fmt(x.arm)}`)).join(' · ') || '—'} | T6 ${sc.t6 ? (sc.t6.won ? '✅' : `arm ${fmt(sc.t6.arm)}`) : '—'} | ends ${fmt(CFG.eventEnd)}` : 'queue: (builds on first claim/spin)';
   return `🎰 *SPIN EVENT*\n━━━━━━━━━━━━━━━\n🔢 Spins so far: *${c.n}*\n🎯 ${next}\n🏆 T5 won: *${g.t5Won.length + g.legWon.length}/${CFG.capT5}* (wheel ${g.t5Won.length}/${wheelT5Cap()} + legendary ${g.legWon.length}) (${g.t5Won.join(', ') || '—'})\n👑 T6 won: *${g.t6Won.length}/${CFG.capT6}* (${g.t6Won.join(', ') || '—'})\n🌈 Legendary pulls: *${g.legWon.length}* (${g.legWon.join(', ') || '—'})\n📅 Legendary drops:\n   ${sched}\n💀 Wheel dead: *${isDead(g) ? 'yes' : 'no'}*\n🎲 Base rates: T5 ${pct(CFG.t5Base)} · T6 ${pct(CFG.t6Base)}`;
 }
 
@@ -505,6 +500,27 @@ async function stillImage(cards) {
 
 const giveLegendary = (jid) => give(jid, 'legendary', 1);
 
+async function awardCard(jid, tier, cardOf, grant) {
+  return locked(async () => {
+    await loadCfg();
+    const g = normG(await readDoc(G_KEY));
+    const t = String(tier) === '6' ? '6' : '5';
+    const pool = (t === '6' ? t6Left(g) : t5Left(g)).filter((id) => cardOf(id));
+    const any = CFG.cards[t].filter((id) => cardOf(id));
+    const list = pool.length ? pool : any;
+    if (!list.length) return null;
+    const id = pick(list, Math.random);
+    const card = cardOf(id);
+    const copy = await grant(card);
+    if (t === '6') g.t6Won.push(id); else g.legWon.push(id);
+    const p = normP(await readDoc(pKey(jid)));
+    p.wonAny = true;
+    await writeDoc(pKey(jid), p);
+    await writeDoc(G_KEY, g);
+    return { card, copy, tier: t };
+  });
+}
+
 async function canWin(jid) { return !hasWon(normP(await readDoc(pKey(jid)))); }
 
-module.exports = { canWin, giveLegendary, renderToken, prewarm, decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, cardsImage, stillImage, loadCfg, getCfg: () => CFG, normG, normP };
+module.exports = { awardCard, canWin, giveLegendary, renderToken, prewarm, decide, applyOutcome, onClaim, spin, render, caption, info, stats, give, reset, ratesText, setRate, addCard, delCard, cardsText, cardsImage, stillImage, loadCfg, getCfg: () => CFG, normG, normP };

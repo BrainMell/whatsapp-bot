@@ -5663,9 +5663,17 @@ function tussleCtx(inst) {
     enabled: () => spinOn(),
     groups: () => Array.from(inst.activeGroups || []).filter(Boolean),
     nameOf: (jid) => economy.getDisplayName(jid),
-    canWin: (jid) => spinEvent.canWin(jid),
-    giveLegendary: (jid) => spinEvent.giveLegendary(jid),
-    tokenClip: () => spinEvent.renderToken('legendary'),
+    matches: (jid, digs) => {
+      const have = new Set();
+      const add = (j) => { const d = String(j || '').split('@')[0].split(':')[0].replace(/\D/g, ''); if (d) have.add(d); };
+      add(jid);
+      try { const mm = require('../../../utils/lidResolver').getMapping(jid); add(mm.lid); add(mm.phone); } catch (e) { /* ignore */ }
+      return digs.some((d) => have.has(d));
+    },
+    award: (jid, tier) => spinEvent.awardCard(jid, tier, cardOf, (card) => grantCardCopy(jid, card)),
+    caption: (res, nm) => spinEvent.caption({ card: res.card, copy: res.copy, legendary: res.tier === '5' }, nm, P()),
+    chestClip: (card) => spinEvent.renderChest(card, CARD_INDEX()),
+    announce: (o) => broadcastSpinWin(o),
   };
 }
 
@@ -5936,13 +5944,30 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       const pick = (args[0] || '').toLowerCase();
       if (!pick || pick === 'status') {
         const list = rows.length ? rows.map((r, i) => `${i + 1}. ${r.subject} _(${r.cat})_`).join('\n') : '_No groups have cards on._';
-        return reply(`${await tussle.status()}\n\n📍 *Groups with cards on*\n${list}\n\n_Spawn: ${P()} chest <number|name> [token]_\n_Add "token" to make it the real legendary chest._`), true;
+        return reply(`${await tussle.status()}\n\n📍 *Groups with cards on*\n${list}\n\n_Dud chest: ${P()} chest <number|name>_\n_Pick the winner: ${P()} chest <number|name> win <phone> <5|6>_`), true;
       }
-      const real = args.slice(1).some((a) => /^(token|real|legend)/i.test(a));
+      const winIdx = args.findIndex((a, i) => i > 0 && /^win(ner)?$/i.test(a));
+      let target = null;
+      if (winIdx > 0) {
+        const num = (args[winIdx + 1] || '').replace(/\D/g, '');
+        if (num.length < 7) return reply(`Usage: ${P()} chest <number|name> win <phone number> [5|6]`), true;
+        const tierArg = (args[winIdx + 2] || '5').replace(/^t/i, '');
+        if (!['5', '6'].includes(tierArg)) return reply('❌ Tier must be 5 or 6.'), true;
+        const digs = new Set([num]);
+        try {
+          const lr = require('../../../utils/lidResolver');
+          const m1 = lr.getMapping(`${num}@s.whatsapp.net`); if (m1.lid) digs.add(m1.lid);
+          const m2 = lr.getMapping(`${num}@lid`); if (m2.phone) digs.add(m2.phone);
+          const LM = require('../../../models/LidMapping');
+          const rows = await LM.find({ $or: [{ phone: num }, { lid: num }] }).lean();
+          rows.forEach((r) => { digs.add(r.phone); digs.add(r.lid); });
+        } catch (e) { /* ignore */ }
+        target = { digits: [...digs], tier: tierArg };
+      }
       const row = /^\d+$/.test(pick) ? rows[parseInt(pick, 10) - 1] : rows.find((r) => r.subject.toLowerCase().includes(pick));
       if (!row) return reply(`❌ No group matches *${pick}*. Run \`${P()} chest\` to see the list.`), true;
-      const res = await tussle.spawn(ctx, row.gid, { real });
-      return reply(res.ok ? `✅ ${real ? '🌈 Token chest' : 'Chest'} spawned in *${row.subject}*.` : `❌ ${res.reason}`), true;
+      const res = await tussle.spawn(ctx, row.gid, { target });
+      return reply(res.ok ? `✅ ${target ? `Rigged T${target.tier} chest` : 'Dud chest'} spawned in *${row.subject}*.` : `❌ ${res.reason}`), true;
     }
 
     case 'spin': {

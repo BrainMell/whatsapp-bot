@@ -26,6 +26,7 @@ const writeDoc = (key, value) => System.updateOne({ key }, { $set: { value } }, 
 const active = new Map();
 const subjects = new Map();
 let busy = false;
+let cleaned = false;
 
 async function load() {
   const s = (await readDoc(KEY)) || {};
@@ -230,9 +231,9 @@ async function send(ctx, gid, payload) {
   try { return await ctx.sock.sendMessage(gid, payload); } catch (e) { console.error('[tussle] send failed:', e && e.message); return null; }
 }
 
-async function spawn(ctx, gid, { real = false } = {}) {
+async function spawn(ctx, gid, { target = null } = {}) {
   if (active.has(gid)) return { ok: false, reason: 'A tussle is already running there.' };
-  const t = { gid, joiners: [], real, timer: null, closed: false };
+  const t = { gid, joiners: [], target, timer: null, closed: false };
   active.set(gid, t);
   const text = `🎁 *A CHEST HAS APPEARED!*\n━━━━━━━━━━━━━━━\n_Type_ \`${ctx.prefix} tussle\` _to enter the reaping bowl._\n\n⏳ *30 seconds* · closes at *${CFG.maxJoin}* players\n_One name is drawn. If only one person enters, the chest vanishes._`;
   let sent = null;
@@ -265,23 +266,18 @@ async function resolve(ctx, gid) {
   t.closed = true;
   clearTimeout(t.timer);
   try {
-    if (t.joiners.length < CFG.minJoin) {
+    const hit = t.target ? t.joiners.find((j) => ctx.matches(j, t.target.digits)) : null;
+    if (t.joiners.length < CFG.minJoin && !hit) {
       await send(ctx, gid, { text: `💨 *The chest crumbles to dust...*\n_Not enough people entered the bowl._` });
       return;
     }
-    let pool = t.joiners;
-    if (t.real) {
-      const flags = await Promise.all(t.joiners.map((j) => ctx.canWin(j)));
-      const ok = t.joiners.filter((j, i) => flags[i]);
-      if (ok.length) pool = ok;
-    }
-    const winner = pool[Math.floor(Math.random() * pool.length)];
+    const winner = hit || t.joiners[Math.floor(Math.random() * t.joiners.length)];
     const rest = shuffle(t.joiners.filter((j) => j !== winner));
     const order = [...rest, winner];
     const names = t.joiners.map((j) => ctx.nameOf(j));
     const winnerIdx = t.joiners.indexOf(winner);
     const orderIdx = order.map((j) => t.joiners.indexOf(j));
-    const eligible = t.real && (await ctx.canWin(winner));
+    const eligible = !!hit;
     const tag = (j) => `@${j.split('@')[0]}`;
     await send(ctx, gid, { text: `🎲 *THE REAPING BEGINS*\n━━━━━━━━━━━━━━━\n${t.joiners.map((j) => `• ${tag(j)}`).join('\n')}\n\n_${t.joiners.length - 1} will be pushed out. One remains._`, mentions: t.joiners });
     let alive = t.joiners.map((_, i) => i);
@@ -302,12 +298,18 @@ async function resolve(ctx, gid) {
     else await send(ctx, gid, { text: wcap, mentions: [winner] });
     await new Promise((r) => setTimeout(r, 1500));
     if (eligible) {
-      await ctx.giveLegendary(winner);
-      let tok = null;
-      try { tok = await ctx.tokenClip(); } catch (e) { tok = null; }
-      const text = `🌈 *LEGENDARY TOKEN!*\n@${winner.split('@')[0]} opens the chest and a rainbow token floats out.\n_It guarantees a Tier 5 — unlock it with_ \`${ctx.prefix} spin\``;
-      if (tok) await send(ctx, gid, { video: tok, gifPlayback: true, mimetype: 'video/mp4', caption: text, mentions: [winner] });
-      else await send(ctx, gid, { text, mentions: [winner] });
+      const res = await ctx.award(winner, t.target.tier);
+      if (res && res.card) {
+        const nm = ctx.nameOf(winner);
+        const cap = ctx.caption(res, nm);
+        let mp4 = null;
+        try { mp4 = await ctx.chestClip(res.card); } catch (e) { mp4 = null; }
+        if (mp4) await send(ctx, gid, { video: mp4, gifPlayback: true, mimetype: 'video/mp4' });
+        await send(ctx, gid, { text: cap, mentions: [winner] });
+        try { await ctx.announce({ chatId: gid, senderJid: winner, cap, mp4, card: res.card, winnerName: nm, legendary: res.tier === '5' }); } catch (e) { console.error('[tussle] announce failed:', e && e.message); }
+      } else {
+        await send(ctx, gid, { text: `📦 @${winner.split('@')[0]} opens the chest...\n\n💨 *It was a dud.* Nothing inside but dust.`, mentions: [winner] });
+      }
     } else {
       await send(ctx, gid, { text: `📦 @${winner.split('@')[0]} opens the chest...\n\n💨 *It was a dud.* Nothing inside but dust.\n_Better luck at the next chest._`, mentions: [winner] });
     }
@@ -316,31 +318,10 @@ async function resolve(ctx, gid) {
   }
 }
 
-async function tick(ctx) {
-  if (busy) return;
-  busy = true;
-  try {
-    const now = Date.now();
-    if (now > CFG.eventEnd || !ctx.enabled()) return;
-    const s = await load();
-    let dirty = false;
-    for (const gid of ctx.groups()) {
-      if (s.sched[gid] === undefined) { s.sched[gid] = daySchedule(CFG.perDay); dirty = true; }
-      const due = s.sched[gid].filter((x) => x <= now);
-      if (due.length && !active.has(gid)) {
-        s.sched[gid] = s.sched[gid].filter((x) => x > now);
-        dirty = true;
-        if (now - Math.max(...due) < 30 * 60000) {
-          await spawn(ctx, gid, { real: false });
-        }
-      }
-    }
-    if (dirty) await writeDoc(KEY, s);
-  } catch (e) {
-    console.error('[tussle] tick failed:', e && e.message);
-  } finally {
-    busy = false;
-  }
+async function tick() {
+  if (cleaned) return;
+  cleaned = true;
+  try { await writeDoc(KEY, { day: today(), sched: {}, tokens: {} }); } catch (e) { /* ignore */ }
 }
 
 async function listGroups(ctx) {
@@ -353,7 +334,7 @@ async function listGroups(ctx) {
 }
 
 async function status() {
-  return `🎁 *TUSSLE CHESTS*\n━━━━━━━━━━━━━━━\n📦 ${CFG.perDay} dud chests per day in every group with cards on\n🌈 Token chests: owner-spawned only`;
+  return `🎁 *TUSSLE CHESTS*\n━━━━━━━━━━━━━━━\n📦 Chests only appear when you spawn them`;
 }
 
 module.exports = { spawn, join, tick, listGroups, status, CFG, categoryOf };
