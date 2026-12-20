@@ -5670,7 +5670,7 @@ function tussleCtx(inst) {
       try { const mm = require('../../../utils/lidResolver').getMapping(jid); add(mm.lid); add(mm.phone); } catch (e) { /* ignore */ }
       return digs.some((d) => have.has(d));
     },
-    award: (jid, tier) => spinEvent.awardCard(jid, tier, cardOf, (card) => grantCardCopy(jid, card)),
+    award: (jid, tier) => spinEvent.awardCard(jid, tier, (id) => CARD_INDEX()[id], (card) => grantCardCopy(jid, card)),
     caption: (res, nm) => spinEvent.caption({ card: res.card, copy: res.copy, legendary: res.tier === '5' }, nm, P()),
     chestClip: (card) => spinEvent.renderChest(card, CARD_INDEX()),
     announce: (o) => broadcastSpinWin(o),
