@@ -5937,6 +5937,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
     }
 
     case 'chest': {
+      console.log(`🎁 [chest] cmd by ${senderJid?.split('@')[0]} isCardMod=${isCardMod} args=${args.join(' ')}`);
       if (!isCardMod) return reply('❌ Card mods only.'), true;
       if (!inst.sock_ref) return true;
       const ctx = tussleCtx(inst);
@@ -5944,7 +5945,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
       const pick = (args[0] || '').toLowerCase();
       if (!pick || pick === 'status') {
         const list = rows.length ? rows.map((r, i) => `${i + 1}. ${r.subject} _(${r.cat})_`).join('\n') : '_No groups have cards on._';
-        return reply(`${await tussle.status()}\n\n📍 *Groups with cards on*\n${list}\n\n_Dud chest: ${P()} chest <number|name>_\n_Pick the winner: ${P()} chest <number|name> win <phone> <5|6>_`), true;
+        return reply(`${await tussle.status()}\n\n📍 *Groups with cards on*\n${list}\n\n_Dud chest: ${P()} chest <number>_\n_Pick the winner: ${P()} chest <number> win <phone number> <5|6>_\n_e.g. ${P()} chest 1 win 233201234567 5_`), true;
       }
       const winIdx = args.findIndex((a, i) => i > 0 && /^win(ner)?$/i.test(a));
       let target = null;

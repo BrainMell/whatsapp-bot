@@ -325,11 +325,16 @@ async function tick() {
 }
 
 async function listGroups(ctx) {
-  const rows = [];
-  for (const gid of ctx.groups()) {
-    const { cat, subject } = await categoryOf(ctx.sock, gid);
-    rows.push({ gid, cat, subject: subject || gid });
-  }
+  const gids = Array.from(new Set(ctx.groups()));
+  const rows = await Promise.all(gids.map(async (gid) => {
+    try {
+      const r = await Promise.race([categoryOf(ctx.sock, gid), new Promise((res) => setTimeout(() => res(null), 4000))]);
+      if (r) return { gid, cat: r.cat, subject: r.subject || gid };
+    } catch (e) { /* fall through */ }
+    const hit = subjects.get(gid);
+    return { gid, cat: 'default', subject: (hit && hit.subject) || gid.split('@')[0] };
+  }));
+  rows.sort((x, y) => String(x.subject).toLowerCase().localeCompare(String(y.subject).toLowerCase()) || x.gid.localeCompare(y.gid));
   return rows;
 }
 
