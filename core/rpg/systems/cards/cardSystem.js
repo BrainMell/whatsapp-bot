@@ -56,8 +56,21 @@ function shoobAxiosGet(url, opts = {}) {
 // Unmirrored card -> exact previous network path (403 today, recovers when
 // the CF wall lifts). Never throws on mirror problems.
 let _cardMirrorMap = null;
+let _cardMirrorMapStamp = '';
+function _mirrorManifestStamp() {
+  try {
+    const _mbase = path.join(__dirname, '..', '..', '..', '..', 'scripts', 'shoob-miner', 'media');
+    let _mt = '';
+    for (const _mf of [path.join(_mbase, 'manifest.json'), path.join(_mbase, 'regular', 'manifest.json')]) {
+      try { _mt += fs.statSync(_mf).mtimeMs + ':'; } catch (_) { _mt += 'x:'; }
+    }
+    return _mt;
+  } catch (_) { return 'err'; }
+}
 function cardMirrorMap() {
-  if (_cardMirrorMap) return _cardMirrorMap;
+  const _mStamp = _mirrorManifestStamp();
+  if (_cardMirrorMap && _cardMirrorMapStamp === _mStamp) return _cardMirrorMap;
+  _cardMirrorMapStamp = _mStamp;
   _cardMirrorMap = new Map();
   try {
     const base = path.join(__dirname, '..', '..', '..', '..', 'scripts', 'shoob-miner', 'media');
@@ -80,7 +93,11 @@ function cardMirrorMap() {
 function getCardMedia(card, opts = {}) {
   const f = card && card.id ? cardMirrorMap().get(String(card.id)) : null;
   if (f) {
-    try { return Promise.resolve({ status: 200, data: fs.readFileSync(f), fromMirror: true }); }
+    try {
+      let _md = fs.readFileSync(f);
+      if (f.endsWith('.br')) _md = require('zlib').brotliDecompressSync(_md); // backfill v2 stores brotli - serve transparently
+      return Promise.resolve({ status: 200, data: _md, fromMirror: true });
+    }
     catch (e) { console.error(`[CardSystem] mirror read failed for ${card.id}: ${e.message}`); }
   }
   return shoobAxiosGet(card.imageUrl, opts);

@@ -8426,64 +8426,6 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                 error: null,
               });
               global._connectOpenAt = Date.now(); // ⏳ offline-backlog skip window anchor (re-armed every reconnect)
-              // ── 📸 OMNIVERSE RELOCATION OUTREACH (2026-12-23) ─────────────────
-              // The main Omniverse group (120363409013549791@g.us) was suspended; the
-              // community moved. This worker DMs the recovered member list ONE person at
-              // a time, heavily paced so nothing looks like bulk spam:
-              //   4-6 min jittered gaps - 12/hour cap - 120/day cap
-              //   exactly one message per person ever (ledger) - auto-pause on errors
-              // Owner control files (instances/<BOT>/): omni_outreach.enabled (present =
-              // run), omni_outreach_queue.json ({message, targets}), ledger + status json.
-              if (!global._omniOutreachArmed) {
-                global._omniOutreachArmed = true;
-                const _omniDir = require("path").join(process.cwd(), "instances", String(BOT_ID || "Subaru"));
-                const _omniSelf = (() => { try { return String((sock.user && sock.user.id) || "").split(":")[0].split("@")[0]; } catch (_) { return ""; } })();
-                const _omniRead = (f, fb) => { try { return JSON.parse(require("fs").readFileSync(require("path").join(_omniDir, f), "utf8")); } catch (_) { return fb; } };
-                const _omniWrite = (f, o) => { try { require("fs").writeFileSync(require("path").join(_omniDir, f), JSON.stringify(o, null, 1)); } catch (_) {} };
-                const _omniCfg = { gapMinMs: 240000, gapJitterMs: 120000, hourCap: 12, dayCap: 120, tickMs: 60000, pauseErrMs: 900000, pauseAuthMs: 7200000 };
-                let _omniNext = Date.now() + 45000;
-                let _omniHour = [];
-                let _omniDay = { date: new Date().toISOString().slice(0, 10), n: 0 };
-                setInterval(async () => {
-                  try {
-                    const _en = require("fs").existsSync(require("path").join(_omniDir, "omni_outreach.enabled"));
-                    let _st = _omniRead("omni_outreach_status.json", {});
-                    if (!_en) { if (_st.phase !== "off") _omniWrite("omni_outreach_status.json", { phase: "off" }); return; }
-                    const _q = _omniRead("omni_outreach_queue.json", null);
-                    const _led = _omniRead("omni_outreach_ledger.json", { sent: {}, errors: {} });
-                    if (!_q || !Array.isArray(_q.targets)) return;
-                    const _now = Date.now();
-                    const _today = new Date().toISOString().slice(0, 10);
-                    if (_omniDay.date !== _today) _omniDay = { date: _today, n: 0 };
-                    const _pending = _q.targets.filter((t) => !_led.sent[t] && !_led.errors[t] && (!_omniSelf || !String(t).startsWith(_omniSelf)));
-                    const _hourN = _omniHour.filter((t) => _now - t < 3600000).length;
-                    const _paused = _st.pausedUntil && _now < _st.pausedUntil;
-                    if (_paused || _now < _omniNext || _hourN >= _omniCfg.hourCap || _omniDay.n >= _omniCfg.dayCap) {
-                      _omniWrite("omni_outreach_status.json", { phase: "running", waiting: true, remaining: _pending.length, sentToday: _omniDay.n, nextSendAt: new Date(Math.max(_omniNext, _st.pausedUntil || 0)).toISOString() });
-                      return;
-                    }
-                    if (!_pending.length) { if (_st.phase !== "done") _omniWrite("omni_outreach_status.json", { phase: "done", sent: Object.keys(_led.sent).length, errors: Object.keys(_led.errors).length, finishedAt: new Date().toISOString() }); return; }
-                    const _target = _pending[0];
-                    try {
-                      await sock.sendMessage(_target, { text: String(_q.message) });
-                      _led.sent[_target] = new Date().toISOString();
-                      _omniHour.push(_now); _omniDay.n++;
-                      _omniNext = _now + _omniCfg.gapMinMs + Math.random() * _omniCfg.gapJitterMs;
-                      console.log("📮 [Outreach] notice DM sent to " + _target.split("@")[0] + " (sent " + Object.keys(_led.sent).length + "/" + _q.targets.length + ")");
-                    } catch (_e) {
-                      _led.errors[_target] = String(_e && _e.message).slice(0, 140);
-                      const _auth = /logged out|401|conflict|stream errored|forbidden|rate.?limit/i.test(String(_e && _e.message));
-                      _st.pausedUntil = _now + (_auth ? _omniCfg.pauseAuthMs : _omniCfg.pauseErrMs);
-                      _st.lastError = String(_e && _e.message).slice(0, 140);
-                      _omniNext = _now + (_auth ? _omniCfg.pauseAuthMs : _omniCfg.pauseErrMs);
-                      console.log("📮 [Outreach] DM to " + _target.split("@")[0] + " failed: " + String(_e && _e.message).slice(0, 80) + " - pausing");
-                    }
-                    _omniWrite("omni_outreach_ledger.json", _led);
-                    _omniWrite("omni_outreach_status.json", { ..._st, phase: "running", waiting: false, sent: Object.keys(_led.sent).length, errors: Object.keys(_led.errors).length, remaining: _q.targets.length - Object.keys(_led.sent).length - Object.keys(_led.errors).length, sentToday: _omniDay.n, dayCap: _omniCfg.dayCap, hourCap: _omniCfg.hourCap, nextSendAt: new Date(_omniNext).toISOString() });
-                  } catch (_omniErr) { /* never break the connection handler */ }
-                }, _omniCfg.tickMs).unref();
-                console.log("📮 [" + BOT_ID + "] Omniverse relocation outreach worker armed (flag-file controlled)");
-              }
               console.log(`✅ [${BOT_ID}] WhatsApp connected (open).`);
               isRekeying = false; // BOT IS STABLE
               // 🎅 XMAS PFP (owner 2026-12-05): align the bot's profile picture
