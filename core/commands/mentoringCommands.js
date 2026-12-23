@@ -26,6 +26,29 @@
 const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
+
+// ── 🔧 2026-12-18 shoob CF-challenge fix ───────────────────────────────────
+// Card media lives behind shoob.gg's Cloudflare managed challenge now; route
+// shoob fetches through the local wireproxy/WARP SOCKS5 proxy
+// (SHOOB_SOCKS_PROXY set in the bot's pm2 env). Non-shoob URLs stay direct.
+let _shoobAgents;
+function shoobAgents() {
+  const url = process.env.SHOOB_SOCKS_PROXY;
+  if (!url) return null;
+  if (_shoobAgents) return _shoobAgents;
+  try {
+    const { SocksProxyAgent } = require('socks-proxy-agent');
+    _shoobAgents = { httpAgent: new SocksProxyAgent(url), httpsAgent: new SocksProxyAgent(url) };
+    console.log('[mentoring] shoob media fetches routed via', url);
+  } catch (e) {
+    console.error('[mentoring] SHOOB_SOCKS_PROXY set but agent load failed, fetching direct:', e.message);
+    _shoobAgents = null;
+  }
+  return _shoobAgents;
+}
+function isShoobUrl(u) { return typeof u === 'string' && /shoob\.gg/i.test(u); }
+
+
 const { execSync, execFile } = require('child_process');
 
 const System = require('../models/System');
@@ -129,11 +152,13 @@ function sniffMime(buf) {
 }
 
 async function fetchMediaBuffer(url) {
+  const agents = isShoobUrl(url) ? (shoobAgents() || {}) : {}; // 🔧 CF-challenge fix 2026-12-18
   const res = await axios.get(url, {
     responseType: 'arraybuffer',
     timeout: 25000,
     maxRedirects: 5,
     headers: BROWSER_HEADERS,
+    ...agents,
   });
   return Buffer.from(res.data);
 }

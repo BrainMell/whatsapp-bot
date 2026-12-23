@@ -38,6 +38,9 @@ module.exports = {
         MINER_DISK_FLOOR_MB: '5120',
         MINER_PUBLISH: '1',
         MINER_MEDIA: '1',
+        // 🔧 2026-12-18 shoob CF-challenge fix: scraper fetches go through the
+        // local wireproxy/WARP SOCKS5 proxy (see shoob-event-scraper.js).
+        SHOOB_SOCKS_PROXY: 'socks5h://127.0.0.1:1080',
       },
     },
   ],

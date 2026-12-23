@@ -79,6 +79,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const axios = require('axios'); // 🔧 2026-12-18 shoob CF-challenge fix (fetch→axios via SOCKS)
 
 // ── CLI ──────────────────────────────────────────────────────────────────────
 const argv = process.argv.slice(2);
@@ -99,7 +100,10 @@ const OPTS = {
   refresh:    argv.includes('--refresh'),
   prune:      argv.includes('--prune-removed'),
   animeNameMode: argOf('--anime-name', 'series'),
-  ua: argOf('--ua', 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)'),
+  // 🔧 2026-12-18 CF-challenge fix: bot UAs (Discordbot) get challenged even via
+        // WARP egress; browser UAs pass. Default to the same Chrome UA the
+        // mentoring media pipeline already uses successfully.
+  ua: argOf('--ua', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'),
   resume: !argv.includes('--no-resume'),
   mirrorMedia:  argOf('--mirror-media', null),
   mediaOnly:    argv.includes('--media-only'),
@@ -131,33 +135,60 @@ function decodeEntities(s) {
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 }
 
+
+// ── 🔧 2026-12-18 shoob CF-challenge fix ───────────────────────────────────
+// shoob.gg serves a Cloudflare managed challenge to datacenter egress IPs, so
+// every global fetch() came back 403 ("fetch failed after N tries ... 403").
+// Node's undici fetch cannot do SOCKS5, but axios + socks-proxy-agent can:
+// fetches route through the local wireproxy/WARP proxy (SHOOB_SOCKS_PROXY,
+// box1's own WARP device). Unset env or failed agent load => direct fetch
+// (pre-fix behavior).
+let _shoobSocksAgent;
+function shoobSocksAgent() {
+  const url = process.env.SHOOB_SOCKS_PROXY;
+  if (!url) return undefined;
+  if (_shoobSocksAgent !== undefined) return _shoobSocksAgent;
+  try {
+    const { SocksProxyAgent } = require('socks-proxy-agent');
+    _shoobSocksAgent = new SocksProxyAgent(url);
+    console.log('[scraper] shoob fetches routed via', url);
+  } catch (e) {
+    console.warn('[scraper] SHOOB_SOCKS_PROXY set but agent load failed, fetching direct:', e.message);
+    _shoobSocksAgent = null; // null => axios uses its default agent
+  }
+  return _shoobSocksAgent;
+}
+
 async function fetchText(url) {
   let lastErr;
   for (let attempt = 1; attempt <= RETRIES; attempt++) {
     try {
-      const ac = new AbortController();
-      const t = setTimeout(() => ac.abort(), REQUEST_TIMEOUT_MS);
-      const res = await fetch(url, {
+      // 🔧 fetch→axios (CF-challenge fix 2026-12-18): validateStatus disabled so
+      // the 429/503 handling below behaves exactly as before.
+      const res = await axios.get(url, {
         headers: {
           'User-Agent': OPTS.ua,
           'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           'Accept-Language': 'en-US,en;q=0.9',
           'Cache-Control': 'no-cache',
         },
-        signal: ac.signal,
-        redirect: 'follow',
+        timeout: REQUEST_TIMEOUT_MS,
+        maxRedirects: 5,
+        validateStatus: () => true,
+        transformResponse: [(d) => d],
+        httpAgent: shoobSocksAgent(),
+        httpsAgent: shoobSocksAgent(),
       });
-      clearTimeout(t);
       if (res.status === 429 || res.status === 503) {
-        const ra = parseInt(res.headers.get('retry-after') || '0', 10);
+        const ra = parseInt((res.headers && res.headers['retry-after']) || '0', 10);
         const wait = ra > 0 ? ra * 1000 : 1500 * attempt;
         console.log(`  [rate] ${res.status} on ${url} — waiting ${wait}ms`);
         await sleep(wait);
         continue;
       }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`);
       THROTTLE = Math.max(1, THROTTLE * 0.97);
-      return await res.text();
+      return typeof res.data === 'string' ? res.data : String(res.data);
     } catch (e) {
       lastErr = e;
       THROTTLE = Math.min(THROTTLE * 1.6, 12);
@@ -194,18 +225,24 @@ async function fetchBinary(url) {
   let lastErr;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const ac = new AbortController();
-      const t = setTimeout(() => ac.abort(), 30000);
-      const res = await fetch(url, { headers: { 'User-Agent': OPTS.ua }, signal: ac.signal, redirect: 'follow' });
-      clearTimeout(t);
+      // 🔧 fetch→axios (CF-challenge fix 2026-12-18)
+      const res = await axios.get(url, {
+        headers: { 'User-Agent': OPTS.ua },
+        responseType: 'arraybuffer',
+        timeout: 30000,
+        maxRedirects: 5,
+        validateStatus: () => true,
+        httpAgent: shoobSocksAgent(),
+        httpsAgent: shoobSocksAgent(),
+      });
       if (res.status === 429 || res.status === 503) {
         await sleep(1500 * attempt); continue;
       }
       if (res.status === 404 || res.status === 410) return null; // gone = gone
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const buf = Buffer.from(await res.arrayBuffer());
+      const buf = Buffer.from(res.data);
       THROTTLE = Math.max(1, THROTTLE * 0.97);
-      return { buf, contentType: res.headers.get('content-type') || '' };
+      return { buf, contentType: (res.headers && res.headers['content-type']) || '' };
     } catch (e) {
       lastErr = e;
       THROTTLE = Math.min(THROTTLE * 1.6, 12);

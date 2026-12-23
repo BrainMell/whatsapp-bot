@@ -70,6 +70,10 @@ module.exports = {
       // via crontab + scripts/gated_daily_restart.sh (match-aware).
       env: {
         NODE_ENV: 'production',
+        // 2026-12-18 shoob CF-challenge fix: card image fetches route via the local
+        // wireproxy/WARP SOCKS5 proxy (pm2 app 'warp-proxy', box1 device) - see
+        // core/rpg/systems/cards/cardSystem.js shoobAxiosGet().
+        SHOOB_SOCKS_PROXY: 'socks5h://127.0.0.1:1080',
         BOT_INSTANCE: 'Jake',
         GLOBAL_SCHEDULERS: '1',
         START_DELAY_MS: '0',
@@ -78,6 +82,10 @@ module.exports = {
     },
     {
       ...APP_BASE,
+      // 💡 2026-12-18: boot-hydration spike (~445-466MB observed, same class as
+      // Lapis' documented first-boot spike) exceeded the 380M inherited cap ->
+      // pm2 kill-looped the bot under swap pressure. 500M mirrors the Lapis ceiling.
+      max_memory_restart: '500M',
       name: 'wa-subaru',
       out_file: '~/.pm2/logs/wa-subaru-out.log',
       error_file: '~/.pm2/logs/wa-subaru-error.log',
@@ -85,6 +93,10 @@ module.exports = {
       // via crontab + scripts/gated_daily_restart.sh (match-aware).
       env: {
         NODE_ENV: 'production',
+        // 2026-12-18 shoob CF-challenge fix: card image fetches route via the local
+        // wireproxy/WARP SOCKS5 proxy (pm2 app 'warp-proxy', box1 device) - see
+        // core/rpg/systems/cards/cardSystem.js shoobAxiosGet().
+        SHOOB_SOCKS_PROXY: 'socks5h://127.0.0.1:1080',
         BOT_INSTANCE: 'Subaru',
         GLOBAL_SCHEDULERS: '0',
         START_DELAY_MS: '30000',
@@ -102,6 +114,10 @@ module.exports = {
       error_file: '~/.pm2/logs/wa-lapis-error.log',
       env: {
         NODE_ENV: 'production',
+        // 2026-12-18 shoob CF-challenge fix: card image fetches route via the local
+        // wireproxy/WARP SOCKS5 proxy (pm2 app 'warp-proxy', box1 device) - see
+        // core/rpg/systems/cards/cardSystem.js shoobAxiosGet().
+        SHOOB_SOCKS_PROXY: 'socks5h://127.0.0.1:1080',
         BOT_INSTANCE: 'Lapis',
         BAILEYS_LOG_LEVEL: 'warn', // 2026-12-05 deaf-day forensics: keep Baileys warnings visible on Lapis
         GLOBAL_SCHEDULERS: '0',
@@ -118,6 +134,10 @@ module.exports = {
       error_file: '~/.pm2/logs/wa-joker-error.log',
       env: {
         NODE_ENV: 'production',
+        // 2026-12-18 shoob CF-challenge fix: card image fetches route via the local
+        // wireproxy/WARP SOCKS5 proxy (pm2 app 'warp-proxy', box1 device) - see
+        // core/rpg/systems/cards/cardSystem.js shoobAxiosGet().
+        SHOOB_SOCKS_PROXY: 'socks5h://127.0.0.1:1080',
         BOT_INSTANCE: 'Joker',
         GLOBAL_SCHEDULERS: '0',
         START_DELAY_MS: '0',
@@ -133,6 +153,10 @@ module.exports = {
       error_file: '~/.pm2/logs/wa-goten-error.log',
       env: {
         NODE_ENV: 'production',
+        // 2026-12-18 shoob CF-challenge fix: card image fetches route via the local
+        // wireproxy/WARP SOCKS5 proxy (pm2 app 'warp-proxy', box1 device) - see
+        // core/rpg/systems/cards/cardSystem.js shoobAxiosGet().
+        SHOOB_SOCKS_PROXY: 'socks5h://127.0.0.1:1080',
         BOT_INSTANCE: 'Goten',
         GLOBAL_SCHEDULERS: '0',
         START_DELAY_MS: '0',

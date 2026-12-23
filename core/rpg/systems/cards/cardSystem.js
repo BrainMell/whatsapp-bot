@@ -12,6 +12,80 @@ const itemMarket = require('../economy/itemMarket'); // kept for model access; c
 const playerMarket = require('../economy/playerMarket');
 const path    = require('path');
 const axios   = require('axios');
+
+// ── 🔧 SHOOB CF-CHALLENGE FIX (2026-12-18) ──────────────────────────────────
+// shoob.gg now serves a Cloudflare managed challenge (cf-mitigated: challenge)
+// to every datacenter egress IP. Each axios fetch of a card image returned 403
+// -> "Spawn send failed" -> doSpawn rolled back -> the spawn command answered
+// with the misleading "❌ Card not found matching ..." even though the card
+// exists. Fix: route shoob fetches through the local wireproxy/WARP SOCKS5
+// proxy (SHOOB_SOCKS_PROXY, set in ecosystem.config.js; wireproxy runs as the
+// pm2 app "warp-proxy"). If the proxy is unset or fails to load we fall back
+// to a direct fetch - i.e. pre-fix behavior, never a hard crash.
+let _shoobAgentCache = null;
+function shoobProxyAgents() {
+  const url = process.env.SHOOB_SOCKS_PROXY;
+  if (!url) return null;
+  if (_shoobAgentCache) return _shoobAgentCache;
+  try {
+    const { SocksProxyAgent } = require('socks-proxy-agent');
+    _shoobAgentCache = {
+      httpAgent: new SocksProxyAgent(url),
+      httpsAgent: new SocksProxyAgent(url),
+    };
+    console.log(`[CardSystem] shoob image fetches routed via ${url} (Cloudflare challenge bypass)`);
+  } catch (e) {
+    console.error('[CardSystem] SHOOB_SOCKS_PROXY set but socks-proxy-agent failed to load - fetching direct:', e.message);
+    _shoobAgentCache = null;
+  }
+  return _shoobAgentCache;
+}
+function isShoobUrl(u) { return typeof u === 'string' && /shoob\.gg/i.test(u); }
+function shoobAxiosGet(url, opts = {}) {
+  const agents = isShoobUrl(url) ? (shoobProxyAgents() || {}) : {};
+  return axios.get(url, { ...opts, ...agents });
+}
+
+// ── 💡 LOCAL CARD MIRROR (2026-12-20, Oatmeal) ─────────────────────────────
+// shoob's Cloudflare managed challenge 403s BOTH egress paths (direct OCI IP
+// + WARP SOCKS exit) since ~21:30Z Dec 19 — every network card fetch dies and
+// spawns roll back. The shoob-miner media mirror on this box already holds
+// 6859 event + 659 regular card files with id-keyed manifests. Serve those
+// from disk FIRST; only hit the network for cards the mirror doesn't have.
+// Mirrored card  -> identical behavior, art just comes from disk.
+// Unmirrored card -> exact previous network path (403 today, recovers when
+// the CF wall lifts). Never throws on mirror problems.
+let _cardMirrorMap = null;
+function cardMirrorMap() {
+  if (_cardMirrorMap) return _cardMirrorMap;
+  _cardMirrorMap = new Map();
+  try {
+    const base = path.join(__dirname, '..', '..', '..', '..', 'scripts', 'shoob-miner', 'media');
+    for (const mf of [path.join(base, 'manifest.json'), path.join(base, 'regular', 'manifest.json')]) {
+      const j = JSON.parse(fs.readFileSync(mf, 'utf8'));
+      const files = j.files || j;
+      for (const [id, e] of Object.entries(files)) {
+        if (e && e.file && (!e.status || e.status === 'ok' || e.status === 'cached')
+            && !_cardMirrorMap.has(String(id)) && fs.existsSync(e.file)) {
+          _cardMirrorMap.set(String(id), e.file);
+        }
+      }
+    }
+    console.log(`[CardSystem] local card mirror ready: ${_cardMirrorMap.size} cards servable from disk (shoob CF-wall bypass)`);
+  } catch (e) {
+    console.error('[CardSystem] card mirror load failed — network-only card art:', e.message);
+  }
+  return _cardMirrorMap;
+}
+function getCardMedia(card, opts = {}) {
+  const f = card && card.id ? cardMirrorMap().get(String(card.id)) : null;
+  if (f) {
+    try { return Promise.resolve({ status: 200, data: fs.readFileSync(f), fromMirror: true }); }
+    catch (e) { console.error(`[CardSystem] mirror read failed for ${card.id}: ${e.message}`); }
+  }
+  return shoobAxiosGet(card.imageUrl, opts);
+}
+
 const animatedMedia = require('../../../utils/animatedMedia'); // webm→mp4 remux (WhatsApp can't render webm)
 const goService = require('../../../utils/goImageService'); // 💡 singleton (PERF PATCH 2026-07-27)
 const spinEvent = require('./spinEvent');
@@ -1327,20 +1401,29 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
 
   let spawnSent = null;
   try {
-    if (isAnimatedCard(card)) {
-      const gifBuffer = await goService.convertCardImage(card.imageUrl);
-      if (gifBuffer) {
-        spawnSent = await inst.sock_ref.sendMessage(targetGroup, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
+    try {
+      if (isAnimatedCard(card)) {
+        const gifBuffer = await goService.convertCardImage(card.imageUrl);
+        if (gifBuffer) {
+          spawnSent = await inst.sock_ref.sendMessage(targetGroup, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
+        } else {
+          // 💡 FIX 2026-10-08: sniff the buffer - a raw .webm/.gif sent as
+          // image/jpeg is unrenderable (blank card + "Mime type video/webm
+          // does not support decoding" in the logs).
+          const res = await getCardMedia(card, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+          spawnSent = await sendCardMedia(inst.sock_ref, targetGroup, Buffer.from(res.data), caption);
+        }
       } else {
-        // 💡 FIX 2026-10-08: sniff the buffer - a raw .webm/.gif sent as
-        // image/jpeg is unrenderable (blank card + "Mime type video/webm
-        // does not support decoding" in the logs).
-        const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+        const res = await getCardMedia(card, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
         spawnSent = await sendCardMedia(inst.sock_ref, targetGroup, Buffer.from(res.data), caption);
       }
-    } else {
-      const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
-      spawnSent = await sendCardMedia(inst.sock_ref, targetGroup, Buffer.from(res.data), caption);
+    } catch (artErr) {
+      // 💡 ART-FALLBACK (2026-12-20, Oatmeal): if neither the local mirror
+      // nor the network can produce art, spawn caption-only instead of
+      // dropping the roll entirely (old behavior silently ate the spawn
+      // and rolled the stat back — players saw nothing at all).
+      console.error(`[CardSystem] art unavailable for ${card.id} (${artErr.message}) — spawning caption-only`);
+      spawnSent = await inst.sock_ref.sendMessage(targetGroup, { text: caption });
     }
 
     const spawnKey = `${targetGroup}_${card.id}`;
@@ -1964,7 +2047,7 @@ async function eshopFlexView(senderJid, reply, chatId, startSlot, endSlot) {
     }
     try {
       // Same fetch contract as every other single-card path (spawn/summon/info)
-      const res = await axios.get(entry.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const res = await shoobAxiosGet(entry.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
       const buf = Buffer.from(res.data);
       if (!buf || buf.length < 100) throw new Error('empty media');
       const caption = `🃏 *#${entry.slot}* — ${entry.cardName} (T${entry.tier})\n` +
@@ -2746,7 +2829,7 @@ async function cmdColl(senderJid, reply, chatId, args = []) {
         }
         // 💡 FIX 2026-10-08: magic-byte sniffed sender (GIF/WebM fallbacks
         // used to go out as image/jpeg = blank card).
-        const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+        const res = await getCardMedia(card, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
         return await sendCardMedia(inst.sock_ref, chatId, Buffer.from(res.data), caption, [uc.userId]);
       } catch (e) { return reply(caption); }
     }
@@ -2901,7 +2984,7 @@ async function cmdDeck(senderJid, reply, chatId, args = []) {
                 }
                 // 💡 FIX 2026-10-08: magic-byte sniffed sender (GIF/WebM
                 // fallbacks used to go out as image/jpeg = blank card).
-                const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+                const res = await getCardMedia(card, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
                 return await sendCardMedia(inst.sock_ref, chatId, Buffer.from(res.data), caption, [uc.userId]);
             } catch (e) { return reply(caption); }
         }
@@ -3716,7 +3799,7 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
           }
           // 💡 FIX 2026-10-08: sniffed sender (GIF/WebM fallbacks used to be
           // sent as image/jpeg = blank card).
-          const res = await axios.get(exactEventCard.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+          const res = await shoobAxiosGet(exactEventCard.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
           return await sendCardMedia(getInst().sock_ref, chatId, Buffer.from(res.data), caption);
         } catch (e) {
           return reply(caption);
@@ -3774,7 +3857,7 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
       }
       // 💡 FIX 2026-10-08: sniffed sender (GIF/WebM fallbacks used to be
       // sent as image/jpeg = blank card).
-      const res = await axios.get(exact.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const res = await shoobAxiosGet(exact.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
       return await sendCardMedia(getInst().sock_ref, chatId, Buffer.from(res.data), caption);
     } catch (e) { return reply(caption); }
   }
@@ -3824,7 +3907,7 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
           return await getInst().sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
         }
       }
-      const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer' });
+      const res = await getCardMedia(card, { responseType: 'arraybuffer' });
       return await sendCardMedia(getInst().sock_ref, chatId, Buffer.from(res.data), caption);   // grid-style card canvas
     } catch (e) { return reply(caption); }
   }
@@ -5346,7 +5429,7 @@ async function cmdCDeck(senderJid, reply, chatId, args = []) {
             return await getInst().sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
           }
         }
-        const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer' });
+        const res = await getCardMedia(card, { responseType: 'arraybuffer' });
         return await sendCardMedia(getInst().sock_ref, chatId, Buffer.from(res.data), caption);   // grid-style card canvas
       } catch (e) { return reply(caption); }
     }
@@ -5657,6 +5740,7 @@ async function finalizeAuctions(sock) {
 }
 
 function tussleCtx(inst) {
+  const cardOf = (id) => CARD_INDEX()[id];
   return {
     sock: inst.sock_ref,
     prefix: P(),
@@ -6481,7 +6565,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
               return await getInst().sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
             }
           }
-          const res = await axios.get(directCard.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+          const res = await shoobAxiosGet(directCard.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
           return await sendCardMedia(getInst().sock_ref, chatId, Buffer.from(res.data), caption);   // grid-style card canvas
         } catch (e) {
           return reply(caption);
@@ -8371,6 +8455,7 @@ async function cmdMoveCards(senderJid, reply, args = [], m = {}, chatId = '') {
 }
 
 module.exports = {
+  getCardMedia, // 2026-12-23 mirror-first accessor (spinWheel/winCelebration read disk before the network)
   // 💡 MASTER GC GATE (2026-12-06): exclude groups blacklisted via
   // `<prefix> bot off` so auto-senders built on this list (xmas radio
   // etc.) stay silent there.

@@ -1,5 +1,27 @@
 const axios = require("axios");
 
+// SHOOB CF FIX (2026-12-18, Task 61): the local-ffmpeg fallback downloads card media
+// directly - shoob's Cloudflare challenges datacenter IPs even with a browser UA
+// (probe-verified 2026-12-18: direct+ChromeUA=403). Route shoob URLs through the
+// WARP SOCKS proxy, same pattern as cardSystem.shoobAxiosGet. Graceful direct fallback.
+let _shoobSocksAgents = null;
+function shoobSocksAgents(url) {
+  if (!/shoob\.gg/i.test(String(url))) return {};
+  const proxy = process.env.SHOOB_SOCKS_PROXY;
+  if (!proxy) return {};
+  if (!_shoobSocksAgents) {
+    try {
+      const { SocksProxyAgent } = require("socks-proxy-agent");
+      _shoobSocksAgents = { httpAgent: new SocksProxyAgent(proxy), httpsAgent: new SocksProxyAgent(proxy) };
+      console.log(`[GoService] shoob fallback downloads routed via ${proxy} (Cloudflare challenge bypass)`);
+    } catch (e) {
+      console.error("[GoService] socks-proxy-agent unavailable - fetching direct:", e.message);
+      _shoobSocksAgents = {};
+    }
+  }
+  return _shoobSocksAgents;
+}
+
 // 💡 FIX 2026-07-26 (INVESTIGATION.md):
 // The Go service URL resolution was silently falling back to 127.0.0.1:7860
 // when GO_IMAGE_SERVICE_URL was unset. This made every image command fail
@@ -1029,6 +1051,7 @@ class GoImageService {
             "User-Agent":
               "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
           },
+          ...shoobSocksAgents(imageUrl),
           maxContentLength: Infinity,
         });
         fs.writeFileSync(inputPath, Buffer.from(dl.data));

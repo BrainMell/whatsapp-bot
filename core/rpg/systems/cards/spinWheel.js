@@ -2,6 +2,31 @@
 const { createCanvas, loadImage } = require('canvas');
 const axios = require('axios');
 const sharp = require('sharp');
+
+// SHOOB CF FIX (2026-12-18, Task 61): shoob.gg serves a Cloudflare managed challenge to
+// datacenter egress. fetchArt here was the one image path missed by the .bak-shoobcf-20261218
+// sweep -> every wheel/chest/token clip rendered with blank art ([spinWheel] art failed ... 403).
+// Same pattern as cardSystem.shoobAxiosGet: SOCKS(WARP) agent for shoob URLs, graceful direct fallback.
+let _spinShoobAgents = null;
+function shoobAgents(url) {
+  if (!/shoob\.gg/i.test(String(url))) return {};
+  const proxy = process.env.SHOOB_SOCKS_PROXY;
+  if (!proxy) return {};
+  if (!_spinShoobAgents) {
+    try {
+      const { SocksProxyAgent } = require('socks-proxy-agent');
+      _spinShoobAgents = {
+        httpAgent: new SocksProxyAgent(proxy),
+        httpsAgent: new SocksProxyAgent(proxy),
+      };
+      console.log(`[spinWheel] shoob art fetches routed via ${proxy} (Cloudflare challenge bypass)`);
+    } catch (e) {
+      console.error('[spinWheel] SHOOB_SOCKS_PROXY set but socks-proxy-agent failed to load - fetching direct:', e.message);
+      _spinShoobAgents = {};
+    }
+  }
+  return _spinShoobAgents;
+}
 const { spawn } = require('child_process');
 const path = require('path');
 const { encode } = require('../../../games/clipEncode');
@@ -70,7 +95,7 @@ async function fetchArt(card) {
   if (artCache.has(card.id)) return artCache.get(card.id);
   let img = null;
   try {
-    const res = await axios.get(card.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+    const res = await require('./cardSystem').getCardMedia(card, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' }, ...shoobAgents(card.imageUrl) }); // 2026-12-23 mirror-first: disk before network
     const buf = Buffer.from(res.data);
     let png;
     try { png = await sharp(buf, { animated: false }).png().toBuffer(); } catch (e) { png = await firstFrame(buf); }

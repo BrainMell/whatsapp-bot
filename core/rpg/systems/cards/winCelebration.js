@@ -4,6 +4,30 @@
 // down, fireworks, confetti and snow. Pure node-canvas + the repo's GIF encoder + gifToMp4Even - no new dependencies, ~0.6 s to render.
 const { createCanvas, loadImage } = require('canvas');
 const axios = require('axios');
+
+// SHOOB CF FIX (2026-12-18, Task 61): route shoob card art through the WARP SOCKS proxy
+// (same pattern as cardSystem.shoobAxiosGet) - direct datacenter fetches hit the Cloudflare
+// challenge and celebration clips rendered without the won card. Graceful direct fallback.
+let _winShoobAgents = null;
+function shoobAgents(url) {
+  if (!/shoob\.gg/i.test(String(url))) return {};
+  const proxy = process.env.SHOOB_SOCKS_PROXY;
+  if (!proxy) return {};
+  if (!_winShoobAgents) {
+    try {
+      const { SocksProxyAgent } = require('socks-proxy-agent');
+      _winShoobAgents = {
+        httpAgent: new SocksProxyAgent(proxy),
+        httpsAgent: new SocksProxyAgent(proxy),
+      };
+      console.log(`[winCelebration] shoob art fetches routed via ${proxy} (Cloudflare challenge bypass)`);
+    } catch (e) {
+      console.error('[winCelebration] SHOOB_SOCKS_PROXY set but socks-proxy-agent failed to load - fetching direct:', e.message);
+      _winShoobAgents = {};
+    }
+  }
+  return _winShoobAgents;
+}
 const { encodeGif } = require('../../../utils/gif89a');
 const { gifToMp4Even } = require('../../../utils/mediaConvert');
 
@@ -31,7 +55,7 @@ function fitText(ctx, text, maxW, size, weight = 'bold') {
 async function loadCardImage(card) {
   try {
     if (!card || !card.imageUrl) return null;
-    const r = await axios.get(card.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+    const r = await require('./cardSystem').getCardMedia(card, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' }, ...shoobAgents(card.imageUrl) }); // 2026-12-23 mirror-first: disk before network
     return await loadImage(Buffer.from(r.data));
   } catch (e) { return null; }
 }
