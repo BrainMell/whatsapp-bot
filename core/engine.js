@@ -12204,7 +12204,7 @@ _💡 Reply with another number from your search list!_`.trim();
                     // Simplest possible command. Just sends "test ok".
                     // If THIS doesn't work, the issue is in command dispatch.
                     // ═══════════════════════════════════════════════════════════
-                    if (primaryCmd === "test") {
+                    if (primaryCmd === "testping") {
                       console.log(`🧪 [TEST] handler reached for primaryCmd="test"`);
                       try {
                         return await sock.sendMessage(chatId, { text: BOT_MARKER + "✅ test ok - command dispatch works" });
