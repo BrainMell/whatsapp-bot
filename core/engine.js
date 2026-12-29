@@ -58,6 +58,14 @@ const {
 // 🪪 Fandom character profile mode (owner 2026-10-26): .j charprofile <name>
 // + .j powerscale profile <name> — infobox basic info from the matching wiki
 const charProfile = require('./utils/charProfile');
+const pickOwners = new Map();
+function setPickOwner(kind, chatId, sender) {
+  pickOwners.set(`${kind}|${chatId}`, { sender, ts: Date.now() });
+}
+function pickMine(kind, chatId, sender) {
+  const o = pickOwners.get(`${kind}|${chatId}`);
+  return !o || o.sender === sender || Date.now() - o.ts > 10 * 60 * 1000;
+}
 // ⚖️ User style judge agent (owner 2026-10-26): .j judge [@user|<text>]
 const styleJudge = require('./utils/styleJudge');
 // 🎧 LIST-FIRST audio (owner 2026-10-19): searches show a numbered
@@ -11690,6 +11698,8 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                   // ── PERSISTENT SELECTION LOGIC (For search results) ────────────────
                   const numOnly = lowerTxt.match(/^([1-9][0-9]*)$/);
                   if (numOnly) {
+                    let __psyBusy = false;
+                    try { __psyBusy = require("./games/psychtests").active(chatId, senderJid); } catch (_) {}
                     // ── ABILITIES CODEX reply-paging (2026-10-24, Mellow) ──
                     // Reply "2"/"3" to a codex message flips to that page.
                     // Quoting the codex is the most specific intent signal,
@@ -11712,7 +11722,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       console.error("[abilities] page-reply error:", abErr?.message || abErr);
                     }
                     // If powerscale is waiting for a pick, handle it here
-                    if (hasPendingSelection(chatId)) {
+                    if (!__psyBusy && pickMine("ps", chatId, senderJid) && hasPendingSelection(chatId)) {
                       const selectedNumber = numOnly[1];
                       await sock.sendMessage(chatId, {
                         react: { text: `⏳`, key: m.key },
@@ -11770,7 +11780,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                     // service URL-mode downloads the EXACT video, no re-search
                     // guessing. Session stays alive until TTL so the user can
                     // switch picks ("actually 2 instead").
-                    if (audioPicker.hasPendingAudioSelection(chatId)) {
+                    if (!__psyBusy && pickMine("audio", chatId, senderJid) && audioPicker.hasPendingAudioSelection(chatId)) {
                       await sock.sendMessage(chatId, { react: { text: "⏳", key: m.key } });
                       const pick = audioPicker.resolveAudioPick(chatId, numOnly[1]);
                       if (!pick.ok) {
@@ -11794,7 +11804,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                     // match — same contract as the powerscale block above.
                     // ("buffered" = pick typed mid-search, held on the session
                     // until the candidates land — the ⏳ react acknowledged it.)
-                    if (charProfile.hasPendingSelection(chatId)) {
+                    if (!__psyBusy && pickMine("cp", chatId, senderJid) && charProfile.hasPendingSelection(chatId)) {
                       await sock.sendMessage(chatId, { react: { text: "⏳", key: m.key } });
                       try {
                         const cpResult = await charProfile.handleProfileSelection(
@@ -11847,7 +11857,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                         );
                     }
 
-                    if (cached && idx >= 1 && idx <= cached.results.length) {
+                    if (!__psyBusy && cached && idx >= 1 && idx <= cached.results.length) {
                       const a = cached.results[idx - 1];
 
                       // RESTORED: Use the complex resolver to get a REAL link instead of a guessed slug
@@ -14270,6 +14280,7 @@ _💡 Reply with another number from your search list!_`.trim();
                       // (title / author / length), the reply number picks the
                       // song. Legacy chain only when YouTube lists nothing —
                       // Deezer/Saavn/SoundCloud-only songs must still play.
+                      setPickOwner("audio", chatId, senderJid);
                       const listed = await audioPicker.runAudioSearch(
                         sock,
                         chatId,
@@ -14347,6 +14358,7 @@ _💡 Reply with another number from your search list!_`.trim();
                           ? cmdArgs.slice(2).join(" ").trim()
                           : cmdArgs.slice(1).join(" ").trim();
                       try {
+                        setPickOwner("ps", chatId, senderJid);
                         await runPowerscaleCommand({
                           sock,
                           chatId,
@@ -27814,6 +27826,7 @@ _💡 Reply with another number from your search list!_`.trim();
                         .trim();
 
                       try {
+                        setPickOwner("ps", chatId, senderJid);
                         await runPowerscaleCommand({
                           sock,
                           chatId,
@@ -28828,6 +28841,7 @@ Write ONE witty verdict line (max 90 chars) about their compatibility. Roast the
                         .trim()
                         .replace(/^\S+\s*/, ""); // drop the command word, keep the name's case
                       try {
+                        setPickOwner("cp", chatId, senderJid);
                         await charProfile.runCharProfileCommand({
                           sock,
                           chatId,
