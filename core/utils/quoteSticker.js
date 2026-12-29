@@ -42,19 +42,102 @@ const { createCanvas, registerFont, loadImage } = canvasMod;
 
 // ── Fonts (bundled — deterministic on any box) ──────────────────────────────
 const FONT_DIR = path.join(__dirname, "..", "assets", "fonts");
-const FONT_FAMILY = "QuoteSans";
+const FACES = {
+  dejavu: { family: "QSans", files: { n: "DejaVuSans.ttf", b: "DejaVuSans-Bold.ttf", i: "DejaVuSans-Oblique.ttf", bi: "DejaVuSans-BoldOblique.ttf" } },
+  noto: { family: "QNoto", files: { n: "NotoSans-Regular.ttf", b: "NotoSans-Bold.ttf" } },
+  math: { family: "QMath", files: { n: "NotoSansMath-Regular.ttf" } },
+  sym: { family: "QSym", files: { n: "NotoSansSymbols-Regular.ttf", b: "NotoSansSymbols-Bold.ttf" } },
+  sym2: { family: "QSym2", files: { n: "NotoSansSymbols2-Regular.ttf" } },
+  arab: { family: "QArab", files: { n: "NotoSansArabic-Regular.ttf", b: "NotoSansArabic-Bold.ttf" } },
+  deva: { family: "QDeva", files: { n: "NotoSansDevanagari-Regular.ttf", b: "NotoSansDevanagari-Bold.ttf" } },
+  mono: { family: "QMono", files: { n: "DejaVuSansMono.ttf", b: "DejaVuSansMono-Bold.ttf" } },
+};
+const FACE_ORDER = ["dejavu", "noto", "math", "sym", "sym2", "arab", "deva"];
+const FONT_FAMILY = FACES.dejavu.family;
 let _fontsRegistered = false;
+let _coverage = null;
 function ensureFonts() {
   if (_fontsRegistered) return;
+  for (const f of Object.values(FACES)) {
+    for (const [v, file] of Object.entries(f.files)) {
+      try {
+        registerFont(path.join(FONT_DIR, file), {
+          family: f.family,
+          weight: v.includes("b") ? "bold" : "normal",
+          style: v.includes("i") ? "italic" : "normal",
+        });
+      } catch (e) {
+        console.error("[quoteSticker] font registration failed:", file, e.message);
+      }
+    }
+  }
   try {
-    registerFont(path.join(FONT_DIR, "DejaVuSans.ttf"), { family: FONT_FAMILY, weight: "normal" });
-    registerFont(path.join(FONT_DIR, "DejaVuSans-Bold.ttf"), { family: FONT_FAMILY, weight: "bold" });
+    _coverage = JSON.parse(fs.readFileSync(path.join(FONT_DIR, "coverage.json"), "utf8"));
   } catch (e) {
-    console.error("[quoteSticker] font registration failed:", e.message);
+    _coverage = {};
   }
   _fontsRegistered = true;
 }
-const fontStr = (px, bold) => `${bold ? "bold " : ""}${px}px "${FONT_FAMILY}", "DejaVu Sans", sans-serif`;
+const fontStr = (px, bold, italic, family) => `${italic ? "italic " : ""}${bold ? "bold " : ""}${px}px "${family || FONT_FAMILY}", "DejaVu Sans", sans-serif`;
+
+function covers(face, cp) {
+  const r = _coverage && _coverage[face];
+  if (!r) return false;
+  let lo = 0;
+  let hi = r.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cp < r[mid][0]) hi = mid - 1;
+    else if (cp > r[mid][1]) lo = mid + 1;
+    else return true;
+  }
+  return false;
+}
+
+function faceFor(cp, st) {
+  const order = st && st.m ? ["mono", ...FACE_ORDER] : FACE_ORDER;
+  for (const k of order) if (covers(k, cp)) return k;
+  return null;
+}
+
+function variantFont(faceKey, st, size) {
+  const f = FACES[faceKey];
+  const wantB = !!(st && (st.b || st.hd));
+  const wantI = !!(st && st.i);
+  let key = (wantB ? "b" : "") + (wantI ? "i" : "") || "n";
+  if (!f.files[key]) key = wantB && f.files.b ? "b" : (wantI && f.files.i ? "i" : "n");
+  return fontStr(size, key.includes("b"), key.includes("i"), f.family);
+}
+
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\uFE0E\uFE0F\u00AD]/g;
+
+function normalizeGlyphs(value) {
+  const out = [];
+  for (const ch of Array.from(String(value).replace(INVISIBLE_RE, ""))) {
+    const cp = ch.codePointAt(0);
+    if (cp < 32 && ch !== "\n" && ch !== "\t") continue;
+    if (cp === 0x7f) continue;
+    if (/\s/.test(ch) || faceFor(cp, null) || faceFor(cp, { m: true })) { out.push(ch); continue; }
+    const n = ch.normalize("NFKC");
+    if (n !== ch && Array.from(n).every((c) => /\s/.test(c) || faceFor(c.codePointAt(0), null))) { out.push(n); continue; }
+    const d = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (d !== ch && Array.from(d).every((c) => faceFor(c.codePointAt(0), null))) { out.push(d); continue; }
+  }
+  return out.join("");
+}
+
+function runsOf(value, st, size) {
+  const runs = [];
+  for (const ch of Array.from(value)) {
+    const cp = ch.codePointAt(0);
+    const face = faceFor(cp, st) || "dejavu";
+    const font = variantFont(face, st, size);
+    const last = runs[runs.length - 1];
+    if (last && last.font === font) last.text += ch;
+    else runs.push({ text: ch, font });
+  }
+  return runs;
+}
 
 // ── Layout constants (512×512 sticker canvas) ───────────────────────────────
 const CANVAS = 512;
@@ -181,22 +264,122 @@ async function fetchEmojiImage(seq) {
   return null;
 }
 
-// ── measuring / wrapping ─────────────────────────────────────────────────────
+// ── styled text model ──────────────────────────────────────────────────────
+const NOSTYLE = Object.freeze({});
+const MENTION_LIGHT = "#027eb5";
+const MENTION_DARK = "#53bdeb";
+
+function isWordChar(ch) {
+  return !!ch && /[\p{L}\p{N}]/u.test(ch);
+}
+
+function parseStyled(text, st) {
+  const out = [];
+  const s = String(text);
+  let i = 0;
+  let buf = "";
+  const flush = () => { if (buf) { out.push({ text: buf, st }); buf = ""; } };
+  while (i < s.length) {
+    if (s.startsWith("```", i)) {
+      const end = s.indexOf("```", i + 3);
+      if (end > i + 3) {
+        flush();
+        out.push({ text: s.slice(i + 3, end).replace(/^\n/, ""), st: { ...st, m: true } });
+        i = end + 3;
+        continue;
+      }
+    }
+    const ch = s[i];
+    if (ch === "`" || ch === "*" || ch === "_" || ch === "~") {
+      const prev = i ? s[i - 1] : "";
+      const next = s[i + 1];
+      if (!isWordChar(prev) && next && !/\s/.test(next) && next !== ch) {
+        let j = i + 1;
+        let found = -1;
+        while (j < s.length) {
+          if (s[j] === "\n") break;
+          if (s[j] === ch && !/\s/.test(s[j - 1]) && !isWordChar(s[j + 1])) { found = j; break; }
+          j++;
+        }
+        if (found > i + 1) {
+          flush();
+          const inner = s.slice(i + 1, found);
+          const key = { "*": "b", _: "i", "~": "s", "`": "m" }[ch];
+          const ns = { ...st, [key]: true };
+          if (ch === "`") out.push({ text: inner, st: ns });
+          else out.push(...parseStyled(inner, ns));
+          i = found + 1;
+          continue;
+        }
+      }
+    }
+    buf += ch;
+    i++;
+  }
+  flush();
+  return out;
+}
+
+function applyMentions(text, mentions) {
+  if (!mentions || !Object.keys(mentions).length) return text;
+  return String(text).replace(/@(\d{5,20})/g, (all, d) => (mentions[d] ? `@${mentions[d]}` : all));
+}
+
+function toStyledLines(text, mentions, mentionColor) {
+  const segs = parseStyled(applyMentions(text, mentions), NOSTYLE);
+  const names = Object.values(mentions || {}).filter(Boolean).map((n) => `@${n}`).sort((x, y) => y.length - x.length);
+  const lines = [[]];
+  const push = (value, st) => { if (value) lines[lines.length - 1].push(...parseEmojiRuns(value).map((t) => (t.type === "text" ? { type: "text", value: normalizeGlyphs(t.value), st } : t))); };
+  for (const seg of segs) {
+    const parts = seg.text.split("\n");
+    parts.forEach((part, idx) => {
+      if (idx > 0) lines.push([]);
+      if (!names.length) { push(part, seg.st); return; }
+      let rest = part;
+      while (rest) {
+        let hit = -1;
+        let hitName = null;
+        for (const n of names) {
+          const at = rest.indexOf(n);
+          if (at >= 0 && (hit < 0 || at < hit)) { hit = at; hitName = n; }
+        }
+        if (hit < 0) { push(rest, seg.st); break; }
+        push(rest.slice(0, hit), seg.st);
+        push(hitName, { ...seg.st, c: mentionColor });
+        rest = rest.slice(hit + hitName.length);
+      }
+    });
+  }
+  return lines;
+}
+
+// ── measuring / wrapping ──────────────────────────────────────────────
+function measureToken(ctx, t, size, bold) {
+  if (t.type === "emoji") return size * EMOJI_SCALE;
+  const st = bold ? { ...(t.st || {}), hd: true } : t.st;
+  let w = 0;
+  for (const r of runsOf(t.value, st, size)) {
+    ctx.font = r.font;
+    w += ctx.measureText(r.text).width;
+  }
+  return w;
+}
+
 function makeMeasurer(ctx, fontSize, bold) {
-  ctx.font = fontStr(fontSize, bold);
-  const emojiW = fontSize * EMOJI_SCALE;
   return function measure(tokens) {
     let w = 0;
-    for (const t of tokens) {
-      if (t.type === "emoji") w += emojiW;
-      else w += ctx.measureText(t.value).width;
-    }
+    for (const t of tokens) w += measureToken(ctx, t, fontSize, bold);
     return w;
   };
 }
 
+function lineTokens(line) {
+  return typeof line === "string" ? parseEmojiRuns(line) : line;
+}
+
 /**
  * Greedy wrap of pre-tokenized lines into wrapped lines.
+ * Accepts plain strings or arrays of styled tokens.
  * Hard-splits over-long words by grapheme clusters.
  * @returns {Array<Array<token>>}
  */
@@ -207,16 +390,13 @@ function wrapTokens(rawLines, maxW, measure) {
     if (ln.length) out.push(ln);
   };
   for (const raw of rawLines) {
-    const tokens = parseEmojiRuns(raw);
-    // explode tokens into word-ish atoms: text tokens split on spaces,
-    // emoji stand alone.
+    const tokens = lineTokens(raw);
     const atoms = [];
     for (const t of tokens) {
       if (t.type === "emoji") atoms.push(t);
       else {
-        // split preserving spaces: word, space, word, space...
         const parts = t.value.split(/(\s+)/).filter((p) => p !== "");
-        for (const p of parts) atoms.push({ type: "text", value: p });
+        for (const p of parts) atoms.push({ type: "text", value: p, st: t.st });
       }
     }
     let line = [];
@@ -225,7 +405,6 @@ function wrapTokens(rawLines, maxW, measure) {
       const w = measure([atom]);
       const isSpace = atom.type === "text" && /^\s+$/.test(atom.value);
       if (isSpace) {
-        // keep as a joiner only when something is already on the line
         if (line.length) {
           line.push(atom);
           lineW += w;
@@ -238,15 +417,15 @@ function wrapTokens(rawLines, maxW, measure) {
         lineW = 0;
       }
       if (w > maxW) {
-        // single atom wider than the bubble → hard-split by graphemes
         for (const ch of Array.from(atom.value)) {
-          const cw = measure([{ type: "text", value: ch }]);
+          const piece = { type: "text", value: ch, st: atom.st };
+          const cw = measure([piece]);
           if (line.length && lineW + cw > maxW) {
             pushLine(line);
             line = [];
             lineW = 0;
           }
-          line.push({ type: "text", value: ch });
+          line.push(piece);
           lineW += cw;
         }
       } else {
@@ -260,8 +439,8 @@ function wrapTokens(rawLines, maxW, measure) {
 }
 
 /** Collapse internal whitespace of a text token (WhatsApp collapses runs). */
-function collapseSpaces(value) {
-  return value.replace(/\s+/g, " ");
+function collapseSpaces(value, st) {
+  return st && st.m ? value : value.replace(/\s+/g, " ");
 }
 
 // ── avatar ───────────────────────────────────────────────────────────────────
@@ -295,30 +474,42 @@ function drawCoverCircle(ctx, img, cx, cy, d) {
 
 // ── line painter (used for the name row AND body lines) ─────────────────────
 async function paintLine(ctx, tokens, x, yBaseline, fontSize, bold, color) {
-  ctx.font = fontStr(fontSize, bold);
-  ctx.fillStyle = color;
   const emojiS = fontSize * EMOJI_SCALE;
   let cx = x;
   for (const t of tokens) {
     if (t.type === "emoji") {
       const img = await fetchEmojiImage(t.value);
       if (img) {
-        // emoji square vertically centered on the text's visual middle
         const dy = yBaseline - fontSize * 0.92;
         ctx.drawImage(img, Math.round(cx), Math.round(dy), emojiS, emojiS);
       }
-      // failed fetch → draw nothing (glyph silently skipped)
       cx += emojiS;
     } else {
-      const v = collapseSpaces(t.value);
-      if (v) ctx.fillText(v, cx, yBaseline);
-      cx += ctx.measureText(v).width;
+      const st = bold ? { ...(t.st || {}), hd: true } : t.st;
+      const v = collapseSpaces(t.value, t.st);
+      const startX = cx;
+      for (const r of runsOf(v, st, fontSize)) {
+        ctx.font = r.font;
+        ctx.fillStyle = (t.st && t.st.c) || color;
+        ctx.fillText(r.text, cx, yBaseline);
+        cx += ctx.measureText(r.text).width;
+      }
+      if (t.st && t.st.s && cx > startX) {
+        ctx.save();
+        ctx.strokeStyle = (t.st && t.st.c) || color;
+        ctx.lineWidth = Math.max(1.5, fontSize / 14);
+        ctx.beginPath();
+        ctx.moveTo(startX, yBaseline - fontSize * 0.3);
+        ctx.lineTo(cx, yBaseline - fontSize * 0.3);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
   return cx;
 }
 
-// ── main render ──────────────────────────────────────────────────────────────
+// ── main render ─────────────────────────────────────────────────�
 /**
  * @param {object} opts
  * @param {string} opts.text    quoted message text (already extracted)
@@ -326,28 +517,37 @@ async function paintLine(ctx, tokens, x, yBaseline, fontSize, bold, color) {
  * @param {string|null} opts.jid quoted author JID (name-color + pfp seed)
  * @param {object|null} opts.sock  Baileys socket (for pfp fetch; null OK)
  * @param {boolean} [opts.dark] dark bubble variant
+ * @param {object} [opts.mentions] map of digits -> display name for @tags
+ * @param {boolean} [opts.viewOnce] draw the view-once badge
+ * @param {number} [opts.time] message time (ms) for the bubble footer
  * @returns {Promise<Buffer>} PNG buffer 512×512 (transparent bg)
  */
 async function renderQuoteSticker(opts) {
-  const { text, name, jid, sock, dark = false } = opts || {};
+  const { text, name, jid, sock, dark = false, mentions = null, viewOnce = false, time = 0, background = null } = opts || {};
   ensureFonts();
 
   const canvas = createCanvas(CANVAS, CANVAS);
   const ctx = canvas.getContext("2d");
   ctx.textBaseline = "alphabetic";
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, CANVAS, CANVAS);
+  }
 
   const bubbleBg = dark ? BUBBLE_DARK : BUBBLE_LIGHT;
   const bodyColor = dark ? TEXT_DARK : TEXT_LIGHT;
   const nColor = nameColor(jid || name, dark);
+  const footerColor = dark ? "#8696a0" : "#667781";
+  const footer = !!(viewOnce || time);
+  const FOOTER_H = footer ? 26 : 0;
 
-  // ── size the text: shrink until it fits the height budget ────────────────
-  const H_BUDGET = CANVAS - MARGIN * 2 - BUBBLE_PAD_Y * 2 - NAME_H - NAME_GAP; // body rows budget
-  const STEPS = [28, 24, 21, 18];
+  const H_BUDGET = CANVAS - MARGIN * 2 - BUBBLE_PAD_Y * 2 - NAME_H - NAME_GAP - FOOTER_H;
+  const STEPS = [28, 24, 21, 18, 15];
   let fontSize = STEPS[STEPS.length - 1];
   let lines = [];
   let truncated = false;
 
-  const rawLines = String(text || "").replace(/\r/g, "").split("\n").slice(0, 40);
+  const rawLines = toStyledLines(String(text || "").replace(/\r/g, ""), mentions, dark ? MENTION_DARK : MENTION_LIGHT).slice(0, 60);
   for (const size of STEPS) {
     fontSize = size;
     const lh = Math.round(size * 1.36);
@@ -360,66 +560,58 @@ async function renderQuoteSticker(opts) {
       break;
     }
     lines = wrapped.slice(0, maxLines);
-    truncated = true; // try a smaller size first; keep the cut as fallback
+    truncated = true;
   }
-  // final: if still truncated at the smallest step, mark last line with …
   const lh = Math.round(fontSize * 1.36);
   if (truncated) {
     const last = lines[lines.length - 1];
-    if (last) last.push({ type: "text", value: "…" });
+    if (last) last.push({ type: "text", value: "…", st: NOSTYLE });
   }
 
-  // name row (single line, ellipsized by width)
-  const nameSize = Math.max(20, fontSize);
-  const nameText = String(name || "User").trim() || "User";
-  const nameTokens = parseEmojiRuns(nameText);
-  ctx.font = fontStr(nameSize, true);
-  const nameW = (() => {
-    let w = 0;
-    const ew = nameSize * EMOJI_SCALE;
-    for (const t of nameTokens) w += t.type === "emoji" ? ew : ctx.measureText(collapseSpaces(t.value)).width;
-    return w;
-  })();
+  const nameSize = Math.max(20, Math.min(fontSize, 26));
+  const nameText = normalizeGlyphs(String(name || "User")).trim() || "User";
+  const nameTokens = parseEmojiRuns(nameText).map((t) => (t.type === "text" ? { ...t, st: NOSTYLE } : t));
+  const nameMeasure = makeMeasurer(ctx, nameSize, true);
   const maxNameW = BUBBLE_MAX_W - BUBBLE_PAD_X * 2;
   let nameDisplay = nameTokens;
-  if (nameW > maxNameW) {
-    // char-truncate with ellipsis
-    let w = 0;
+  if (nameMeasure(nameTokens) > maxNameW) {
     const disp = [];
-    const chars = Array.from(nameText);
-    for (let i = 0; i < chars.length; i++) {
-      const cw = ctx.measureText(chars[i]).width;
-      if (w + cw > maxNameW - ctx.measureText("…").width) {
-        disp.push({ type: "text", value: "…" });
-        break;
-      }
-      disp.push(...parseEmojiRuns(chars[i]));
+    let w = 0;
+    const ell = nameMeasure([{ type: "text", value: "…", st: NOSTYLE }]);
+    for (const ch of Array.from(nameText)) {
+      const piece = parseEmojiRuns(ch).map((t) => (t.type === "text" ? { ...t, st: NOSTYLE } : t));
+      const cw = nameMeasure(piece);
+      if (w + cw > maxNameW - ell) { disp.push({ type: "text", value: "…", st: NOSTYLE }); break; }
+      disp.push(...piece);
       w += cw;
     }
     nameDisplay = disp;
   }
-  let nameRowW = 0;
-  ctx.font = fontStr(nameSize, true);
-  for (const t of nameDisplay) nameRowW += t.type === "emoji" ? nameSize * EMOJI_SCALE : ctx.measureText(collapseSpaces(t.value)).width;
+  const nameRowW = nameMeasure(nameDisplay);
 
-  // ── bubble geometry ──────────────────────────────────────────────────────
-  let contentW = 0;
-  ctx.font = fontStr(fontSize, false);
-  for (const ln of lines) {
-    let w = 0;
-    for (const t of ln) w += t.type === "emoji" ? fontSize * EMOJI_SCALE : ctx.measureText(collapseSpaces(t.value)).width;
-    contentW = Math.max(contentW, w);
+  let footerText = "";
+  if (time) {
+    const d = new Date(time);
+    footerText = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
   }
-  const innerW = Math.max(contentW, nameRowW, nameSize * 3);
+  const FOOT_SIZE = 17;
+  ctx.font = fontStr(FOOT_SIZE, false);
+  const footTimeW = footerText ? ctx.measureText(footerText).width : 0;
+  const BADGE_D = 18;
+  const footW = footer ? (viewOnce ? BADGE_D + 8 : 0) + footTimeW : 0;
+
+  const measureBody = makeMeasurer(ctx, fontSize, false);
+  let contentW = 0;
+  for (const ln of lines) contentW = Math.max(contentW, measureBody(ln));
+  const innerW = Math.max(contentW, nameRowW, nameSize * 3, footW + 40);
   const bubbleW = Math.min(BUBBLE_MAX_W, Math.round(innerW + BUBBLE_PAD_X * 2));
-  const bubbleH = Math.round(BUBBLE_PAD_Y * 2 + NAME_H + NAME_GAP + lines.length * lh);
+  const bubbleH = Math.round(BUBBLE_PAD_Y * 2 + NAME_H + NAME_GAP + lines.length * lh + FOOTER_H);
 
   const totalH = bubbleH;
   const top = Math.max(MARGIN, Math.round((CANVAS - totalH) / 2));
   const bubbleX = MARGIN + AVATAR_D + AVATAR_GAP;
   const bubbleY = top;
 
-  // ── avatar ───────────────────────────────────────────────────────────────
   const avCx = MARGIN + AVATAR_D / 2;
   const avCy = top + 8 + AVATAR_D / 2;
   const avatarImg = jid ? await loadAvatarImage(sock, jid) : null;
@@ -442,7 +634,6 @@ async function renderQuoteSticker(opts) {
     ctx.textBaseline = "alphabetic";
   }
 
-  // ── bubble ───────────────────────────────────────────────────────────────
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(bubbleX + RADIUS, bubbleY);
@@ -452,7 +643,6 @@ async function renderQuoteSticker(opts) {
   ctx.arcTo(bubbleX, bubbleY, bubbleX + bubbleW, bubbleY, RADIUS);
   ctx.closePath();
   ctx.fillStyle = bubbleBg;
-  // subtle shadow for the light theme (WhatsApp sticker look)
   if (!dark) {
     ctx.shadowColor = "rgba(0,0,0,0.18)";
     ctx.shadowBlur = 10;
@@ -461,18 +651,44 @@ async function renderQuoteSticker(opts) {
   ctx.fill();
   ctx.restore();
 
-  // ── name row ─────────────────────────────────────────────────────────────
   const nameBaseline = bubbleY + BUBBLE_PAD_Y + nameSize * 0.86;
   await paintLine(ctx, nameDisplay, bubbleX + BUBBLE_PAD_X, nameBaseline, nameSize, true, nColor);
 
-  // ── body lines ───────────────────────────────────────────────────────────
   let y = bubbleY + BUBBLE_PAD_Y + NAME_H + NAME_GAP + fontSize * 0.86;
   for (const ln of lines) {
     await paintLine(ctx, ln, bubbleX + BUBBLE_PAD_X, y, fontSize, false, bodyColor);
     y += lh;
   }
 
+  if (footer) {
+    const fy = bubbleY + bubbleH - BUBBLE_PAD_Y * 0.6;
+    const rightX = bubbleX + bubbleW - BUBBLE_PAD_X * 0.8;
+    ctx.fillStyle = footerColor;
+    ctx.font = fontStr(FOOT_SIZE, false);
+    if (footerText) ctx.fillText(footerText, rightX - footTimeW, fy);
+    if (viewOnce) {
+      const bx = rightX - (footerText ? footTimeW + 8 : 0) - BADGE_D / 2;
+      const by = fy - FOOT_SIZE * 0.36;
+      ctx.save();
+      ctx.strokeStyle = footerColor;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([3, 2.2]);
+      ctx.beginPath();
+      ctx.arc(bx, by, BADGE_D / 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = footerColor;
+      ctx.font = fontStr(13, true);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("1", bx, by + 1);
+      ctx.restore();
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+    }
+  }
+
   return canvas.toBuffer("image/png");
 }
 
-module.exports = { renderQuoteSticker, parseEmojiRuns, wrapTokens, emojiCodepoints };
+module.exports = { renderQuoteSticker, parseEmojiRuns, wrapTokens, emojiCodepoints, parseStyled, normalizeGlyphs };

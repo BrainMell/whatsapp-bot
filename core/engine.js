@@ -9584,6 +9584,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
           // Process batch in parallel so one slow group doesn't block the bot
           await Promise.all(
             messages.map(async (m) => {
+              try { require("./utils/viewOnceCache").note(m); } catch (_) {}
               // ⚔️ SELF-ECHO GUARD (Task 19, 2026-10-05): the bot's OWN
               // outgoing messages arrive back through messages.upsert with
               // key.fromMe=true. In DMs they carry no key.participant, so the
@@ -15753,86 +15754,44 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                       Object.keys(quotedMsg.quotedMessage),
                     );
 
-                    // Check if it's a view-once message (new format)
                     const quotedContent = quotedMsg.quotedMessage;
-                    let type = null;
-                    let mediaMsg = null;
+                    const voCache = require("./utils/viewOnceCache");
+                    const voHit = voCache.get(quotedMsg.stanzaId);
+                    const voFound = voHit ? voHit.analysis : voCache.fromQuoted(quotedContent);
 
-                    // NEW FORMAT: Direct check for viewOnce flag
-                    if (
-                      quotedContent.imageMessage &&
-                      quotedContent.imageMessage.viewOnce
-                    ) {
-                      type = "image";
-                      mediaMsg = quotedContent.imageMessage;
-                      console.log("✅ Found view-once IMAGE (new format)");
-                    } else if (
-                      quotedContent.videoMessage &&
-                      quotedContent.videoMessage.viewOnce
-                    ) {
-                      type = "video";
-                      mediaMsg = quotedContent.videoMessage;
-                      console.log("✅ Found view-once VIDEO (new format)");
-                    } else {
-                      // OLD FORMAT: Try wrapped versions
-                      const voMessage = extractViewOnce({
-                        message: quotedContent,
-                      });
-
-                      if (voMessage) {
-                        if (voMessage.imageMessage) {
-                          type = "image";
-                          mediaMsg = voMessage.imageMessage;
-                          console.log("✅ Found view-once IMAGE (old format)");
-                        } else if (voMessage.videoMessage) {
-                          type = "video";
-                          mediaMsg = voMessage.videoMessage;
-                          console.log("✅ Found view-once VIDEO (old format)");
-                        }
-                      }
-                    }
-
-                    // 🔒 2026-11-25 VIEW-ONCE TEXT: reveal it as a backgroundless quote sticker
-                    // (same renderer as `.j s` on a text), falling back to plain text.
-                    if (!type || !mediaMsg) {
-                      let voText = "";
-                      try {
-                        const wrapped = extractViewOnce({ message: quotedContent });
-                        const inner = wrapped || quotedContent;
-                        const ext = inner.extendedTextMessage;
-                        if (wrapped || (ext && ext.viewOnce)) {
-                          voText = (ext?.text || inner.conversation || "").trim();
-                        }
-                      } catch (e) { /* not text */ }
-                      if (voText) {
-                        try {
-                          await sock.sendMessage(chatId, { react: { text: "⏳", key: m.key } });
-                          let voJid = null;
-                          try { if (quotedMsg.participant) voJid = jidNormalizedUser(quotedMsg.participant); } catch (e) {}
-                          let voName = null;
-                          try { voName = voJid && getUserProfile(voJid)?.whatsappName; } catch (e) {}
-                          if (!voName && voJid) voName = voJid.split("@")[0];
-                          if (!voName) voName = "Someone";
-                          const { renderQuoteSticker } = require("./utils/quoteSticker");
-                          const voPng = await renderQuoteSticker({ text: voText, name: voName, jid: voJid, sock, dark: false });
-                          // sent as an IMAGE (not a sticker), same quote-card style, transparent PNG
-                          await sock.sendMessage(chatId, { image: voPng, mimetype: "image/png", caption: BOT_MARKER + "🎭 *Phantom Thief acquired your secret.*" }, { quoted: m });
-                          await sock.sendMessage(chatId, { react: { text: "🎭", key: m.key } });
-                        } catch (voErr) {
-                          console.error("View-once text reveal error:", voErr.message);
-                          await sock.sendMessage(chatId, { text: BOT_MARKER + "🎭 *Phantom Thief acquired your secret:*\n\n" + voText }, { quoted: m });
-                        }
-                        return;
-                      }
-                    }
-
-                    if (!type || !mediaMsg) {
-                      console.log("❌ Not a view-once message");
+                    if (!voFound || voFound.kind === "unknown") {
+                      let shape = "";
+                      try { shape = JSON.stringify(quotedContent, (k, v) => (v && v.type === "Buffer") || k === "jpegThumbnail" || k === "mediaKey" ? undefined : v).slice(0, 600); } catch (e) {}
+                      console.log("❌ Not a view-once message | cached=" + !!voHit + " | stanzaId=" + quotedMsg.stanzaId + " | shape=" + shape);
                       await sock.sendMessage(chatId, {
-                        text: BOT_MARKER + "🃏 that's not a view-once message.",
+                        text: BOT_MARKER + "🃏 that's not a view-once message, or I wasn't around when it was sent so I never saw its content.",
                       });
                       return;
                     }
+
+                    if (voFound.kind === "text") {
+                      try {
+                        await sock.sendMessage(chatId, { react: { text: "⏳", key: m.key } });
+                        const voSender = (voHit && voHit.sender) || quotedMsg.participant || null;
+                        let voJid = null;
+                        try { if (voSender) voJid = jidNormalizedUser(voSender); } catch (e) {}
+                        const waNames = require("./utils/waNames");
+                        const nameDeps = { economy, getUserProfile };
+                        const voName = (voJid && waNames.resolveName(voJid, nameDeps)) || (voHit && voHit.pushName) || (voJid ? waNames.mentionMap([voJid], nameDeps)[waNames.digitsOf(voJid)] : null) || "Someone";
+                        const voMentions = waNames.mentionMap(voFound.mentions, nameDeps, [voFound.text]);
+                        const { renderQuoteSticker } = require("./utils/quoteSticker");
+                        const voPng = await renderQuoteSticker({ text: voFound.text, name: voName, jid: voJid, sock, dark: false, mentions: voMentions, viewOnce: true, time: voHit ? voHit.ts : 0, background: "#efeae2" });
+                        await sock.sendMessage(chatId, { image: voPng, mimetype: "image/png", caption: BOT_MARKER + "🎭 *Phantom Thief acquired your secret.*" }, { quoted: m });
+                        await sock.sendMessage(chatId, { react: { text: "🎭", key: m.key } });
+                      } catch (voErr) {
+                        console.error("View-once text reveal error:", voErr.message);
+                        await sock.sendMessage(chatId, { text: BOT_MARKER + "🎭 *Phantom Thief acquired your secret:*\n\n" + voFound.text }, { quoted: m });
+                      }
+                      return;
+                    }
+
+                    let type = voFound.kind;
+                    let mediaMsg = voFound.media;
 
                     try {
                       console.log(`📥 Downloading view-once ${type}...`);
@@ -15842,13 +15801,17 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
 
                       console.log(`✅ Downloaded ${buffer.length} bytes`);
 
-                      // Send it back revealed
-                      await sock.sendMessage(chatId, {
-                        [type]: buffer,
-                        caption:
-                          BOT_MARKER +
-                          "🎭 *Phantom Thief acquired your secret.*",
-                      });
+                      if (type === "audio") {
+                        await sock.sendMessage(chatId, { audio: buffer, mimetype: mediaMsg.mimetype || "audio/ogg; codecs=opus", ptt: !!mediaMsg.ptt });
+                        await sock.sendMessage(chatId, { text: BOT_MARKER + "🎭 *Phantom Thief acquired your secret.*" });
+                      } else {
+                        await sock.sendMessage(chatId, {
+                          [type]: buffer,
+                          caption:
+                            BOT_MARKER +
+                            "🎭 *Phantom Thief acquired your secret.*" + (mediaMsg.caption ? "\n\n" + mediaMsg.caption : ""),
+                        });
+                      }
 
                       console.log(
                         `✅ Successfully stole ${type} view-once message`,
@@ -16227,13 +16190,17 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                       // renders it as a WhatsApp-style quote sticker (bubble + author
                       // name + pfp). Renderer: core/utils/quoteSticker.js (node-canvas,
                       // bundled fonts, twemoji overlay — see module header for why).
+                      const qsStanza = m.message?.extendedTextMessage?.contextInfo?.stanzaId;
+                      const qsCached = isReply ? require("./utils/viewOnceCache").get(qsStanza) : null;
                       const quotedText = isReply
                         ? (
                             quotedMsg.conversation ||
                             quotedMsg.extendedTextMessage?.text ||
+                            (qsCached && qsCached.analysis.kind === "text" ? qsCached.analysis.text : "") ||
                             ""
                           ).trim()
                         : "";
+                      const qsMentionJids = quotedMsg.extendedTextMessage?.contextInfo?.mentionedJid || (qsCached && qsCached.analysis.mentions) || [];
                       if (isReply && quotedText) {
                         try {
                           await sock.sendMessage(chatId, {
@@ -16332,6 +16299,7 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                             name: qName,
                             jid: quotedJid,
                             sock,
+                            mentions: require("./utils/waNames").mentionMap(qsMentionJids, { economy, getUserProfile }, [quotedText]),
                             dark: flagPart === "-dark" || flagPart === "-d",
                           });
 
