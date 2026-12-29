@@ -1,6 +1,6 @@
 'use strict';
 
-const { TESTS } = require('./banks');
+const { TESTS, draw } = require('./banks');
 const { score } = require('./scoring');
 const charts = require('./charts');
 
@@ -29,12 +29,12 @@ function bar(done, total) {
 function questionText(sess) {
   const t = TESTS[sess.kind];
   const i = sess.i;
-  const total = t.questions.length;
+  const total = sess.qs.length;
   const lines = [
     `${t.emoji} *${t.title}* · ${i + 1}/${total}`,
     `${bar(i, total)} ${Math.round((i / total) * 100)}%`,
     '',
-    `*${t.questions[i].text}*`,
+    `*${sess.qs[i].text}*`,
     '',
     ...t.scale.map((s, k) => `${k + 1} · ${s}`),
     '',
@@ -72,9 +72,9 @@ async function ask(ctx, sess) {
 async function start(ctx, kind) {
   const { sock, chatId, sender, BOT_MARKER } = ctx;
   const t = TESTS[kind];
-  const sess = { kind, i: 0, answers: [], lastKey: null, name: ctx.name, touched: Date.now() };
+  const sess = { kind, qs: draw(kind), i: 0, answers: [], lastKey: null, name: ctx.name, touched: Date.now() };
   sessions.set(keyOf(chatId, sender), sess);
-  await sock.sendMessage(chatId, { text: BOT_MARKER + `${t.emoji} *${t.title}*\n${t.intro.replace(/\*\*/g, '*')}\n\n_${t.questions.length} questions. Reply with the number._` });
+  await sock.sendMessage(chatId, { text: BOT_MARKER + `${t.emoji} *${t.title}*\n${t.intro.replace(/\*\*/g, '*')}\n\n_${sess.qs.length} questions, freshly shuffled each time. Reply with the number._` });
   await sleep(900);
   await ask(ctx, sess);
 }
@@ -95,7 +95,7 @@ async function finish(ctx, sess) {
     await sleep(1100);
     try { await sock.sendMessage(chatId, { text: BOT_MARKER + steps[s], edit: key }); } catch (e) { /* ignore */ }
   }
-  const data = score(t, sess.answers);
+  const data = score({ ...t, questions: sess.qs }, sess.answers);
   const name = sess.name || 'You';
   let png;
   try {
@@ -193,7 +193,7 @@ async function answer(ctx, raw) {
   sess.answers[sess.i] = n;
   sess.i++;
   sess.touched = Date.now();
-  if (sess.i >= t.questions.length) {
+  if (sess.i >= sess.qs.length) {
     finish(ctx, sess).catch((e) => console.error('[psychtests] finish error:', e.message));
     return true;
   }

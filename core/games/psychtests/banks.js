@@ -39,10 +39,27 @@ const SV_Q = {
   chastity: ['I keep my desires and boundaries in line with my values.', 'I stay loyal to my commitments even when tempted otherwise.'],
 };
 
+
+const SV_X = {
+  pride: ['I rarely feel like I need advice from anyone.', 'I like it when people notice how well I\'m doing.'],
+  envy: ['Scrolling through other people\'s highlights leaves me feeling behind.', 'I find it hard to be fully happy for someone who has what I want.'],
+  wrath: ['I snap at people faster than I\'d like to admit.', 'Being treated unfairly stays with me for days.'],
+  sloth: ['I need a big push before I start anything difficult.', 'I\'d happily spend a whole free day doing nothing at all.'],
+  greed: ['I feel uneasy when I don\'t have more saved or stored than I need.', 'If I find a bargain, I\'ll take as much as I can get.'],
+  gluttony: ['I\'ve stayed up far too late bingeing something I loved.', 'When something is good, my first thought is "more".'],
+  lust: ['I act on impulse when something exciting catches my eye.', 'I find it hard to hold back when I really want something.'],
+  humility: ['I ask for help without feeling smaller for it.', 'I\'m happy to let someone else take the lead.'],
+  kindness: ['I notice when someone is having a rough day and check in.', 'I forgive people quickly when they get it wrong.'],
+  patience: ['Long queues and delays barely bother me.', 'I count to ten, for real, when I\'m frustrated.'],
+  diligence: ['I keep a steady routine even when no one is checking.', 'I\'d rather do a task properly than quickly.'],
+  charity: ['I share what I have before being asked.', 'Giving makes me happier than receiving.'],
+  temperance: ['I can stop at one slice, one episode, one round.', 'I rarely feel the need to overdo things.'],
+  chastity: ['I stay faithful to promises even when nobody would find out.', 'I keep a healthy distance from things that could pull me off course.'],
+};
+
 function svQuestions() {
   const out = [];
-  const order = ['pride', 'kindness', 'wrath', 'diligence', 'greed', 'temperance', 'lust', 'humility', 'envy', 'patience', 'sloth', 'charity', 'gluttony', 'chastity'];
-  for (let r = 0; r < 2; r++) for (const id of order) out.push({ text: SV_Q[id][r], trait: id, dir: 1 });
+  for (const id of Object.keys(SV_Q)) for (const t of [...SV_Q[id], ...SV_X[id]]) out.push({ text: t, trait: id, dir: 1 });
   return out;
 }
 
@@ -93,6 +110,25 @@ const POL_Q = [
   { a: 'glob', d: 1, t: 'Local industries should be shielded from foreign competition.' },
 ];
 
+const POL_X = [
+  { a: 'econ', d: -1, t: 'Large fortunes should be taxed more heavily to fund opportunity for everyone.' },
+  { a: 'econ', d: -1, t: 'Housing and utilities should not be left entirely to the market.' },
+  { a: 'econ', d: 1, t: 'Private companies usually run things better than the state.' },
+  { a: 'econ', d: 1, t: 'Welfare should be limited so people are encouraged to work.' },
+  { a: 'civ', d: 1, t: 'Tougher punishments are the best way to cut crime.' },
+  { a: 'civ', d: 1, t: 'Public order matters more than the right to protest.' },
+  { a: 'civ', d: -1, t: 'Surveillance of ordinary citizens is rarely justified.' },
+  { a: 'civ', d: -1, t: 'Personal choices about drugs and lifestyle are not the state\'s business.' },
+  { a: 'cult', d: -1, t: 'Schools should teach children to challenge accepted ideas.' },
+  { a: 'cult', d: -1, t: 'Changing gender and family norms are a healthy sign of progress.' },
+  { a: 'cult', d: 1, t: 'Society was healthier when traditional roles were more widely shared.' },
+  { a: 'cult', d: 1, t: 'Respect for religious heritage should shape public holidays and law.' },
+  { a: 'glob', d: -1, t: 'Richer countries have a duty to help poorer ones.' },
+  { a: 'glob', d: -1, t: 'International courts and bodies should be able to overrule national governments on human rights.' },
+  { a: 'glob', d: 1, t: 'Immigration levels should be set firmly by what is best for current citizens.' },
+  { a: 'glob', d: 1, t: 'Buying locally made goods should be encouraged over imports.' },
+];
+
 const POL_IDEOLOGIES = [
   { name: 'Democratic Socialist', v: { econ: -80, civ: -20, cult: -50, glob: -40 }, blurb: 'Prioritises shared ownership and strong public services, with broad personal freedoms.' },
   { name: 'Social Democrat', v: { econ: -45, civ: -10, cult: -30, glob: -30 }, blurb: 'Backs a market economy balanced by a generous welfare state and workers\' rights.' },
@@ -131,9 +167,20 @@ const MOOD_Q = {
   social: ['I\'ve felt lonely or cut off from people.', 'I\'ve been avoiding friends or family more than usual.'],
 };
 
+const MOOD_X = {
+  mood: ['I\'ve cried or felt close to it more than usual.', 'The days have felt grey even when nothing bad happened.'],
+  interest: ['Hobbies and plans have felt like chores.', 'I\'ve stopped looking forward to things.'],
+  energy: ['I\'ve needed extra time just to get going in the morning.', 'My body has felt heavy and slow.'],
+  sleep: ['I\'ve lain awake with my mind running.', 'My sleep schedule has been all over the place.'],
+  focus: ['I\'ve re-read the same thing several times without taking it in.', 'Making simple decisions has felt harder than usual.'],
+  worth: ['I\'ve doubted whether I\'m good enough.', 'I\'ve been replaying my mistakes.'],
+  worry: ['I\'ve felt on edge for no clear reason.', 'My shoulders or jaw have been tense a lot.'],
+  social: ['I\'ve felt like no one really gets me.', 'I\'ve turned down invitations I would normally accept.'],
+};
+
 function moodQuestions() {
   const out = [];
-  for (let r = 0; r < 2; r++) for (const d of MOOD_DIMS) out.push({ text: MOOD_Q[d.id][r], trait: d.id, dir: 1 });
+  for (const d of MOOD_DIMS) for (const t of [...MOOD_Q[d.id], ...MOOD_X[d.id]]) out.push({ text: t, trait: d.id, dir: 1 });
   return out;
 }
 
@@ -148,7 +195,7 @@ const TESTS = {
     id: 'politics', title: 'Political Spectrum', emoji: '🧭', scale: AGREE,
     blurb: 'Four axes, no party labels. Where do you land?',
     intro: 'Say how much you agree. There are no right answers, and the result is a rough sketch, not a verdict.',
-    questions: POL_Q.map((q) => ({ text: q.t, trait: q.a, dir: q.d })),
+    questions: [...POL_Q, ...POL_X].map((q) => ({ text: q.t, trait: q.a, dir: q.d })),
   },
   mood: {
     id: 'mood', title: 'Mood Check-In', emoji: '🫧', scale: FREQ,
@@ -158,4 +205,28 @@ const TESTS = {
   },
 };
 
-module.exports = { TESTS, SINS, VIRTUES, SV_GAP, SV_NOUN, SV_ADJ, POL_AXES, POL_IDEOLOGIES, MOOD_DIMS };
+function shuffle(a) {
+  const x = a.slice();
+  for (let i = x.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [x[i], x[j]] = [x[j], x[i]];
+  }
+  return x;
+}
+
+function draw(kind) {
+  const pool = TESTS[kind].questions;
+  const picked = [];
+  if (kind === 'politics') {
+    const groups = {};
+    for (const q of pool) (groups[q.trait + q.dir] = groups[q.trait + q.dir] || []).push(q);
+    for (const g of Object.values(groups)) picked.push(...shuffle(g).slice(0, 3));
+  } else {
+    const groups = {};
+    for (const q of pool) (groups[q.trait] = groups[q.trait] || []).push(q);
+    for (const g of Object.values(groups)) picked.push(...shuffle(g).slice(0, 2));
+  }
+  return shuffle(picked);
+}
+
+module.exports = { draw, TESTS, SINS, VIRTUES, SV_GAP, SV_NOUN, SV_ADJ, POL_AXES, POL_IDEOLOGIES, MOOD_DIMS };
