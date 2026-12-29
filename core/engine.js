@@ -15846,6 +15846,23 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                     return;
                   }
 
+                  try {
+                    const __psy = require("./games/psychtests");
+                    const __psyPfx = botConfig.getPrefix().toLowerCase();
+                    const __psyIsCmd = lowerTxt === `${__psyPfx} test` || lowerTxt.startsWith(`${__psyPfx} test `);
+                    if (__psyIsCmd || __psy.active(chatId, senderJid)) {
+                      const __psyName = (require("./utils/waNames").resolveName(senderJid, { economy, getUserProfile })) || m.pushName || "You";
+                      const __psyCtx = { sock, chatId, sender: senderJid, prefix: botConfig.getPrefix(), BOT_MARKER, name: __psyName, store: system, botId: BOT_ID };
+                      if (__psyIsCmd) {
+                        await __psy.command(__psyCtx, lowerTxt.slice(`${__psyPfx} test`.length));
+                        return;
+                      }
+                      if (await __psy.answer(__psyCtx, lowerTxt)) return;
+                    }
+                  } catch (__psyErr) {
+                    console.error("[psychtests] error:", __psyErr.message);
+                  }
+
                   // ============================================
                   // HOMESTEAD — isometric house builder (base builder)
                   // ============================================
@@ -34987,6 +35004,7 @@ _(or reply to their message)_
                       "resign",
                       "ludo",
                       "quiz",
+                      "test",
                       "quizboard",
                       "stock",
                       "trends",
@@ -35230,6 +35248,7 @@ _(or reply to their message)_
                       "wordle stats",
                       "wordle top",
                       "quiz",
+                      "test",
                       "quiz pick",
                       "quiz end",
                       "quizboard",
