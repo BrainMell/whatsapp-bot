@@ -16096,7 +16096,8 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                     lowerTxt.startsWith(
                       `${botConfig.getPrefix().toLowerCase()} s -`,
                     ) ||
-                    lowerTxt === `${botConfig.getPrefix().toLowerCase()} s reply`
+                    ["reply", "noreply", "settings"].some((w) => lowerTxt === `${botConfig.getPrefix().toLowerCase()} s ${w}`) ||
+                    lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} s set `)
                   ) {
                     const quotedMsgRaw =
                       m.message.extendedTextMessage?.contextInfo?.quotedMessage;
@@ -16132,6 +16133,25 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                     const flagPart = lowerTxt
                       .replace(`${botConfig.getPrefix().toLowerCase()} s`, "")
                       .trim();
+                    const qsCfgKey = `qs_cfg_${BOT_ID}_${chatId}`;
+                    const qsCfg = { dark: false, reply: true, ...(system.get(qsCfgKey) || {}) };
+                    if (flagPart === "settings" || flagPart.startsWith("set ")) {
+                      const pfx = botConfig.getPrefix();
+                      const words = flagPart.split(/\s+/).slice(1);
+                      if (flagPart.startsWith("set ")) {
+                        if (isGroupChat && !canUseAdminCommands) {
+                          return await sock.sendMessage(chatId, { text: BOT_MARKER + "🔒 Only group admins can change sticker settings." });
+                        }
+                        const w0 = words[0];
+                        if (w0 === "dark" || w0 === "light") qsCfg.dark = w0 === "dark";
+                        else if (w0 === "reply" && (words[1] === "on" || words[1] === "off")) qsCfg.reply = words[1] === "on";
+                        else {
+                          return await sock.sendMessage(chatId, { text: BOT_MARKER + `Usage:\n\`${pfx} s set dark\` or \`${pfx} s set light\`\n\`${pfx} s set reply on\` or \`${pfx} s set reply off\`` });
+                        }
+                        system.set(qsCfgKey, qsCfg);
+                      }
+                      return await sock.sendMessage(chatId, { text: BOT_MARKER + `🗨️ *Text sticker settings (this chat)*\n\n• Theme: *${qsCfg.dark ? "dark 🌙" : "light ☀️"}*\n• Show replied-to message: *${qsCfg.reply ? "on" : "off"}*\n\n\`${pfx} s set dark|light\`\n\`${pfx} s set reply on|off\`\n_Per-use: \`${pfx} s -dark\`, \`${pfx} s -light\`, \`${pfx} s reply\`, \`${pfx} s noreply\`_` });
+                    }
                     const isFull = flagPart === "-f"; // stretch to fill 512×512
                     const isCropCenter = flagPart === "-c"; // zoom-crop centred
                     const isCrop1 = flagPart === "-c1"; // crop top-centre
@@ -16301,9 +16321,11 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                             jid: quotedJid,
                             sock,
                             mentions: require("./utils/waNames").mentionMap(qsMentionJids, { economy, getUserProfile }, [quotedText]),
-                            dark: flagPart.split(/\s+/).some((f) => f === "-dark" || f === "-d"),
+                            dark: flagPart.split(/\s+/).some((f) => f === "-dark" || f === "-d") ? true : (flagPart.split(/\s+/).some((f) => f === "-light" || f === "-l") ? false : qsCfg.dark),
                             reply: (() => {
-                              if (!flagPart.split(/\s+/).some((f) => f === "reply" || f === "-q" || f === "-reply")) return null;
+                              const rFlags = flagPart.split(/\s+/);
+                              const wantReply = rFlags.some((f) => f === "reply" || f === "-q" || f === "-reply") ? true : (rFlags.some((f) => f === "noreply" || f === "-nr") ? false : qsCfg.reply);
+                              if (!wantReply) return null;
                               const rc = quotedMsg.extendedTextMessage?.contextInfo;
                               const rq = rc && rc.quotedMessage;
                               if (!rq) return null;
@@ -16353,7 +16375,8 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                         `*Reply to any message with:*\n\n` +
                         `▸ \`${p} s\`      Text message → quote sticker 🗨️\n` +
                         `▸ \`${p} s -dark\`  Same, dark theme 🌙\n` +
-                        `▸ \`${p} s reply\`  Also shows the message it was replying to 💬\n\n` +
+                        `▸ \`${p} s noreply\`  Hide the replied-to message 💬\n` +
+                        `▸ \`${p} s settings\`  This chat's theme / reply defaults ⚙️\n\n` +
                         `*Reply to any image or video, then send a flag:*\n\n` +
                         `*── Resize ──*\n` +
                         `▸ \`${p} s\`      Original dimensions _(default)_\n` +

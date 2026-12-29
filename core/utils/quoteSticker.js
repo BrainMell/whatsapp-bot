@@ -540,8 +540,38 @@ async function renderQuoteSticker(opts) {
   const footerColor = dark ? "#8696a0" : "#667781";
   const footer = !!(viewOnce || time);
   const FOOTER_H = footer ? 26 : 0;
-  const REPLY_BLOCK = 58;
-  const REPLY_EXTRA = reply ? REPLY_BLOCK + 10 : 0;
+  const replyMaxW = BUBBLE_MAX_W - BUBBLE_PAD_X * 2 - 16;
+  let RS = 19;
+  let REPLY_BLOCK = 0;
+  let REPLY_EXTRA = 0;
+  let replyNameTok = null;
+  let replyLines = [];
+  let replyColor = null;
+  let replyInnerW = 0;
+  let RLH = 0;
+  if (reply) {
+    const rName = normalizeGlyphs(String(reply.name || "User")).trim() || "User";
+    const rTextRaw = applyMentions(String(reply.text || ""), reply.mentions || mentions) || "Message";
+    replyColor = nameColor(reply.jid || rName, dark);
+    const budget = Math.floor((CANVAS - MARGIN * 2 - BUBBLE_PAD_Y * 2 - NAME_H - NAME_GAP - FOOTER_H) * 0.5);
+    for (const sz of [19, 17, 15, 13]) {
+      RS = sz;
+      RLH = Math.round(sz * 1.3);
+      const m1 = makeMeasurer(ctx, sz, false);
+      const all = wrapTokens(toStyledLines(rTextRaw.replace(/\r/g, ""), null, null), replyMaxW, m1);
+      const maxL = Math.max(1, Math.floor((budget - 14 - RLH - 10) / RLH));
+      replyLines = all.slice(0, maxL);
+      if (all.length > maxL) replyLines[replyLines.length - 1] = [...replyLines[replyLines.length - 1], { type: "text", value: "…", st: NOSTYLE }];
+      if (all.length <= maxL) break;
+    }
+    const mb = makeMeasurer(ctx, RS, true);
+    const nameTokR = parseEmojiRuns(rName).map((t) => (t.type === "text" ? { ...t, st: NOSTYLE } : t));
+    replyNameTok = mb(nameTokR) > replyMaxW ? nameTokR.slice(0, 1) : nameTokR;
+    const mt = makeMeasurer(ctx, RS, false);
+    replyInnerW = Math.max(mb(replyNameTok), ...replyLines.map((l) => mt(l))) + 18;
+    REPLY_BLOCK = 12 + RLH + 4 + replyLines.length * RLH + 6;
+    REPLY_EXTRA = REPLY_BLOCK + 10;
+  }
 
   const H_BUDGET = CANVAS - MARGIN * 2 - BUBBLE_PAD_Y * 2 - NAME_H - NAME_GAP - FOOTER_H - REPLY_EXTRA;
   const STEPS = [28, 24, 21, 18, 15];
@@ -601,38 +631,6 @@ async function renderQuoteSticker(opts) {
   const footTimeW = footerText ? ctx.measureText(footerText).width : 0;
   const BADGE_D = 18;
   const footW = footer ? (viewOnce ? BADGE_D + 8 : 0) + footTimeW : 0;
-
-  const RS = 17;
-  const clip = (tokens, measure, maxW) => {
-    if (measure(tokens) <= maxW) return tokens;
-    const ell = measure([{ type: "text", value: "…", st: NOSTYLE }]);
-    const outT = [];
-    let w = 0;
-    for (const t of tokens) {
-      const pieces = t.type === "emoji" ? [t] : Array.from(t.value).map((ch) => ({ type: "text", value: ch, st: t.st }));
-      for (const pc of pieces) {
-        const cw = measure([pc]);
-        if (w + cw > maxW - ell) { outT.push({ type: "text", value: "…", st: NOSTYLE }); return outT; }
-        outT.push(pc);
-        w += cw;
-      }
-    }
-    return outT;
-  };
-  let replyNameTok = null;
-  let replyTextTok = null;
-  let replyColor = null;
-  let replyInnerW = 0;
-  const replyMaxW = BUBBLE_MAX_W - BUBBLE_PAD_X * 2 - 16;
-  if (reply) {
-    const rName = normalizeGlyphs(String(reply.name || "User")).trim() || "User";
-    const rTextRaw = normalizeGlyphs(applyMentions(String(reply.text || ""), reply.mentions || mentions)).replace(/\s+/g, " ").trim() || "Message";
-    const rm = (sz, b) => makeMeasurer(ctx, sz, b);
-    replyNameTok = clip(parseEmojiRuns(rName).map((t) => (t.type === "text" ? { ...t, st: NOSTYLE } : t)), rm(RS, true), replyMaxW);
-    replyTextTok = clip(parseEmojiRuns(rTextRaw).map((t) => (t.type === "text" ? { ...t, st: NOSTYLE } : t)), rm(RS, false), replyMaxW);
-    replyColor = nameColor(reply.jid || rName, dark);
-    replyInnerW = Math.max(rm(RS, true)(replyNameTok), rm(RS, false)(replyTextTok)) + 16;
-  }
 
   const measureBody = makeMeasurer(ctx, fontSize, false);
   let contentW = 0;
@@ -706,8 +704,12 @@ async function renderQuoteSticker(opts) {
     ctx.fillStyle = replyColor;
     ctx.fillRect(rx, ry, 5, REPLY_BLOCK);
     ctx.restore();
-    await paintLine(ctx, replyNameTok, rx + 15, ry + 22, RS, true, replyColor);
-    await paintLine(ctx, replyTextTok, rx + 15, ry + 46, RS, false, dark ? "#aebac1" : "#54656f");
+    await paintLine(ctx, replyNameTok, rx + 15, ry + 12 + RS * 0.86, RS, true, replyColor);
+    let ly = ry + 12 + RLH + 4 + RS * 0.86;
+    for (const ln of replyLines) {
+      await paintLine(ctx, ln, rx + 15, ly, RS, false, dark ? "#c8d1d6" : "#3b4a54");
+      ly += RLH;
+    }
   }
 
   let y = bubbleY + BUBBLE_PAD_Y + NAME_H + NAME_GAP + REPLY_EXTRA + fontSize * 0.86;

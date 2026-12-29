@@ -2,7 +2,44 @@
 
 const MAX = 3000;
 const TTL = 72 * 3600 * 1000;
+const fs = require('fs');
+const path = require('path');
 const store = new Map();
+const FILE = path.resolve(process.cwd(), 'temp', 'viewonce-cache.json');
+let dirty = false;
+let saveTimer = null;
+
+const replacer = (k, v) => {
+  if (v && v.type === 'Buffer' && Array.isArray(v.data)) return { __b64: Buffer.from(v.data).toString('base64') };
+  if (v instanceof Uint8Array) return { __b64: Buffer.from(v).toString('base64') };
+  return v;
+};
+const reviver = (k, v) => (v && typeof v === 'object' && typeof v.__b64 === 'string' ? Buffer.from(v.__b64, 'base64') : v);
+
+function save() {
+  if (!dirty) return;
+  dirty = false;
+  try {
+    fs.mkdirSync(path.dirname(FILE), { recursive: true });
+    const tmp = FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify([...store.entries()], replacer));
+    fs.renameSync(tmp, FILE);
+  } catch (e) { /* best effort */ }
+}
+
+function load() {
+  try {
+    if (!fs.existsSync(FILE)) return;
+    const arr = JSON.parse(fs.readFileSync(FILE, 'utf8'), reviver);
+    const now = Date.now();
+    for (const [k, v] of arr) if (v && now - v.at < TTL) store.set(k, v);
+  } catch (e) { /* ignore corrupt cache */ }
+}
+
+load();
+saveTimer = setInterval(save, 20000);
+if (saveTimer.unref) saveTimer.unref();
+process.on('exit', save);
 
 const WRAPPERS = ['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension'];
 const SHELLS = ['ephemeralMessage', 'documentWithCaptionMessage', 'editedMessage', 'botInvokeMessage', 'associatedChildMessage'];
@@ -76,6 +113,7 @@ function note(m) {
       pushName: m.pushName || null,
       analysis: a,
     });
+    dirty = true;
     if (store.size > MAX) {
       for (const [k, v] of store) {
         if (now - v.at > TTL || store.size > MAX) store.delete(k);
