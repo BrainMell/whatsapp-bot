@@ -76,12 +76,28 @@ function ensureFonts() {
   } catch (e) {
     _coverage = {};
   }
+  try {
+    const tc = createCanvas(40, 40).getContext("2d");
+    tc.font = `20px "${FONT_FAMILY}", sans-serif`;
+    const w1 = tc.measureText("Hello world").width;
+    tc.font = `20px "QNoSuchFamily", sans-serif`;
+    const w2 = tc.measureText("Hello world").width;
+    if (!(w1 > 0) && !(w2 > 0)) _fontBroken = true;
+  } catch (e) {
+    _fontBroken = true;
+  }
+  if (!_coverage || !Object.keys(_coverage).length) _coverage = null;
   _fontsRegistered = true;
 }
-const fontStr = (px, bold, italic, family) => `${italic ? "italic " : ""}${bold ? "bold " : ""}${px}px "${family || FONT_FAMILY}", "DejaVu Sans", sans-serif`;
+let _fontBroken = false;
+let _safeMode = false;
+const fontStr = (px, bold, italic, family) => (_fontBroken || _safeMode)
+  ? `${italic ? "italic " : ""}${bold ? "bold " : ""}${px}px sans-serif`
+  : `${italic ? "italic " : ""}${bold ? "bold " : ""}${px}px "${family || FONT_FAMILY}", "DejaVu Sans", sans-serif`;
 
 function covers(face, cp) {
-  const r = _coverage && _coverage[face];
+  if (!_coverage) return face === "dejavu";
+  const r = _coverage[face];
   if (!r) return false;
   let lo = 0;
   let hi = r.length - 1;
@@ -112,6 +128,7 @@ function variantFont(faceKey, st, size) {
 const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\uFE0E\uFE0F\u00AD]/g;
 
 function normalizeGlyphs(value) {
+  if (_safeMode || !_coverage) return String(value).replace(INVISIBLE_RE, "").replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "");
   const out = [];
   for (const ch of Array.from(String(value).replace(INVISIBLE_RE, ""))) {
     const cp = ch.codePointAt(0);
@@ -523,6 +540,23 @@ async function paintLine(ctx, tokens, x, yBaseline, fontSize, bold, color) {
  * @returns {Promise<Buffer>} PNG buffer 512×512 (transparent bg)
  */
 async function renderQuoteSticker(opts) {
+  _safeMode = false;
+  try {
+    const buf = await renderQuoteStickerInner(opts);
+    if (buf && buf.length > 2000) return buf;
+    throw new Error("empty render");
+  } catch (e) {
+    console.error("[quoteSticker] full render failed, retrying in safe mode:", e && e.message);
+    _safeMode = true;
+    try {
+      return await renderQuoteStickerInner({ ...(opts || {}), mentions: null, reply: null });
+    } finally {
+      _safeMode = false;
+    }
+  }
+}
+
+async function renderQuoteStickerInner(opts) {
   const { text, name, jid, sock, dark = false, mentions = null, viewOnce = false, time = 0, background = null, reply = null } = opts || {};
   ensureFonts();
 
@@ -749,4 +783,4 @@ async function renderQuoteSticker(opts) {
   return canvas.toBuffer("image/png");
 }
 
-module.exports = { renderQuoteSticker, parseEmojiRuns, wrapTokens, emojiCodepoints, parseStyled, normalizeGlyphs };
+module.exports = { renderQuoteSticker, parseEmojiRuns, wrapTokens, emojiCodepoints, parseStyled, normalizeGlyphs, ensureFonts, fetchEmojiImage, runsOf };

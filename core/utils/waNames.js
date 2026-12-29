@@ -1,5 +1,59 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+
+const PUSH_FILE = path.resolve(process.cwd(), 'temp', 'pushnames.json');
+let pushMap = null;
+let pushDirty = false;
+let pushTimer = null;
+
+function loadPush() {
+  if (pushMap) return pushMap;
+  pushMap = {};
+  try { pushMap = JSON.parse(fs.readFileSync(PUSH_FILE, 'utf8')) || {}; } catch (e) { pushMap = {}; }
+  return pushMap;
+}
+
+function savePush() {
+  if (!pushDirty) return;
+  pushDirty = false;
+  try {
+    fs.mkdirSync(path.dirname(PUSH_FILE), { recursive: true });
+    fs.writeFileSync(PUSH_FILE, JSON.stringify(pushMap));
+  } catch (e) { /* ignore */ }
+}
+
+function notePush(m) {
+  try {
+    const name = m && m.pushName;
+    if (!name || typeof name !== 'string' || !name.trim()) return;
+    const map = loadPush();
+    const k = m.key || {};
+    const ids = [k.participant, k.participantAlt, k.participantPn, k.remoteJid, k.remoteJidAlt]
+      .filter((j) => typeof j === 'string' && !j.endsWith('@g.us') && !j.endsWith('@broadcast') && !j.endsWith('@newsletter'));
+    if (k.fromMe) return;
+    for (const j of ids) {
+      const d = String(j).split('@')[0].split(':')[0].replace(/\D/g, '');
+      if (d && map[d] !== name.trim()) { map[d] = name.trim(); pushDirty = true; }
+    }
+    if (pushDirty && !pushTimer) {
+      pushTimer = setInterval(savePush, 30000);
+      if (pushTimer.unref) pushTimer.unref();
+      process.on('exit', savePush);
+    }
+  } catch (e) { /* ignore */ }
+}
+
+function pushNameOf(cands) {
+  const map = loadPush();
+  for (const c of cands) {
+    const d = String(c).split('@')[0].split(':')[0].replace(/\D/g, '');
+    if (d && map[d]) return map[d];
+  }
+  return null;
+}
+
 function digitsOf(jid) {
   return String(jid || '').split('@')[0].split(':')[0].replace(/\D/g, '');
 }
@@ -40,7 +94,7 @@ function resolveName(jid, deps) {
     try { const p = getUserProfile && getUserProfile(c); const n = clean(p && p.whatsappName); if (n) return n; } catch (e) { /* ignore */ }
   }
   for (const u of found) { const n = clean(u && u.nickname); if (n && n !== 'Adventurer') return n; }
-  return null;
+  return pushNameOf(cands);
 }
 
 function fallbackLabel(jid) {
@@ -49,7 +103,7 @@ function fallbackLabel(jid) {
     if (phone) return `+${phone}`;
   } catch (e) { /* ignore */ }
   const d = digitsOf(jid);
-  return d.length <= 11 ? `+${d}` : 'user';
+  return d.length <= 13 ? `+${d}` : 'someone';
 }
 
 function mentionMap(jids, deps, texts) {
@@ -78,4 +132,4 @@ function mentionMap(jids, deps, texts) {
   return out;
 }
 
-module.exports = { resolveName, mentionMap, digitsOf };
+module.exports = { resolveName, mentionMap, digitsOf, notePush };

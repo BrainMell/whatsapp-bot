@@ -9585,6 +9585,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
           await Promise.all(
             messages.map(async (m) => {
               try { require("./utils/viewOnceCache").note(m); } catch (_) {}
+              try { require("./utils/waNames").notePush(m); } catch (_) {}
               // ⚔️ SELF-ECHO GUARD (Task 19, 2026-10-05): the bot's OWN
               // outgoing messages arrive back through messages.upsert with
               // key.fromMe=true. In DMs they carry no key.participant, so the
@@ -15730,6 +15731,20 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                   // VIEW-ONCE STEALER - Phantom Thief style (FIXED FOR NEW FORMAT)
                   // ============================================
 
+                  if (lowerTxt === `${botConfig.getPrefix().toLowerCase()} reveal debug`) {
+                    const dq = m.message?.extendedTextMessage?.contextInfo;
+                    let info = "no reply";
+                    if (dq) {
+                      const vc = require("./utils/viewOnceCache");
+                      const hit = dq.stanzaId ? vc.get(dq.stanzaId) : null;
+                      let shape = "";
+                      try { shape = JSON.stringify(dq.quotedMessage || {}, (k, v) => (v && v.type === "Buffer") || k === "jpegThumbnail" || k === "mediaKey" || k === "fileEncSha256" || k === "fileSha256" ? undefined : v).slice(0, 900); } catch (er) {}
+                      info = `stanzaId: ${dq.stanzaId}\ncached: ${!!hit}${hit ? " kind=" + hit.analysis.kind : ""}\nquoted keys: ${Object.keys(dq.quotedMessage || {}).join(", ") || "(none)"}\nshape: ${shape}`;
+                    }
+                    await sock.sendMessage(chatId, { text: BOT_MARKER + "🔎 reveal debug\n" + info }, { quoted: m });
+                    return;
+                  }
+
                   if (
                     lowerTxt ===
                       `${botConfig.getPrefix().toLowerCase()} reveal` ||
@@ -15739,7 +15754,8 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                     const quotedMsg =
                       m.message?.extendedTextMessage?.contextInfo;
 
-                    if (!quotedMsg || !quotedMsg.quotedMessage) {
+                    const voEarly = quotedMsg && quotedMsg.stanzaId ? require("./utils/viewOnceCache").get(quotedMsg.stanzaId) : null;
+                    if (!quotedMsg || (!quotedMsg.quotedMessage && !voEarly)) {
                       await sock.sendMessage(chatId, {
                         text:
                           BOT_MARKER +
@@ -15754,7 +15770,7 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                       Object.keys(quotedMsg.quotedMessage),
                     );
 
-                    const quotedContent = quotedMsg.quotedMessage;
+                    const quotedContent = quotedMsg.quotedMessage || {};
                     const voCache = require("./utils/viewOnceCache");
                     const voHit = voCache.get(quotedMsg.stanzaId);
                     const voFound = voHit ? voHit.analysis : voCache.fromQuoted(quotedContent);
