@@ -16095,7 +16095,8 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                     lowerTxt === `${botConfig.getPrefix().toLowerCase()} s` ||
                     lowerTxt.startsWith(
                       `${botConfig.getPrefix().toLowerCase()} s -`,
-                    )
+                    ) ||
+                    lowerTxt === `${botConfig.getPrefix().toLowerCase()} s reply`
                   ) {
                     const quotedMsgRaw =
                       m.message.extendedTextMessage?.contextInfo?.quotedMessage;
@@ -16300,7 +16301,21 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                             jid: quotedJid,
                             sock,
                             mentions: require("./utils/waNames").mentionMap(qsMentionJids, { economy, getUserProfile }, [quotedText]),
-                            dark: flagPart === "-dark" || flagPart === "-d",
+                            dark: flagPart.split(/\s+/).some((f) => f === "-dark" || f === "-d"),
+                            reply: (() => {
+                              if (!flagPart.split(/\s+/).some((f) => f === "reply" || f === "-q" || f === "-reply")) return null;
+                              const rc = quotedMsg.extendedTextMessage?.contextInfo;
+                              const rq = rc && rc.quotedMessage;
+                              if (!rq) return null;
+                              const rqIn = require("./utils/viewOnceCache").get(rc.stanzaId);
+                              const rText = (rq.conversation || rq.extendedTextMessage?.text || rq.imageMessage?.caption || rq.videoMessage?.caption || (rqIn && rqIn.analysis.kind === "text" ? rqIn.analysis.text : "") || (rq.imageMessage ? "📷 Photo" : rq.videoMessage ? "🎥 Video" : rq.audioMessage ? "🎤 Audio" : rq.stickerMessage ? "Sticker" : rq.documentMessage ? "📄 Document" : "")).trim();
+                              let rJid = null;
+                              try { if (rc.participant) rJid = jidNormalizedUser(rc.participant); } catch (e) {}
+                              const wn = require("./utils/waNames");
+                              const rDeps = { economy, getUserProfile };
+                              const rName = (rJid && wn.resolveName(rJid, rDeps)) || (rJid ? wn.mentionMap([rJid], rDeps)[wn.digitsOf(rJid)] : null) || "User";
+                              return { name: rName, text: rText, jid: rJid, mentions: wn.mentionMap(rq.extendedTextMessage?.contextInfo?.mentionedJid || [], rDeps, [rText]) };
+                            })(),
                           });
 
                           const qPack = system.get(`sticker_pack_name_${BOT_ID}`);
@@ -16337,7 +16352,8 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                         `\n\n` +
                         `*Reply to any message with:*\n\n` +
                         `▸ \`${p} s\`      Text message → quote sticker 🗨️\n` +
-                        `▸ \`${p} s -dark\`  Same, dark theme 🌙\n\n` +
+                        `▸ \`${p} s -dark\`  Same, dark theme 🌙\n` +
+                        `▸ \`${p} s reply\`  Also shows the message it was replying to 💬\n\n` +
                         `*Reply to any image or video, then send a flag:*\n\n` +
                         `*── Resize ──*\n` +
                         `▸ \`${p} s\`      Original dimensions _(default)_\n` +
