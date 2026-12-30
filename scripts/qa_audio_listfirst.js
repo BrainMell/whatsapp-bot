@@ -126,8 +126,8 @@ const picker = require(path.join(__dirname, "..", "core", "utils", "audioPicker"
   section("D. Engine hook presence (static asserts)");
   const eng = fs.readFileSync(path.join(__dirname, "..", "core", "engine.js"), "utf8");
   t("engine requires audioPicker", eng.includes("require('./utils/audioPicker')"));
-  t("numeric interceptor checks audio session", eng.includes("audioPicker.hasPendingAudioSelection(chatId)"));
-  t("numeric interceptor resolves pick -> handleAudioCommand", eng.includes("handleAudioCommand(sock, chatId, pick.videoUrl, m)"));
+  t("numeric interceptor checks audio session", eng.includes("audioPicker.hasPendingAudioSelection(chatId, senderJid)"));
+  t("numeric interceptor resolves pick -> handleAudioCommand", eng.includes("handleAudioCommand(sock, chatId, pick.pinnedQuery || pick.videoUrl, m)"));
   t(".j audio routes through runAudioSearch", eng.includes("audioPicker.runAudioSearch("));
   t("YouTube URL bypass skips the list", eng.includes("youtu\\.be\\/)"));
   t("legacy fallback preserved when list fails", /if \(listed\) return;\s*\n\s*await handleAudioCommand\(sock, chatId, query, m\);/.test(eng));

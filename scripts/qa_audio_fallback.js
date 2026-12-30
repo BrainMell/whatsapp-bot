@@ -33,7 +33,7 @@ function assert(name, cond, extra = '') {
     const listMsg = s.sent.find((x) => x.text && x.text.includes('AUDIO SEARCH'));
     assert('T1 list message format', !!listMsg);
     const pick = ap.resolveAudioPick('qa:t1', '1');
-    assert('T1 pick returns videoUrl', pick.ok && !!pick.videoUrl && !pick.pinnedQuery, pick.videoUrl || '');
+    assert('T1 pick returns videoUrl', pick.ok && !!pick.videoUrl && !!pick.pinnedQuery, pick.videoUrl || '');
     ap.clearAudioSelection('qa:t1');
   }
 
