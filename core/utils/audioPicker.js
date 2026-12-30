@@ -97,6 +97,18 @@ function hasPendingAudioSelection(chatId, owner) {
 //   {ok:false, reason:"expired"}            -> list died
 //   {ok:false, reason:"searching"}          -> pick raced the search
 //   {ok:false, reason:"range", max}         -> out-of-bounds number
+const NOISE_RE = /\s*[\(\[][^\)\]]*(official|video|audio|lyric|visuali[sz]er|\bhd\b|4k|\bmv\b|remaster)[^\)\]]*[\)\]]/gi;
+
+function pinnedQueryFor(v) {
+    const title = String(v.title || "").replace(NOISE_RE, "").replace(/\s+/g, " ").trim();
+    const author = String(v.author || "")
+        .replace(/\s*(-\s*topic|vevo|official)\s*$/i, "")
+        .trim();
+    if (!title) return null;
+    if (/\s[-–—]\s/.test(title) || !author || author === "unknown") return title;
+    return `${author} ${title}`;
+}
+
 function resolveAudioPick(chatId, nStr, owner) {
     const key = owner ? `${chatId}|${owner}` : chatId;
     const s = pendingAudio.get(key);
@@ -125,6 +137,7 @@ function resolveAudioPick(chatId, nStr, owner) {
     return {
         ok: true,
         videoUrl: "https://www.youtube.com/watch?v=" + v.videoId,
+        pinnedQuery: pinnedQueryFor(v),
         title: v.title,
         author: v.author,
     };
