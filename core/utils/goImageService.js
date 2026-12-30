@@ -1107,18 +1107,235 @@ class GoImageService {
   }
 
   /*
-   * Browser-Based Pinterest Search (Go Service)
+   * Image search v2 (2026-12-30, owner voice note: "images are broken — every
+   * result is completely different from what you search"). The Go browser
+   * scraper stopped seeing Pinterest (login wall) and its generic fallback
+   * served unrelated junk for niche queries (live: "ye ziyun tales of demons
+   * and gods" -> NPR/ABC news photos; "kaguya shinomiya chibi" -> actor
+   * headshots). New chain, every source query-scoped:
+   *   1. Bing Images async endpoint — murl extraction with cookie-jar
+   *      warm-up (organic results; 25/25 relevant on live probe from box2)
+   *   2. Openverse API — keyless, CC images, reliable JSON
+   *   3. legacy Go /api/scrape/pinterest — kept as last resort
    */
+  async _bingImageJar(force = false) {
+    if (this._bingJar != null && !force) return this._bingJar;
+    try {
+      const r = await axios.get("https://www.bing.com/", {
+        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", "Accept-Language": "en-US,en;q=0.9" },
+        timeout: 8000,
+        maxRedirects: 5,
+      });
+      const set = Array.isArray(r.headers["set-cookie"]) ? r.headers["set-cookie"] : [];
+      this._bingJar = set.map((c) => String(c).split(";")[0]).filter(Boolean).join("; ");
+    } catch (_e) {
+      this._bingJar = this._bingJar || "";
+    }
+    return this._bingJar;
+  }
+
+  // 🔍 relevance gate (owner voice note 2026-12-30: "every result is
+  // completely different from what you actually search for"). Anti-bot
+  // engines serve structurally-perfect DECOY result sets (live from box2:
+  // eFootball tiles for a kaguya query, Kanye photos for "ye ziyun") — every
+  // source's results must echo the query's significant words in url/title
+  // before we trust them. Decoy sets echo nothing and get rejected; an
+  // honest "no results" beats a confidently wrong image.
+  static _sigTokens(query) {
+    const STOP = new Set(["that","with","from","this","anime","wallpaper","wallpapers","picture","pictures","image","images","photo","photos","pic","pics","official","video","hd","full","free","download","background","backgrounds","art","fanart","phone","desktop","iphone","android"]);
+    return String(query || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !STOP.has(w));
+  }
+
+  static _hitsIn(text, tokens) {
+    const t = String(text || "").toLowerCase();
+    let n = 0;
+    for (const tok of tokens) if (t.includes(tok)) n++;
+    return n;
+  }
+
+  async _bingImageSearch(query, count) {
+    const jar = await this._bingImageJar();
+    const resp = await axios.get("https://www.bing.com/images/async", {
+      params: { q: query, first: 0, count: Math.max(35, count * 5), mmasync: 1 },
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+        "Accept-Language": "en-US,en;q=0.9",
+        ...(jar ? { Cookie: jar } : {}),
+      },
+      timeout: 15000,
+      maxRedirects: 5,
+    });
+    const html = String(resp.data || "");
+    const out = [];
+    const seen = new Set();
+    const unescape = (s) => s
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&");
+    const tileRe = /class="iusc"[^>]*?m="([^"]+)"/g;
+    let tile;
+    while ((tile = tileRe.exec(html)) !== null) {
+      let murl = "", title = "";
+      try {
+        const obj = JSON.parse(unescape(tile[1]));
+        murl = String(obj.murl || "");
+        title = String(obj.t || "");
+      } catch (_e) {
+        const un = unescape(tile[1]);
+        const mm = un.match(/"murl":"(https?:[^"]{15,300})"/);
+        if (mm) murl = mm[1];
+        const tt = un.match(/"t":"([^"]{3,200})"/);
+        if (tt) title = tt[1];
+      }
+      if (!/^https?:\/\//.test(murl) || seen.has(murl)) continue;
+      seen.add(murl);
+      out.push({ url: murl, title });
+    }
+    if (!out.length) {
+      const re = /murl&quot;:&quot;(https?:[^&\\"]{15,300})/g;
+      let mch;
+      while ((mch = re.exec(html)) !== null) {
+        const u = mch[1];
+        if (!seen.has(u)) { seen.add(u); out.push({ url: u, title: "" }); }
+      }
+    }
+    return out;
+  }
+
+  async _anilistImages(query, count, tokens) {
+    const gql = "https://graphql.anilist.co";
+    // AniList search is literal — "kaguya shinomiya chibi" finds nothing
+    // while "kaguya shinomiya" finds the exact character (live 2026-12-30).
+    // Try progressively reduced candidates; gate every hit against the FULL
+    // query's significant tokens so fuzzy candidates stay relevant.
+    const cands = [query];
+    if (tokens.length >= 2) cands.push(tokens.slice(0, 2).join(" "));
+    if (tokens.length >= 1) cands.push(tokens[0]);
+    const seen = new Set();
+    const hits = [];
+    let lastErr = null;
+    for (const candRaw of cands) {
+      if (hits.length >= count) break;
+      const cand = String(candRaw || "").trim();
+      if (!cand || seen.has(cand)) continue;
+      seen.add(cand);
+      const reduced = cand !== String(query || "").trim();
+      try {
+        const r = await axios.post(gql, {
+          query: `query($s:String){Page(perPage:${count}){characters(search:$s){name{full} image{large}}}}`,
+          variables: { s: cand },
+        }, {
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          timeout: 15000,
+        });
+        const chars = (r.data && r.data.data && r.data.data.Page && r.data.data.Page.characters) || [];
+        for (const c of chars) {
+          const url = c && c.image && c.image.large;
+          const name = (c && c.name && c.name.full) || "";
+          if (!url || !name) continue;
+          if (this.constructor._hitsIn(name, tokens) < 1) continue;
+          if (hits.includes(url)) continue;
+          hits.push(url);
+          if (hits.length >= count) break;
+        }
+        if (hits.length) {
+          console.log(`[GoService] anilist characters (cand="${cand.slice(0, 50)}"): ${hits.length} gated hit(s)`);
+          continue;
+        }
+        // characters empty — try series covers with the same candidate
+        const r2 = await axios.post(gql, {
+          query: `query($s:String){Page(perPage:${count}){media(search:$s){title{romaji english} coverImage{extraLarge large}}}}`,
+          variables: { s: cand },
+        }, {
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          timeout: 15000,
+        });
+        const media = (r2.data && r2.data.data && r2.data.data.Page && r2.data.data.Page.media) || [];
+        for (const mm of media) {
+          const title = (mm && mm.title && (mm.title.english || mm.title.romaji)) || "";
+          const url = mm && mm.coverImage && (mm.coverImage.extraLarge || mm.coverImage.large);
+          if (!url || !title) continue;
+          if (!reduced && this.constructor._hitsIn(title, tokens) < 1) continue;
+          if (hits.includes(url)) continue;
+          hits.push(url);
+          if (hits.length >= count) break;
+        }
+        if (hits.length) console.log(`[GoService] anilist media (cand="${cand.slice(0, 50)}"): ${hits.length} hit(s)`);
+      } catch (e) {
+        lastErr = e;
+        console.error(`[GoService] anilist search failed for "${cand.slice(0, 40)}":`, e.message);
+      }
+    }
+    if (!hits.length && lastErr) console.error("[GoService] anilist all candidates failed:", lastErr.message);
+    return hits;
+  }
+
   async searchPinterest(query, count = 10) {
+    const q = String(query || "").trim();
+    const n = Math.max(1, Math.min(30, parseInt(count, 10) || 10));
+    const tokens = this.constructor._sigTokens(q);
+    const need = tokens.length ? Math.min(tokens.length, 2) : 0;
+    // 1) Bing Images async — organic when Bing isn't in decoy mode
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const tiles = await this._bingImageSearch(q, n);
+        const good = tiles.filter((t) => this.constructor._hitsIn(t.url + " " + t.title, tokens) >= need);
+        if (good.length) {
+          console.log(`[GoService] image search (bing a${attempt}): ${good.length}/${tiles.length} passed gate for "${q.slice(0, 60)}"`);
+          return { images: good.slice(0, n).map((t) => t.url), count: Math.min(n, good.length) };
+        }
+        console.log(`[GoService] bing a${attempt}: ${tiles.length} tiles, 0 passed gate for "${q.slice(0, 60)}" — ${attempt === 0 ? "retrying with fresh jar" : "next source"}`);
+      } catch (e) {
+        console.error("[GoService] bing image search failed:", e.message);
+      }
+      try { await this._bingImageJar(true); } catch (_e2) {}
+    }
+    // 2) AniList — characters, then series covers (honest keyless API)
+    try {
+      const urls = await this._anilistImages(q, n, tokens);
+      if (urls.length) {
+        console.log(`[GoService] image search (anilist): ${urls.length} results for "${q.slice(0, 60)}"`);
+        return { images: urls.slice(0, n), count: Math.min(n, urls.length) };
+      }
+    } catch (e) {
+      console.error("[GoService] anilist search failed:", e.message);
+    }
+    // 3) Openverse — keyless JSON API
+    try {
+      const r = await axios.get("https://api.openverse.org/v1/images/", {
+        params: { q: q, page_size: Math.max(6, n) },
+        headers: { "User-Agent": "wa-bot-image-search/1.0" },
+        timeout: 15000,
+      });
+      const items = (r.data && r.data.results) || [];
+      const good = items
+        .filter((it) => it && it.url && /^https?:\/\//.test(String(it.url)))
+        .filter((it) => this.constructor._hitsIn((it.title || "") + " " + it.url, tokens) >= need);
+      if (good.length) {
+        console.log(`[GoService] image search (openverse): ${good.length} results for "${q.slice(0, 60)}"`);
+        return { images: good.slice(0, n).map((it) => it.url), count: Math.min(n, good.length) };
+      }
+    } catch (e) {
+      console.error("[GoService] openverse search failed:", e.message);
+    }
+    // 4) legacy Go browser scrape — last resort, still gated
     try {
       const response = await this.client.get("/api/scrape/pinterest", {
         params: { query, count },
       });
-      return response.data;
+      const images = (response.data && response.data.images) || [];
+      const good = images.filter((u) => this.constructor._hitsIn(String(u || ""), tokens) >= need);
+      if (good.length) {
+        console.log(`[GoService] image search (go-scrape): ${good.length} results for "${q.slice(0, 60)}"`);
+        return { images: good.slice(0, n), count: Math.min(n, good.length) };
+      }
     } catch (error) {
       console.error("GoService Pinterest Error:", error.message);
-      return { images: [], count: 0 };
     }
+    console.log(`[GoService] image search: all sources empty/ungated for "${q.slice(0, 60)}"`);
+    return { images: [], count: 0 }
   }
 
   /*
