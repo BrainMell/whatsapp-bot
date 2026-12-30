@@ -48,15 +48,16 @@ function touch(session) {
     session.timestamp = now();
 }
 
-function clearPending(chatId) {
-    pendingSelections.delete(chatId);
+function clearPending(chatId, owner) {
+    const key = owner ? `${chatId}|${owner}` : chatId;
+    pendingSelections.delete(key);
 }
 
-function armAutoClear(chatId) {
+function armAutoClear(key) {
     setTimeout(() => {
-        const s = pendingSelections.get(chatId);
+        const s = pendingSelections.get(key);
         if (s && now() - s.timestamp >= SELECTION_TIMEOUT_MS - 1000) {
-            pendingSelections.delete(chatId);
+            pendingSelections.delete(key);
         }
     }, SELECTION_TIMEOUT_MS);
 }
@@ -294,6 +295,8 @@ async function parseWithFallback(character) {
  */
 async function runPowerscaleCommand(ctx) {
     const { sock, chatId, msgKey, botMarker } = ctx;
+    const owner = ctx.owner;
+    const key = owner ? `${chatId}|${owner}` : chatId;
     global.__PS_PREFIX = String(ctx.prefix || "j").replace(/^\./, "");
     const react = (t) => sock.sendMessage(chatId, { react: { text: t, key: msgKey } }).catch(() => {});
 
@@ -320,14 +323,14 @@ async function runPowerscaleCommand(ctx) {
     // through to the legacy cached-search branch (or nowhere) — silent death.
     // Arm a "searching" session NOW: numbers typed mid-search are BUFFERED in
     // the session and auto-applied when the results arrive.
-    pendingSelections.set(chatId, {
+    pendingSelections.set(key, {
         phase: "searching",
         category: category || null,
         cosmology,
         query,
         timestamp: now(),
     });
-    armAutoClear(chatId);
+    armAutoClear(key);
 
     await react("🔍");
     await sock.sendMessage(chatId, {
@@ -341,13 +344,13 @@ async function runPowerscaleCommand(ctx) {
             : await resolveFlow(query, category, featsOverview);
     } catch (err) {
         console.error("[Powerscale] resolveFlow failed:", err.message);
-        pendingSelections.delete(chatId); // searching session gone — stop swallowing numbers
+        pendingSelections.delete(key); // searching session gone — stop swallowing numbers
         await react("❌");
         return sock.sendMessage(chatId, { text: `${botMarker}❌ VS Battles lookup failed — try again in a moment.` });
     }
 
     if (!result.success) {
-        pendingSelections.delete(chatId); // searching session gone — stop swallowing numbers
+        pendingSelections.delete(key); // searching session gone — stop swallowing numbers
         await react("❌");
         return sock.sendMessage(chatId, { text: `${botMarker}❌ ${result.error}` });
     }
@@ -356,7 +359,7 @@ async function runPowerscaleCommand(ctx) {
         // register pick session so numeric replies select a character
         // (MUTATE the searching session in place — a bufferedPick may already
         // be sitting on it; a fresh .set() would drop it)
-        const session = pendingSelections.get(chatId);
+        const session = pendingSelections.get(key);
         if (session && session.phase === "searching") {
             session.phase = "pick";
             session.characters = result.characters;
@@ -364,7 +367,7 @@ async function runPowerscaleCommand(ctx) {
             session.pickedId = 0;
             session.timestamp = now();
         } else {
-            pendingSelections.set(chatId, {
+            pendingSelections.set(key, {
                 phase: "pick",
                 characters: result.characters,
                 cosmology: cosmology || undefined,
@@ -373,16 +376,16 @@ async function runPowerscaleCommand(ctx) {
                 pickedId: 0,
                 timestamp: now(),
             });
-            armAutoClear(chatId);
+            armAutoClear(key);
         }
 
         // 💡 RACE FIX: a number typed while the search was running now applies
         // instantly — the user already chose, skip the list entirely.
-        const sess = pendingSelections.get(chatId);
+        const sess = pendingSelections.get(key);
         const bp = sess && sess.bufferedPick;
         if (bp) {
             delete sess.bufferedPick;
-            const pickResult = await handlePowerscaleSelection(chatId, String(bp));
+            const pickResult = await handlePowerscaleSelection(chatId, String(bp), owner);
             if (pickResult && pickResult.success) {
                 console.log(`[Powerscale] buffered pick applied: chat=${chatId} n=${bp} query="${query}"`);
                 await react("⚖️");
@@ -404,7 +407,7 @@ async function runPowerscaleCommand(ctx) {
     // mode === "card" — remember the search so numeric replies can switch
     // characters while the session is fresh ("picked #1 — reply 2-9 ...")
     if (result.characters && result.characters.length > 1) {
-        pendingSelections.set(chatId, {
+        pendingSelections.set(key, {
             phase: "view",
             characters: result.characters,
             data: result.data,
@@ -413,7 +416,7 @@ async function runPowerscaleCommand(ctx) {
             pickedId: result.pickedId || 1,
             timestamp: now(),
         });
-        armAutoClear(chatId);
+        armAutoClear(key);
     }
 
     // 💡 COSMOLOGY auto-pick (2026-10-26): single unambiguous cosmology page
@@ -421,7 +424,7 @@ async function runPowerscaleCommand(ctx) {
     // transition it to "cosmo-parts" NOW or the overview/parts numbers would
     // land on a stale searching session and be buffered into silence.
     if (result.mode === "card" && result.cosmoData) {
-        const sess = pendingSelections.get(chatId);
+        const sess = pendingSelections.get(key);
         if (sess && sess.phase === "searching") {
             sess.phase = "cosmo-parts";
             sess.cosmology = true;
@@ -820,12 +823,13 @@ function compactCaption(result, botMarker) {
  *  - phase "view": user wants a DIFFERENT character from the last search
  * @returns {Promise<Object|null>} null when no pending session
  */
-async function handlePowerscaleSelection(chatId, selection) {
-    const session = pendingSelections.get(chatId);
+async function handlePowerscaleSelection(chatId, selection, owner) {
+    const key = owner ? `${chatId}|${owner}` : chatId;
+    const session = pendingSelections.get(key);
     if (!session) return null;
 
     if (now() - session.timestamp > SELECTION_TIMEOUT_MS) {
-        clearPending(chatId);
+        clearPending(chatId, owner);
         return { success: false, error: "Selection timed out — search again!" };
     }
     touch(session);
@@ -920,11 +924,12 @@ async function handlePowerscaleSelection(chatId, selection) {
     return buildCardResult({ characters: session.characters, data, category: session.category, pickedId: idx });
 }
 
-function hasPendingSelection(chatId) {
-    const s = pendingSelections.get(chatId);
+function hasPendingSelection(chatId, owner) {
+    const key = owner ? `${chatId}|${owner}` : chatId;
+    const s = pendingSelections.get(key);
     if (!s) return false;
     if (now() - s.timestamp > SELECTION_TIMEOUT_MS) {
-        pendingSelections.delete(chatId);
+        pendingSelections.delete(key);
         return false;
     }
     return true;
@@ -956,6 +961,7 @@ module.exports = {
 // ---------- legacy API (kept compatible) ----------
 
 async function getPowerScale(characterName, chatId) {
+    const key = chatId;
     try {
         const { category, featsOverview, query } = vsb.splitCategory(characterName);
         const q = query || characterName;
@@ -965,14 +971,14 @@ async function getPowerScale(characterName, chatId) {
         if (!characters.length) {
             return { success: false, error: `No results found for "${characterName}"` };
         }
-        pendingSelections.set(chatId, {
+        pendingSelections.set(key, {
             phase: "pick",
             characters,
             category: category || null,
             query: q,
             timestamp: now(),
         });
-        armAutoClear(chatId);
+        armAutoClear(key);
         return { success: true, message: formatListMessage(q, characters, category), isPending: true };
     } catch (error) {
         console.error("[Powerscale] Search failed:", error.message);

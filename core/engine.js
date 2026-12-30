@@ -58,14 +58,6 @@ const {
 // 🪪 Fandom character profile mode (owner 2026-10-26): .j charprofile <name>
 // + .j powerscale profile <name> — infobox basic info from the matching wiki
 const charProfile = require('./utils/charProfile');
-const pickOwners = new Map();
-function setPickOwner(kind, chatId, sender) {
-  pickOwners.set(`${kind}|${chatId}`, { sender, ts: Date.now() });
-}
-function pickMine(kind, chatId, sender) {
-  const o = pickOwners.get(`${kind}|${chatId}`);
-  return !o || o.sender === sender || Date.now() - o.ts > 10 * 60 * 1000;
-}
 // ⚖️ User style judge agent (owner 2026-10-26): .j judge [@user|<text>]
 const styleJudge = require('./utils/styleJudge');
 // 🎧 LIST-FIRST audio (owner 2026-10-19): searches show a numbered
@@ -11722,7 +11714,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       console.error("[abilities] page-reply error:", abErr?.message || abErr);
                     }
                     // If powerscale is waiting for a pick, handle it here
-                    if (!__psyBusy && pickMine("ps", chatId, senderJid) && hasPendingSelection(chatId)) {
+                    if (!__psyBusy && hasPendingSelection(chatId, senderJid)) {
                       const selectedNumber = numOnly[1];
                       await sock.sendMessage(chatId, {
                         react: { text: `⏳`, key: m.key },
@@ -11731,6 +11723,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                         const result = await handlePowerscaleSelection(
                           chatId,
                           selectedNumber,
+                          senderJid,
                         );
                         if (!result) return;
                         // 💡 2026-10-18 race fix: the pick arrived while the
@@ -11780,9 +11773,9 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                     // service URL-mode downloads the EXACT video, no re-search
                     // guessing. Session stays alive until TTL so the user can
                     // switch picks ("actually 2 instead").
-                    if (!__psyBusy && pickMine("audio", chatId, senderJid) && audioPicker.hasPendingAudioSelection(chatId)) {
+                    if (!__psyBusy && audioPicker.hasPendingAudioSelection(chatId, senderJid)) {
                       await sock.sendMessage(chatId, { react: { text: "⏳", key: m.key } });
-                      const pick = audioPicker.resolveAudioPick(chatId, numOnly[1]);
+                      const pick = audioPicker.resolveAudioPick(chatId, numOnly[1], senderJid);
                       if (!pick.ok) {
                         if (pick.reason === "expired") {
                           await sock.sendMessage(chatId, { react: { text: "⌛", key: m.key } });
@@ -11804,12 +11797,13 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                     // match — same contract as the powerscale block above.
                     // ("buffered" = pick typed mid-search, held on the session
                     // until the candidates land — the ⏳ react acknowledged it.)
-                    if (!__psyBusy && pickMine("cp", chatId, senderJid) && charProfile.hasPendingSelection(chatId)) {
+                    if (!__psyBusy && charProfile.hasPendingSelection(chatId, senderJid)) {
                       await sock.sendMessage(chatId, { react: { text: "⏳", key: m.key } });
                       try {
                         const cpResult = await charProfile.handleProfileSelection(
                           chatId,
                           numOnly[1],
+                          senderJid,
                         );
                         if (!cpResult) return;
                         if (cpResult.mode === "buffered") return;
@@ -14280,13 +14274,12 @@ _💡 Reply with another number from your search list!_`.trim();
                       // (title / author / length), the reply number picks the
                       // song. Legacy chain only when YouTube lists nothing —
                       // Deezer/Saavn/SoundCloud-only songs must still play.
-                      setPickOwner("audio", chatId, senderJid);
                       const listed = await audioPicker.runAudioSearch(
                         sock,
                         chatId,
                         query,
                         m,
-                        { botMarker: BOT_MARKER, prefix: currentPrefix },
+                        { botMarker: BOT_MARKER, prefix: currentPrefix, owner: senderJid },
                       );
                       if (listed) return;
                       await handleAudioCommand(sock, chatId, query, m);
@@ -14358,7 +14351,6 @@ _💡 Reply with another number from your search list!_`.trim();
                           ? cmdArgs.slice(2).join(" ").trim()
                           : cmdArgs.slice(1).join(" ").trim();
                       try {
-                        setPickOwner("ps", chatId, senderJid);
                         await runPowerscaleCommand({
                           sock,
                           chatId,
@@ -14366,6 +14358,7 @@ _💡 Reply with another number from your search list!_`.trim();
                           raw,
                           botMarker: BOT_MARKER,
                           prefix: currentPrefix,
+                          owner: senderJid,
                         });
                       } catch (err) {
                         console.error("❌ Powerscale Error:", err.message);
@@ -27826,7 +27819,6 @@ _💡 Reply with another number from your search list!_`.trim();
                         .trim();
 
                       try {
-                        setPickOwner("ps", chatId, senderJid);
                         await runPowerscaleCommand({
                           sock,
                           chatId,
@@ -27834,6 +27826,7 @@ _💡 Reply with another number from your search list!_`.trim();
                           raw,
                           botMarker: BOT_MARKER,
                           prefix: botConfig.getPrefix().toLowerCase(),
+                          owner: senderJid,
                         });
                       } catch (err) {
                         console.error("❌ Powerscale Error:", err);
@@ -28841,7 +28834,6 @@ Write ONE witty verdict line (max 90 chars) about their compatibility. Roast the
                         .trim()
                         .replace(/^\S+\s*/, ""); // drop the command word, keep the name's case
                       try {
-                        setPickOwner("cp", chatId, senderJid);
                         await charProfile.runCharProfileCommand({
                           sock,
                           chatId,
@@ -28849,6 +28841,7 @@ Write ONE witty verdict line (max 90 chars) about their compatibility. Roast the
                           raw: cpRaw,
                           botMarker: BOT_MARKER,
                           prefix: currentPrefix,
+                          owner: senderJid,
                         });
                       } catch (err) {
                         console.error("❌ CharProfile Error:", err.message);

@@ -72,16 +72,18 @@ function expired(session) {
     return !session || Date.now() - session.ts > TTL_MS;
 }
 
-function clearAudioSelection(chatId) {
-    pendingAudio.delete(chatId);
+function clearAudioSelection(chatId, owner) {
+    const key = owner ? `${chatId}|${owner}` : chatId;
+    pendingAudio.delete(key);
 }
 
 // TTL-aware check used by the engine's numeric-reply interceptor.
-function hasPendingAudioSelection(chatId) {
-    const s = pendingAudio.get(chatId);
+function hasPendingAudioSelection(chatId, owner) {
+    const key = owner ? `${chatId}|${owner}` : chatId;
+    const s = pendingAudio.get(key);
     if (!s) return false;
     if (expired(s)) {
-        pendingAudio.delete(chatId);
+        pendingAudio.delete(key);
         return false;
     }
     return true;
@@ -95,10 +97,11 @@ function hasPendingAudioSelection(chatId) {
 //   {ok:false, reason:"expired"}            -> list died
 //   {ok:false, reason:"searching"}          -> pick raced the search
 //   {ok:false, reason:"range", max}         -> out-of-bounds number
-function resolveAudioPick(chatId, nStr) {
-    const s = pendingAudio.get(chatId);
+function resolveAudioPick(chatId, nStr, owner) {
+    const key = owner ? `${chatId}|${owner}` : chatId;
+    const s = pendingAudio.get(key);
     if (expired(s)) {
-        pendingAudio.delete(chatId);
+        pendingAudio.delete(key);
         return { ok: false, reason: "expired" };
     }
     if (s.phase !== "list") return { ok: false, reason: "searching" };
@@ -133,6 +136,7 @@ function resolveAudioPick(chatId, nStr) {
 // Returns false when the legacy chain should take over (no results anywhere
 // / error) — engine path then runs behind the transparent deep-chain notice.
 async function runAudioSearch(sock, chatId, query, m, opts = {}) {
+    const key = opts.owner ? `${chatId}|${opts.owner}` : chatId;
     const botMarker = opts.botMarker || "";
     const send = (text, extra) =>
         sock.sendMessage(chatId, extra ? { text, ...extra } : { text });
@@ -143,7 +147,7 @@ async function runAudioSearch(sock, chatId, query, m, opts = {}) {
         // Arm a "searching" session FIRST (powerscale race lesson, 2026-10-18):
         // a number typed mid-search gets a clean "still searching" reply
         // instead of falling through to the anime cache.
-        pendingAudio.set(chatId, { phase: "searching", query, results: [], ts: Date.now() });
+        pendingAudio.set(key, { phase: "searching", query, results: [], ts: Date.now() });
 
         await react("🎵");
         // QA hook: AUDIO_TEST_FORCE_YT_MISS=1 skips yt-search so the
@@ -173,7 +177,7 @@ async function runAudioSearch(sock, chatId, query, m, opts = {}) {
                 console.log(`[AudioPicker] deezer fallback search failed: ${e.message}`);
             }
             if (dz.length) {
-                pendingAudio.set(chatId, {
+                pendingAudio.set(key, {
                     phase: "list",
                     query,
                     source: "deezer",
@@ -195,7 +199,7 @@ async function runAudioSearch(sock, chatId, query, m, opts = {}) {
                 );
                 return true;
             }
-            pendingAudio.delete(chatId); // searching session gone — stop swallowing numbers
+            pendingAudio.delete(key); // searching session gone — stop swallowing numbers
             console.log(`[AudioPicker] no yt/deezer candidates for "${query}" — legacy chain takes over`);
             await send(
                 `${botMarker}🎧 No list match for _"${clip(query, 40)}"_ on YouTube or Deezer — trying the deep fallback chain (Saavn/SoundCloud). Its pick may be approximate.`,
@@ -204,7 +208,7 @@ async function runAudioSearch(sock, chatId, query, m, opts = {}) {
             return false;
         }
 
-        pendingAudio.set(chatId, {
+        pendingAudio.set(key, {
             phase: "list",
             query,
             results: candidates.map((v) => ({
@@ -233,7 +237,7 @@ async function runAudioSearch(sock, chatId, query, m, opts = {}) {
         );
         return true;
     } catch (err) {
-        pendingAudio.delete(chatId);
+        pendingAudio.delete(key);
         console.error("[AudioPicker] search failed:", err.message);
         return false; // engine falls back to the legacy single-shot chain
     }

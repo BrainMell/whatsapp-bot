@@ -398,20 +398,21 @@ function touchSession(s) {
     s.timestamp = Date.now();
 }
 
-function armAutoClear(chatId) {
+function armAutoClear(key) {
     setTimeout(() => {
-        const s = pendingProfiles.get(chatId);
+        const s = pendingProfiles.get(key);
         if (s && Date.now() - s.timestamp >= SELECTION_TIMEOUT_MS - 1000) {
-            pendingProfiles.delete(chatId);
+            pendingProfiles.delete(key);
         }
     }, SELECTION_TIMEOUT_MS);
 }
 
-function hasPendingSelection(chatId) {
-    const s = pendingProfiles.get(chatId);
+function hasPendingSelection(chatId, owner) {
+    const key = owner ? `${chatId}|${owner}` : chatId;
+    const s = pendingProfiles.get(key);
     if (!s) return false;
     if (Date.now() - s.timestamp > SELECTION_TIMEOUT_MS) {
-        pendingProfiles.delete(chatId);
+        pendingProfiles.delete(key);
         return false;
     }
     return true;
@@ -439,12 +440,13 @@ function profileCardResult(profile, session) {
  * Numeric reply router for profile sessions.
  * @returns {Promise<Object|null>} null when no pending session
  */
-async function handleProfileSelection(chatId, selection) {
-    const session = pendingProfiles.get(chatId);
+async function handleProfileSelection(chatId, selection, owner) {
+    const key = owner ? `${chatId}|${owner}` : chatId;
+    const session = pendingProfiles.get(key);
     if (!session) return null;
 
     if (Date.now() - session.timestamp > SELECTION_TIMEOUT_MS) {
-        pendingProfiles.delete(chatId);
+        pendingProfiles.delete(key);
         return { success: false, error: "Selection timed out — search again!" };
     }
     touchSession(session);
@@ -493,6 +495,8 @@ async function handleProfileSelection(chatId, selection) {
  */
 async function runCharProfileCommand(ctx) {
     const { sock, chatId, msgKey, botMarker } = ctx;
+    const owner = ctx.owner;
+    const key = owner ? `${chatId}|${owner}` : chatId;
     const react = (t) => sock.sendMessage(chatId, { react: { text: t, key: msgKey } }).catch(() => {});
 
     const raw = String(ctx.raw || "").trim();
@@ -512,8 +516,8 @@ async function runCharProfileCommand(ctx) {
     }
 
     // arm a searching session FIRST (buffer early numbers, powerscale-style)
-    pendingProfiles.set(chatId, { phase: "searching", raw, timestamp: Date.now() });
-    armAutoClear(chatId);
+    pendingProfiles.set(key, { phase: "searching", raw, timestamp: Date.now() });
+    armAutoClear(key);
 
     await react("🔍");
     await sock.sendMessage(chatId, {
@@ -538,13 +542,13 @@ async function runCharProfileCommand(ctx) {
         }
     } catch (e) {
         console.error("[CharProfile] detect failed:", e.message);
-        pendingProfiles.delete(chatId);
+        pendingProfiles.delete(key);
         await react("❌");
         return sock.sendMessage(chatId, { text: `${botMarker}❌ Fandom lookup failed — try again in a moment.` });
     }
 
     if (!candidates.length) {
-        pendingProfiles.delete(chatId);
+        pendingProfiles.delete(key);
         await react("❌");
         return sock.sendMessage(chatId, {
             text: `${botMarker}❌ Couldn't find *${raw.slice(0, 40)}* on any major Fandom wiki.\n_Try pinning the franchise: *charprofile naruto itachi*_`,
@@ -555,7 +559,7 @@ async function runCharProfileCommand(ctx) {
         const chosen = candidates[n - 1];
         const profile = await parseProfile(chosen.wiki, chosen.title).catch(() => null);
         if (!profile) return null;
-        const session = pendingProfiles.get(chatId);
+        const session = pendingProfiles.get(key);
         if (session) {
             session.phase = "view";
             session.candidates = candidates;
@@ -563,14 +567,14 @@ async function runCharProfileCommand(ctx) {
             session.pickedId = n;
             session.timestamp = Date.now();
         } else {
-            pendingProfiles.set(chatId, {
+            pendingProfiles.set(key, {
                 phase: "view",
                 candidates,
                 profile,
                 pickedId: n,
                 timestamp: Date.now(),
             });
-            armAutoClear(chatId);
+            armAutoClear(key);
         }
         return profileCardResult(profile, session);
     };
@@ -588,14 +592,14 @@ async function runCharProfileCommand(ctx) {
     }
 
     // ambiguous -> numbered list (numbers keep working via engine hook)
-    const session = pendingProfiles.get(chatId);
+    const session = pendingProfiles.get(key);
     if (session) {
         session.phase = "pick";
         session.candidates = candidates;
         session.timestamp = Date.now();
     } else {
-        pendingProfiles.set(chatId, { phase: "pick", candidates, timestamp: Date.now() });
-        armAutoClear(chatId);
+        pendingProfiles.set(key, { phase: "pick", candidates, timestamp: Date.now() });
+        armAutoClear(key);
     }
 
     // a number typed mid-search applies instantly (powerscale race pattern)
