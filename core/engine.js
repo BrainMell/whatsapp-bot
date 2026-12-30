@@ -2564,18 +2564,27 @@ async function startBot(configInstance) {
           imgCount = Math.min(10, Math.max(1, parseInt(cm[1], 10)));
           imgQuery = cm[2].trim();
         }
-        const data = await goService.searchPinterest(imgQuery, imgCount);
+        const data = await goService.searchPinterest(imgQuery, Math.min(30, imgCount * 3));
         const images = data.images || [];
         console.log(`🔍 [img] "${imgQuery}" x${imgCount} -> ${images.length} result(s)`);
         if (!images.length)
           return await sock.sendMessage(chatId, {
             text: BOT_MARKER + "❌ No results found.",
           });
-        for (const img of images.slice(0, imgCount)) {
-          // 💡 FIX: route through sendImageSafe (passes jpegThumbnail to
-          // skip Baileys' sharp/jimp thumbnail generation, has fallbacks)
-          await sendImageSafe(sock, chatId, img, "", m);
+        let sentCount = 0;
+        for (const img of images) {
+          if (sentCount >= imgCount) break;
+          try {
+            await sendImageSafe(sock, chatId, img, "", m);
+            sentCount++;
+          } catch (sendErr) {
+            console.warn(`🔍 [img] skipped unsendable image: ${sendErr.message}`);
+          }
         }
+        if (!sentCount)
+          return await sock.sendMessage(chatId, {
+            text: BOT_MARKER + "❌ Found results but none could be downloaded. Try again.",
+          });
         await sock.sendMessage(chatId, { react: { text: "✅", key: m.key } });
       } catch (err) {
         console.error("Pinterest Command Error:", err.message);

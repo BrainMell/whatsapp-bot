@@ -1142,8 +1142,17 @@ class GoImageService {
   // before we trust them. Decoy sets echo nothing and get rejected; an
   // honest "no results" beats a confidently wrong image.
   static _sigTokens(query) {
-    const STOP = new Set(["that","with","from","this","anime","wallpaper","wallpapers","picture","pictures","image","images","photo","photos","pic","pics","official","video","hd","full","free","download","background","backgrounds","art","fanart","phone","desktop","iphone","android"]);
-    return String(query || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !STOP.has(w));
+    const STOP = new Set(["the","and","for","that","with","from","this","anime","wallpaper","wallpapers","picture","pictures","image","images","photo","photos","pic","pics","official","video","hd","full","free","download","background","backgrounds","art","fanart","phone","desktop","iphone","android"]);
+    return String(query || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w));
+  }
+
+  static _pick(list, n) {
+    const pool = list.slice(0, Math.max(n, Math.min(list.length, n * 3)));
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, n);
   }
 
   static _hitsIn(text, tokens) {
@@ -1284,7 +1293,8 @@ class GoImageService {
         const good = tiles.filter((t) => this.constructor._hitsIn(t.url + " " + t.title, tokens) >= need);
         if (good.length) {
           console.log(`[GoService] image search (bing a${attempt}): ${good.length}/${tiles.length} passed gate for "${q.slice(0, 60)}"`);
-          return { images: good.slice(0, n).map((t) => t.url), count: Math.min(n, good.length) };
+          const picked = this.constructor._pick(good.map((t) => t.url), n);
+          return { images: picked, count: picked.length };
         }
         console.log(`[GoService] bing a${attempt}: ${tiles.length} tiles, 0 passed gate for "${q.slice(0, 60)}" — ${attempt === 0 ? "retrying with fresh jar" : "next source"}`);
       } catch (e) {
@@ -1297,7 +1307,8 @@ class GoImageService {
       const urls = await this._anilistImages(q, n, tokens);
       if (urls.length) {
         console.log(`[GoService] image search (anilist): ${urls.length} results for "${q.slice(0, 60)}"`);
-        return { images: urls.slice(0, n), count: Math.min(n, urls.length) };
+        const picked = this.constructor._pick(urls, n);
+        return { images: picked, count: picked.length };
       }
     } catch (e) {
       console.error("[GoService] anilist search failed:", e.message);
@@ -1315,7 +1326,8 @@ class GoImageService {
         .filter((it) => this.constructor._hitsIn((it.title || "") + " " + it.url, tokens) >= need);
       if (good.length) {
         console.log(`[GoService] image search (openverse): ${good.length} results for "${q.slice(0, 60)}"`);
-        return { images: good.slice(0, n).map((it) => it.url), count: Math.min(n, good.length) };
+        const picked = this.constructor._pick(good.map((it) => it.url), n);
+        return { images: picked, count: picked.length };
       }
     } catch (e) {
       console.error("[GoService] openverse search failed:", e.message);
@@ -1329,7 +1341,8 @@ class GoImageService {
       const good = images.filter((u) => this.constructor._hitsIn(String(u || ""), tokens) >= need);
       if (good.length) {
         console.log(`[GoService] image search (go-scrape): ${good.length} results for "${q.slice(0, 60)}"`);
-        return { images: good.slice(0, n), count: Math.min(n, good.length) };
+        const picked = this.constructor._pick(good, n);
+        return { images: picked, count: picked.length };
       }
     } catch (error) {
       console.error("GoService Pinterest Error:", error.message);
