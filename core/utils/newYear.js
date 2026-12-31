@@ -41,9 +41,13 @@ function save() {
 
 function slots() {
   const out = [];
-  for (let t = NG_MID - 3 * SLOT_MS; t < GH_MID; t += SLOT_MS) {
+  const lastStretch = GH_MID - SLOT_MS;
+  for (let t = NG_MID - 3 * SLOT_MS; t < lastStretch; t += SLOT_MS) {
     if (t === NG_MID) out.push({ id: 'ng-final', at: t, kind: 'ng' });
-    else out.push({ id: 'cd-' + t, at: t, kind: 'count' });
+    else out.push({ id: 'cd-' + t, at: t, kind: 'count', window: WINDOW_MS });
+  }
+  for (let t = lastStretch; t < GH_MID; t += 60000) {
+    out.push({ id: 'cd-' + t, at: t, kind: 'count', window: 45000, tag: t === lastStretch });
   }
   out.push({ id: 'gh-final', at: GH_MID, kind: 'gh' });
   return out;
@@ -298,11 +302,23 @@ async function sendSlot(slot) {
   const caption = (env.marker || '') + captionFor(slot.kind, slot.kind === 'count' ? startAt : Math.max(slot.at, Date.now()));
   for (const g of groups) {
     try {
-      await sock.sendMessage(g, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption, mentions: await everyone(sock, g) });
+      await sock.sendMessage(g, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption, ...(slot.tag === false ? {} : { mentions: await everyone(sock, g) }) });
     } catch (e) {
       console.error('[newYear] send failed for', g, e.message);
     }
     await new Promise((r) => setTimeout(r, 1500));
+  }
+  if (slot.kind === 'gh') {
+    let sticker = null;
+    try { sticker = fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'newyear', 'howl.webp')); } catch (e) { console.error('[newYear] sticker missing:', e.message); }
+    if (sticker) {
+      for (const g of groups) {
+        for (let i = 0; i < 20; i++) {
+          try { await sock.sendMessage(g, { sticker }); } catch (e) { console.error('[newYear] sticker failed:', e.message); break; }
+          await new Promise((r) => setTimeout(r, 900));
+        }
+      }
+    }
   }
 }
 
@@ -314,7 +330,7 @@ async function tick() {
     const now = Date.now();
     for (const slot of slots()) {
       if (st.sent[slot.id]) continue;
-      if (now < slot.at || now >= slot.at + WINDOW_MS) continue;
+      if (now < slot.at || now >= slot.at + (slot.window || WINDOW_MS)) continue;
       st.sent[slot.id] = true;
       save();
       console.log('🎆 [newYear] firing', slot.id);
