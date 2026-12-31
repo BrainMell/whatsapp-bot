@@ -42,14 +42,10 @@ function save() {
 
 function slots() {
   const out = [];
-  const lastStretch = GH_MID - LAST_MS;
-  for (let t = NG_MID - 12 * SLOT_MS; t < lastStretch; t += SLOT_MS) {
-    if (t === NG_MID) out.push({ id: 'ng-final', at: t, kind: 'ng' });
-    else out.push({ id: 'cd-' + t, at: t, kind: 'count', window: WINDOW_MS });
+  for (let t = NG_MID - 12 * SLOT_MS; t < NG_MID; t += SLOT_MS) {
+    out.push({ id: 'cd-' + t, at: t, kind: 'count', window: WINDOW_MS });
   }
-  for (let t = lastStretch; t < GH_MID; t += 60000) {
-    out.push({ id: 'cd-' + t, at: t, kind: 'count', window: 45000, tag: t === lastStretch });
-  }
+  out.push({ id: 'ng-final', at: NG_MID, kind: 'ng' });
   out.push({ id: 'gh-final', at: GH_MID, kind: 'gh' });
   return out;
 }
@@ -380,7 +376,7 @@ async function handle({ chatId, args, reply, sock, marker }) {
     if (!st.groups.includes(chatId)) st.groups.push(chatId);
     save();
     await reply(`🎆 New Year countdown is *ON* for this group.\nA countdown GIF every 5 minutes until midnight, then happy-new-year messages for Nigeria (${new Date(NG_MID).toISOString().slice(11, 16)} UTC) and Ghana (00:00 UTC).`);
-    if (Date.now() < GH_MID) {
+    if (Date.now() < NG_MID) {
       const startAt = Date.now() + 2500;
       const buf = await render('count', startAt);
       console.log('[newYear] rendered', buf.length, 'bytes');
