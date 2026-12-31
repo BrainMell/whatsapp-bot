@@ -308,7 +308,7 @@ async function sendSlot(slot) {
     }
     await new Promise((r) => setTimeout(r, 1500));
   }
-  if (slot.kind === 'gh') {
+  if (slot.kind === 'gh' || slot.kind === 'ng') {
     let sticker = null;
     try { sticker = fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'newyear', 'howl.webp')); } catch (e) { console.error('[newYear] sticker missing:', e.message); }
     if (sticker) {
