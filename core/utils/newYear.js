@@ -311,10 +311,19 @@ async function sendSlot(slot) {
   if (slot.kind === 'gh' || slot.kind === 'ng') {
     let sticker = null;
     try { sticker = fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'newyear', 'howl.webp')); } catch (e) { console.error('[newYear] sticker missing:', e.message); }
+    let ogg = null;
+    try { ogg = fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'newyear', 'howl.ogg')); } catch (e) {}
     if (sticker) {
       for (const g of groups) {
         for (let i = 0; i < 20; i++) {
-          try { await sock.sendMessage(g, { sticker }); } catch (e) { console.error('[newYear] sticker failed:', e.message); break; }
+          try {
+            if (ogg) {
+              try { await require('./soundSticker').send(sock, g, sticker, ogg, {}); }
+              catch (e) { await sock.sendMessage(g, { sticker }); }
+            } else {
+              await sock.sendMessage(g, { sticker });
+            }
+          } catch (e) { console.error('[newYear] sticker failed:', e.message); break; }
           await new Promise((r) => setTimeout(r, 900));
         }
       }
