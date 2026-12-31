@@ -292,6 +292,18 @@ async function everyone(sock, chatId) {
   }
 }
 
+async function sendVid(sock, jid, content) {
+  let last;
+  for (let i = 0; i < 3; i++) {
+    try { return await sock.sendMessage(jid, content); } catch (e) {
+      last = e;
+      console.error('[newYear] video send attempt', i + 1, 'failed:', e.message);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  throw last;
+}
+
 async function sendSlot(slot) {
   const st = load();
   const groups = st.groups.slice();
@@ -303,7 +315,7 @@ async function sendSlot(slot) {
   const caption = (env.marker || '') + captionFor(slot.kind, slot.kind === 'count' ? startAt : Math.max(slot.at, Date.now()));
   for (const g of groups) {
     try {
-      await sock.sendMessage(g, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption, ...(slot.tag === false ? {} : { mentions: await everyone(sock, g) }) });
+      await sendVid(sock, g, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption, ...(slot.tag === false ? {} : { mentions: await everyone(sock, g) }) });
     } catch (e) {
       console.error('[newYear] send failed for', g, e.message);
     }
@@ -371,7 +383,8 @@ async function handle({ chatId, args, reply, sock, marker }) {
     if (Date.now() < GH_MID) {
       const startAt = Date.now() + 2500;
       const buf = await render('count', startAt);
-      await sock.sendMessage(chatId, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption: marker + captionFor('count', startAt), mentions: await everyone(sock, chatId) });
+      console.log('[newYear] rendered', buf.length, 'bytes');
+      await sendVid(sock, chatId, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption: marker + captionFor('count', startAt), mentions: await everyone(sock, chatId) });
     }
     return;
   }
@@ -385,7 +398,7 @@ async function handle({ chatId, args, reply, sock, marker }) {
     await reply('🎬 rendering a preview...');
     const startAt = Date.now() + 2500;
     const buf = await render(kind, startAt);
-    return sock.sendMessage(chatId, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption: marker + captionFor(kind, kind === 'count' ? startAt : Date.now()), mentions: await everyone(sock, chatId) });
+    return sendVid(sock, chatId, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption: marker + captionFor(kind, kind === 'count' ? startAt : Date.now()), mentions: await everyone(sock, chatId) });
   }
   const next = slots().find((s) => s.at + WINDOW_MS > Date.now() && !st.sent[s.id]);
   return reply([
