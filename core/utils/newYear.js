@@ -8,8 +8,9 @@ const FILE = path.resolve(process.cwd(), 'temp', 'newyear.json');
 const YEAR = new Date().getUTCFullYear() + 1;
 const GH_MID = Date.UTC(YEAR, 0, 1, 0, 0, 0);
 const NG_MID = GH_MID - 3600000;
-const SLOT_MS = 20 * 60000;
-const WINDOW_MS = 8 * 60000;
+const SLOT_MS = 5 * 60000;
+const LAST_MS = 20 * 60000;
+const WINDOW_MS = 2 * 60000;
 const W = 480;
 const H = 480;
 const FPS = 10;
@@ -41,8 +42,8 @@ function save() {
 
 function slots() {
   const out = [];
-  const lastStretch = GH_MID - SLOT_MS;
-  for (let t = NG_MID - 3 * SLOT_MS; t < lastStretch; t += SLOT_MS) {
+  const lastStretch = GH_MID - LAST_MS;
+  for (let t = NG_MID - 12 * SLOT_MS; t < lastStretch; t += SLOT_MS) {
     if (t === NG_MID) out.push({ id: 'ng-final', at: t, kind: 'ng' });
     else out.push({ id: 'cd-' + t, at: t, kind: 'count', window: WINDOW_MS });
   }
@@ -366,7 +367,7 @@ async function handle({ chatId, args, reply, sock, marker }) {
   if (a === 'on') {
     if (!st.groups.includes(chatId)) st.groups.push(chatId);
     save();
-    await reply(`🎆 New Year countdown is *ON* for this group.\nA countdown GIF every 20 minutes until midnight, then happy-new-year messages for Nigeria (${new Date(NG_MID).toISOString().slice(11, 16)} UTC) and Ghana (00:00 UTC).`);
+    await reply(`🎆 New Year countdown is *ON* for this group.\nA countdown GIF every 5 minutes until midnight, then happy-new-year messages for Nigeria (${new Date(NG_MID).toISOString().slice(11, 16)} UTC) and Ghana (00:00 UTC).`);
     if (Date.now() < GH_MID) {
       const startAt = Date.now() + 2500;
       const buf = await render('count', startAt);
