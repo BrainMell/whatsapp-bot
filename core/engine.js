@@ -8624,6 +8624,12 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
               // DB loads still happen later via cardSystem.init() below.
               try { cardSystem.bindSocket(sock); } catch (e) { /* best-effort */ }
               try {
+                require("./utils/newYear").init({
+                  getSock: () => sock,
+                  get marker() { return BOT_MARKER; },
+                });
+              } catch (e) { /* best-effort */ }
+              try {
                 require("./utils/inactivePrune").init({
                   getSock: () => sock,
                   getMetadata: (gid) => sock.groupMetadata(gid).catch(() => null),
@@ -26830,6 +26836,29 @@ _Those already below are not pulled out by the closing - only entry is gated._`;
                       });
                       const mentions = sorted.map((u) => u.userId);
                       await sock.sendMessage(chatId, { text, mentions });
+                      return;
+                    }
+
+                    if (
+                      lowerTxt === `${botConfig.getPrefix().toLowerCase()} newyear` ||
+                      lowerTxt.startsWith(`${botConfig.getPrefix().toLowerCase()} newyear `)
+                    ) {
+                      if (!isGroupChat) {
+                        await sock.sendMessage(chatId, { text: BOT_MARKER + "This command only works in groups." });
+                        return;
+                      }
+                      if (!canUseAdminCommands) {
+                        return await sock.sendMessage(chatId, { text: BOT_MARKER + "🔒 Admins only." });
+                      }
+                      try {
+                        const _nyArgs = lowerTxt.split(/\s+/).slice(2);
+                        await require("./utils/newYear").handle({
+                          chatId, args: _nyArgs, sock, marker: BOT_MARKER,
+                          reply: (tx) => sock.sendMessage(chatId, { text: BOT_MARKER + tx }),
+                        });
+                      } catch (err) {
+                        await sock.sendMessage(chatId, { text: BOT_MARKER + `❌ New Year command failed: ${err.message}` });
+                      }
                       return;
                     }
 
