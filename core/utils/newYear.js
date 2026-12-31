@@ -278,6 +278,15 @@ function captionFor(kind, now) {
   return lines.join('\n');
 }
 
+async function everyone(sock, chatId) {
+  try {
+    const meta = await sock.groupMetadata(chatId);
+    return (meta.participants || []).map((p) => p.id).filter(Boolean);
+  } catch (e) {
+    return [];
+  }
+}
+
 async function sendSlot(slot) {
   const st = load();
   const groups = st.groups.slice();
@@ -289,7 +298,7 @@ async function sendSlot(slot) {
   const caption = (env.marker || '') + captionFor(slot.kind, slot.kind === 'count' ? startAt : Math.max(slot.at, Date.now()));
   for (const g of groups) {
     try {
-      await sock.sendMessage(g, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption });
+      await sock.sendMessage(g, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption, mentions: await everyone(sock, g) });
     } catch (e) {
       console.error('[newYear] send failed for', g, e.message);
     }
@@ -336,7 +345,7 @@ async function handle({ chatId, args, reply, sock, marker }) {
     if (Date.now() < GH_MID) {
       const startAt = Date.now() + 2500;
       const buf = await render('count', startAt);
-      await sock.sendMessage(chatId, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption: marker + captionFor('count', startAt) });
+      await sock.sendMessage(chatId, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption: marker + captionFor('count', startAt), mentions: await everyone(sock, chatId) });
     }
     return;
   }
@@ -350,7 +359,7 @@ async function handle({ chatId, args, reply, sock, marker }) {
     await reply('🎬 rendering a preview...');
     const startAt = Date.now() + 2500;
     const buf = await render(kind, startAt);
-    return sock.sendMessage(chatId, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption: marker + captionFor(kind, kind === 'count' ? startAt : Date.now()) });
+    return sock.sendMessage(chatId, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption: marker + captionFor(kind, kind === 'count' ? startAt : Date.now()), mentions: await everyone(sock, chatId) });
   }
   const next = slots().find((s) => s.at + WINDOW_MS > Date.now() && !st.sent[s.id]);
   return reply([
