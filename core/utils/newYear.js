@@ -332,7 +332,13 @@ async function handle({ chatId, args, reply, sock, marker }) {
   if (a === 'on') {
     if (!st.groups.includes(chatId)) st.groups.push(chatId);
     save();
-    return reply(`🎆 New Year countdown is *ON* for this group.\nA countdown GIF every 20 minutes until midnight, then happy-new-year messages for Nigeria (${new Date(NG_MID).toISOString().slice(11, 16)} UTC) and Ghana (00:00 UTC).`);
+    await reply(`🎆 New Year countdown is *ON* for this group.\nA countdown GIF every 20 minutes until midnight, then happy-new-year messages for Nigeria (${new Date(NG_MID).toISOString().slice(11, 16)} UTC) and Ghana (00:00 UTC).`);
+    if (Date.now() < GH_MID) {
+      const startAt = Date.now() + 2500;
+      const buf = await render('count', startAt);
+      await sock.sendMessage(chatId, { video: buf, mimetype: 'video/mp4', gifPlayback: true, caption: marker + captionFor('count', startAt) });
+    }
+    return;
   }
   if (a === 'off') {
     st.groups = st.groups.filter((g) => g !== chatId);
