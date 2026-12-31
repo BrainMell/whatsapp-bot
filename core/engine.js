@@ -1724,6 +1724,16 @@ async function buildThumbnail(imgBuffer) {
       if (imgBuffer.slice(4, 8).toString("latin1") === "ftyp") {
         return await videoFirstFrameThumb(imgBuffer);
       }
+      // 💡 FIX 2026-12-25 (owner: "thumbnail white blank"): webp CAN be decoded — just not by jimp. Hand RIFF/WEBP
+      // buffers to the sharp worker (normalize -> opaque jpeg) and build the REAL preview from that instead of
+      // stamping the 24x24 light-gray placeholder that reads as a white blank bubble.
+      if (imgBuffer.length > 12 && imgBuffer.slice(0, 4).toString("latin1") === "RIFF" && imgBuffer.slice(8, 12).toString("latin1") === "WEBP") {
+        try {
+          const conv = await require("./utils/sharpChild").runJob("normalize", imgBuffer, { canvas: 320 });
+          const cb = conv && conv.buf ? Buffer.from(conv.buf) : null;
+          if (cb && cb.length > 100) return await buildThumbnail(cb);
+        } catch (_) { /* worker down / rejected — placeholder below */ }
+      }
       return FALLBACK_THUMB;
     }
     const bkey = _bufThumbKey(imgBuffer);
@@ -2448,18 +2458,39 @@ async function startBot(configInstance) {
       }
     }
 
-    async function handleAudioCommand(sock, chatId, query, m) {
+    async function handleAudioCommand(sock, chatId, query, m, opts = {}) {
       await sock.sendMessage(chatId, { react: { text: "🎵", key: m.key } });
       try {
         console.log(`[Audio] Query: "${query}" | sender=${chatId}`);
-        const data = await goService.getAudioInfo(query);
+        let data = await goService.getAudioInfo(query);
         // 💡 FIX (tester issue 5268cb): distinguish "the service is down"
         // from "nothing matched" so testers stop seeing one vague message.
         if (data && data.error === 'service_unreachable') {
           console.error(`[Audio] Service unreachable for "${query}": ${data.detail}`);
-          return await sock.sendMessage(chatId, {
-            text: BOT_MARKER + "🎧 The music service is unreachable right now. It's usually back in a few minutes - please try again.",
-          });
+          // 💡 FIX 2026-12-30 (owner voice note: music search "never brings
+          // the results"): pick lists hand the engine a YouTube watch URL and
+          // the Go service's yt branch is cookie-walled — URL-mode 500s after
+          // ~50s while QUERY-mode still works via SoundCloud/Saavn (verified
+          // live). List picks carry fallbackQuery ("<artist> <title>") —
+          // retry once in query mode before giving up.
+          if (opts && opts.fallbackQuery && opts.fallbackQuery !== query) {
+            try {
+              console.log(`[Audio] URL-mode failed — retrying query-mode with "${opts.fallbackQuery}"`);
+              const retryData = await goService.getAudioInfo(opts.fallbackQuery);
+              if (retryData && !retryData.error && retryData.metadata && retryData.audioURL) {
+                data = retryData;
+                query = opts.fallbackQuery;
+                console.log(`[Audio] fallback query recovered the pick — continuing with query-mode result`);
+              }
+            } catch (retryErr) {
+              console.error(`[Audio] fallbackQuery retry failed: ${retryErr.message}`);
+            }
+          }
+          if (data && data.error === 'service_unreachable') {
+            return await sock.sendMessage(chatId, {
+              text: BOT_MARKER + "🎧 The music service is unreachable right now. It's usually back in a few minutes - please try again.",
+            });
+          }
         }
         if (!data || !data.metadata || !data.audioURL) {
           console.error(`[Audio] No results for "${query}"`);
@@ -8435,6 +8466,102 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                 error: null,
               });
               global._connectOpenAt = Date.now(); // ⏳ offline-backlog skip window anchor (re-armed every reconnect)
+              // ── 📨 OMNIVERSE BATCH INVITE v2.1 (reentrancy-safe, per-send ledger) ───
+              if (!global._omniV2Armed) {
+                global._omniV2Armed = true;
+                const _v2fs = require("fs"), _v2path = require("path");
+                const _v2Dir = _v2path.join(process.cwd(), "instances", String(BOT_ID || "Subaru"));
+                const _v2Read = (f, fb) => { try { return JSON.parse(_v2fs.readFileSync(_v2path.join(_v2Dir, f), "utf8")); } catch (_) { return fb; } };
+                const _v2Write = (f, o) => { try { _v2fs.writeFileSync(_v2path.join(_v2Dir, f), JSON.stringify(o, null, 1)); } catch (_) {} };
+                const _v2Cfg = { batch: 6, innerGapMs: 5000, gapMinMs: 120000, gapJitterMs: 60000, tickMs: 20000, stableMs: 60000, maxPerHour: 30,
+                  gcCode: "JNQBlgPaQTF3ABUOzys3Ye" };
+                let _v2Next = Date.now() + 90000;
+                let _v2Gcid = null, _v2Photo = null, _v2PhotoAt = 0, _v2JoinedTried = false, _v2Busy = false;
+                let _v2Hour = [];
+                const _v2Sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+                const _v2Perm = (m) => /not in whatsapp|invalid recipient|item-not-found|404|not-registered/i.test(m);
+                setInterval(async () => {
+                  if (_v2Busy) return;
+                  if (!_v2fs.existsSync(_v2path.join(_v2Dir, "omni_invite_v2.enabled"))) return;
+                  _v2Busy = true;
+                  try {
+                    const _q = _v2Read("omni_invite_queue.json", null);
+                    if (!_q || !Array.isArray(_q.targets) || !_q.targets.length) return;
+                    const _led = _v2Read("omni_invite_ledger.json", { sent: {}, errors: {} });
+                    const _st = _v2Read("omni_invite_status.json", {});
+                    const _self = (() => { try { return String((sock.user && sock.user.id) || "").split(":")[0].split("@")[0]; } catch (_) { return ""; } })();
+                    const _pending = _q.targets.filter((t) => !_led.sent[t] && !_led.errors[t]
+                      && String(t).endsWith("@s.whatsapp.net") && (!_self || !String(t).startsWith(_self)));
+                    const _now = Date.now();
+                    if (!_pending.length) {
+                      if (_st.phase !== "done") {
+                        _v2Write("omni_invite_status.json", { phase: "done", sent: Object.keys(_led.sent).length, errors: Object.keys(_led.errors).length, finishedAt: new Date().toISOString() });
+                        console.log("✅ [InviteV2] ALL members covered (sent " + Object.keys(_led.sent).length + ")");
+                      }
+                      return;
+                    }
+                    // stability gate: connected for a while, not just-reconnected
+                    const _openAt = global._connectOpenAt || 0;
+                    if (!_self || _now - _openAt < _v2Cfg.stableMs) {
+                      _v2Write("omni_invite_status.json", { phase: "running", waiting: true, reason: "stabilizing", remaining: _pending.length, sent: Object.keys(_led.sent).length, photo: !!_v2Photo });
+                      return;
+                    }
+                    // join the real gc once, grab its photo so every DM shows the gc image
+                    if (!_v2JoinedTried) {
+                      _v2JoinedTried = true;
+                      try { const _g = await sock.groupAcceptInvite(_v2Cfg.gcCode); _v2Gcid = (_g && (_g.id || _g)) || null;
+                        console.log("📨 [InviteV2] joined real gc -> " + String(_v2Gcid).slice(0, 40));
+                      } catch (_e) {
+                        try { const _gi = await sock.groupGetInviteInfo(_v2Cfg.gcCode); _v2Gcid = (_gi && _gi.id ? _gi.id + "@g.us" : null);
+                          console.log("📨 [InviteV2] already member, gcid from invite info");
+                        } catch (_e2) { console.log("📨 [InviteV2] gc join/info failed: " + String(_e2 && _e2.message).slice(0, 80)); }
+                      }
+                    }
+                    if (_v2Gcid && (!_v2Photo || Date.now() - _v2PhotoAt > 21600000)) {
+                      try {
+                        const _pu = await sock.profilePictureUrl(_v2Gcid, "image");
+                        const _pb = await require("axios").get(_pu, { responseType: "arraybuffer", timeout: 20000 });
+                        _v2Photo = Buffer.from(_pb.data); _v2PhotoAt = Date.now();
+                        _v2fs.writeFileSync(_v2path.join(_v2Dir, "newgc_photo.jpg"), _v2Photo);
+                        console.log("💼 [InviteV2] gc photo loaded " + _v2Photo.length + "b - will embed in every invite");
+                      } catch (_e) { _v2Photo = null; console.log("💼 [InviteV2] no gc photo (" + String(_e && _e.message).slice(0, 60) + ") - text-only fallback"); }
+                    }
+                    const _paused = _st.pausedUntil && _now < _st.pausedUntil;
+                    _v2Hour = _v2Hour.filter((t) => _now - t < 3600000);
+                    if (_paused || _now < _v2Next || _v2Hour.length >= _v2Cfg.maxPerHour) {
+                      _v2Write("omni_invite_status.json", { phase: "running", waiting: true, remaining: _pending.length, sent: Object.keys(_led.sent).length, errors: Object.keys(_led.errors).length, photo: !!_v2Photo, nextBatchAt: new Date(Math.max(_v2Next, _st.pausedUntil || 0)).toISOString() });
+                      return;
+                    }
+                    const _batch = _pending.slice(0, _v2Cfg.batch);
+                    let _ok = 0, _perm = 0, _transient = 0;
+                    for (const _t of _batch) {
+                      try {
+                        const _payload = _v2Photo ? { image: _v2Photo, caption: String(_q.message) } : { text: String(_q.message) };
+                        await sock.sendMessage(_t, _payload);
+                        _led.sent[_t] = new Date().toISOString(); _ok++; _v2Hour.push(Date.now());
+                        _v2Write("omni_invite_ledger.json", _led);   // per-send save: dedup survives crashes
+                      } catch (_e) {
+                        const _m = String(_e && _e.message);
+                        if (_v2Perm(_m)) { _led.errors[_t] = _m.slice(0, 140); _perm++; _v2Write("omni_invite_ledger.json", _led); }
+                        else { _transient++; console.log("📨 [InviteV2] transient (" + _m.slice(0, 50) + ") - aborting batch, retry later"); break; }
+                      }
+                      await _v2Sleep(_v2Cfg.innerGapMs + Math.floor(Math.random() * 2000));
+                    }
+                    _v2Write("omni_invite_ledger.json", _led);
+                    console.log("📨 [InviteV2] batch done +" + _ok + " perm-" + _perm + " transient-" + _transient + " | total sent " + Object.keys(_led.sent).length + "/" + _q.targets.length);
+                    if (_transient > 0) {
+                      _v2Write("omni_invite_status.json", { phase: "running", pausedUntil: Date.now() + 300000, remaining: _pending.length - _ok, sent: Object.keys(_led.sent).length, errors: Object.keys(_led.errors).length, photo: !!_v2Photo, lastTransient: true });
+                    } else {
+                      _v2Next = Date.now() + _v2Cfg.gapMinMs + Math.floor(Math.random() * _v2Cfg.gapJitterMs);
+                      _v2Write("omni_invite_status.json", { phase: "running", remaining: _pending.length - _ok, sent: Object.keys(_led.sent).length, errors: Object.keys(_led.errors).length, photo: !!_v2Photo, nextBatchAt: new Date(_v2Next).toISOString() });
+                    }
+                  } catch (_e) {
+                    console.log("📨 [InviteV2] tick error: " + String(_e && _e.message).slice(0, 90));
+                  } finally {
+                    _v2Busy = false;
+                  }
+                }, _v2Cfg.tickMs);
+              }
               console.log(`✅ [${BOT_ID}] WhatsApp connected (open).`);
               isRekeying = false; // BOT IS STABLE
               // 🎅 XMAS PFP (owner 2026-12-05): align the bot's profile picture
@@ -8546,6 +8673,8 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       const _b = content.image;
                       if (_b[0] === 0x89 && _b[1] === 0x50 && _b[2] === 0x4E && _b[3] === 0x47) content.mimetype = 'image/png';
                       else if (_b[0] === 0xFF && _b[1] === 0xD8 && _b[2] === 0xFF) content.mimetype = 'image/jpeg';
+                      else if (_b.length > 12 && _b.slice(0, 4).toString("latin1") === "RIFF" && _b.slice(8, 12).toString("latin1") === "WEBP") content.mimetype = "image/webp";
+
                     }
                     if (content && (content.image || content.video) && !content.width && !content.height) {
                       const mediaDims = require("./utils/mediaDims").fromSource(content.image || content.video);
@@ -11393,6 +11522,34 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                     });
                   }
 
+                  // 📬 INVITE PROGRESS command (".invites" / "<prefix>invites") - reads ledger directly
+                  /* OMNI_INVITE_STATUS_CMD_V1 */
+                  {
+                    const _ivTxt = String(txt || "").replace(/[*~]/g, "").trim().toLowerCase();
+                    const _ivPfx = String(botConfig.getPrefix() || ".").toLowerCase().trim();
+                    const _ivHit = _ivTxt === "invites" || _ivTxt === _ivPfx + "invites" || _ivTxt === (_ivPfx + " invites").trim() || _ivTxt === ".invites";
+                    if (_ivHit) {
+                      const _ivFs = require("fs"), _ivPath = require("path");
+                      const _ivDir = _ivPath.join(process.cwd(), "instances", String(BOT_ID || "Subaru"));
+                      const _ivRead = (f, fb) => { try { return JSON.parse(_ivFs.readFileSync(_ivPath.join(_ivDir, f), "utf8")); } catch (_) { return fb; } };
+                      const _led = _ivRead("omni_invite_ledger.json", { sent: {}, errors: {} });
+                      const _q = _ivRead("omni_invite_queue.json", { targets: [] });
+                      const _st = _ivRead("omni_invite_status.json", {});
+                      const _on = _ivFs.existsSync(_ivPath.join(_ivDir, "omni_invite_v2.enabled"));
+                      const _sent = Object.keys(_led.sent || {}).length;
+                      const _err = Object.keys(_led.errors || {}).length;
+                      const _rem = Math.max(0, (_q.targets || []).length - _sent - _err);
+                      let _msg = "📬 *Invite progress*" + (_on ? "" : " _(worker off)_") + "\n\n";
+                      _msg += "✅ Sent: *" + _sent + "* / " + (_q.targets || []).length + "\n";
+                      _msg += "❌ Failed (permanent): " + _err + "\n";
+                      _msg += "⏳ Remaining: " + _rem + "\n";
+                      if (_st.pausedUntil && Date.now() < _st.pausedUntil) _msg += "⏸ Paused (unstable connection) - resumes " + new Date(_st.pausedUntil).toISOString().slice(11, 16) + " UTC\n";
+                      else if (_st.nextBatchAt) _msg += "⏭ Next batch: " + new Date(_st.nextBatchAt).toISOString().slice(11, 16) + " UTC\n";
+                      _msg += (_st.photo ? "📸 GC photo attached: yes" : "📸 GC photo attached: no (text-only)");
+                      return await sock.sendMessage(chatId, { text: _msg });
+                    }
+                  }
+                  
                   // 🧠 BRAIN: Context-Aware Extraction System
                   contextEngine.onMessage(m, txt);
 
@@ -11798,7 +11955,7 @@ _Use ${botConfig.getPrefix().toLowerCase()} news off to disable_`;
                       }
                       await sock.sendMessage(chatId, { react: { text: "🎵", key: m.key } });
                       // exact-video download + send (Go URL-mode inside)
-                      await handleAudioCommand(sock, chatId, pick.pinnedQuery || pick.videoUrl, m);
+                      await handleAudioCommand(sock, chatId, pick.pinnedQuery || pick.videoUrl, m, { fallbackQuery: pick.fallbackQuery });
                       return;
                     }
                     // 🪪 Fandom profile pick lists (owner 2026-10-26): a number
@@ -28849,7 +29006,7 @@ Write ONE witty verdict line (max 90 chars) about their compatibility. Roast the
                           msgKey: m.key,
                           raw: cpRaw,
                           botMarker: BOT_MARKER,
-                          prefix: currentPrefix,
+                          prefix: botConfig.getPrefix().toLowerCase(),
                           owner: senderJid,
                         });
                       } catch (err) {
@@ -28907,7 +29064,7 @@ Write ONE witty verdict line (max 90 chars) about their compatibility. Roast the
                           msgKey: m.key,
                           raw: judgeRaw,
                           botMarker: BOT_MARKER,
-                          prefix: currentPrefix,
+                          prefix: botConfig.getPrefix().toLowerCase(),
                           senderJid,
                           msg: m,
                         });

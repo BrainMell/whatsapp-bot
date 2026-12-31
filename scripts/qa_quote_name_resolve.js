@@ -71,7 +71,7 @@ function resolveQuotedName(quotedJid, economy, lidResolver) {
 (async () => {
   const path = require("path");
   const ROOT = path.join(__dirname, "..");
-  const economy = require(path.join(ROOT, "core", "rpg", "economy.js"));
+  const economy = require(path.join(ROOT, "core", "rpg", "systems", "economy", "economy.js"));
   const lidResolver = require(path.join(ROOT, "core", "utils", "lidResolver.js"));
   const { jidNormalizedUser } = require(path.join(ROOT, "node_modules", "@whiskeysockets", "baileys"));
 
