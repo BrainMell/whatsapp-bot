@@ -72,21 +72,25 @@ function cardMirrorMap() {
   if (_cardMirrorMap && _cardMirrorMapStamp === _mStamp) return _cardMirrorMap;
   _cardMirrorMapStamp = _mStamp;
   _cardMirrorMap = new Map();
-  try {
+  {
     const base = path.join(__dirname, '..', '..', '..', '..', 'scripts', 'shoob-miner', 'media');
+    let _manifestsLoaded = 0;
     for (const mf of [path.join(base, 'manifest.json'), path.join(base, 'regular', 'manifest.json')]) {
-      const j = JSON.parse(fs.readFileSync(mf, 'utf8'));
-      const files = j.files || j;
-      for (const [id, e] of Object.entries(files)) {
-        if (e && e.file && (!e.status || e.status === 'ok' || e.status === 'cached')
-            && !_cardMirrorMap.has(String(id)) && fs.existsSync(e.file)) {
-          _cardMirrorMap.set(String(id), e.file);
+      // per-manifest try (2026-12-29): a missing root manifest.json must not abort the regular one
+      try {
+        const j = JSON.parse(fs.readFileSync(mf, 'utf8'));
+        const files = j.files || j;
+        for (const [id, e] of Object.entries(files)) {
+          if (e && e.file && (!e.status || e.status === 'ok' || e.status === 'cached')
+              && !_cardMirrorMap.has(String(id)) && fs.existsSync(e.file)) {
+            _cardMirrorMap.set(String(id), e.file);
+          }
         }
-      }
+        _manifestsLoaded++;
+      } catch (_e) { /* manifest absent or unreadable - skip it */ }
     }
-    console.log(`[CardSystem] local card mirror ready: ${_cardMirrorMap.size} cards servable from disk (shoob CF-wall bypass)`);
-  } catch (e) {
-    console.error('[CardSystem] card mirror load failed — network-only card art:', e.message);
+    if (_manifestsLoaded) console.log(`[CardSystem] local card mirror ready: ${_cardMirrorMap.size} cards servable from disk (${_manifestsLoaded} manifest(s) loaded)`);
+    else console.error('[CardSystem] card mirror load failed - no readable manifest; unmirrored cards will serve placeholder art');
   }
   return _cardMirrorMap;
 }
@@ -96,11 +100,117 @@ function getCardMedia(card, opts = {}) {
     try {
       let _md = fs.readFileSync(f);
       if (f.endsWith('.br')) _md = require('zlib').brotliDecompressSync(_md); // backfill v2 stores brotli - serve transparently
-      return Promise.resolve({ status: 200, data: _md, fromMirror: true });
+      return _normalizeMirrorArt(_md, f); // webp preview -> jpeg (2026-12-29)
     }
     catch (e) { console.error(`[CardSystem] mirror read failed for ${card.id}: ${e.message}`); }
   }
-  return shoobAxiosGet(card.imageUrl, opts);
+  // 2026-12-29 CF-wall retirement: remote shoob image fetches are retired
+  // (Cloudflare wall 403s everything; hammering it got the box IPs blocked).
+  // No local mirror hit -> serve the committed placeholder. Zero network.
+  return Promise.resolve({ status: 200, data: cardPlaceholderImage(card), fromPlaceholder: true });
+}
+
+// card placeholder buffer for any card without local mirror art (2026-12-29).
+// Reuses the committed art_pending.png (same asset artPending cards render).
+const _placeholderBufCache = new Map();
+function cardPlaceholderImage(card) {
+  let b = _placeholderBufCache.get('ap');
+  if (b === undefined) {
+    try { b = fs.readFileSync(ART_PENDING_PATH); }
+    catch (e) { b = false; }
+    _placeholderBufCache.set('ap', b);
+  }
+  if (b) return b;
+  // last resort: 1x1 transparent PNG so media senders never crash
+  return Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+}
+
+// ── MIRROR ART NORMALIZATION (2026-12-29, r2 alpha-preserving) ────────────
+// Mirror v3 stores every regular card as a ?size=400 WebP preview WITH
+// transparency. WhatsApp image messages mislabel raw webp bytes (Baileys
+// defaults image/jpeg), which shipped regular cards with a broken thumbnail
+// and a shrunken bubble box. r1 normalized to JPEG flattened onto WHITE -
+// that put a white matte around every card on grids and single views
+// ("weird white border background instead of it being transparent").
+// Normalize webp -> PNG with alpha intact, ONCE per mirror file (cached by
+// path+mtime), so the canvas / grid compositing shows the dark background
+// through the art again. Animated art (GIF/WebM) and PNG/JPEG mirrors pass
+// through untouched.
+function isWebpBuf(b) {
+  return Buffer.isBuffer(b) && b.length > 12 &&
+    b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP';
+}
+const _mirrorArtCache = new Map(); // "path:mtimeMs" -> PNG Buffer (alpha intact)
+async function _normalizeMirrorArt(buf, f) {
+  if (!isWebpBuf(buf)) return { status: 200, data: buf, fromMirror: true };
+  let key = null;
+  try { key = `${f}:${fs.statSync(f).mtimeMs}`; } catch (_) { key = null; }
+  if (key) {
+    const hit = _mirrorArtCache.get(key);
+    if (hit) return { status: 200, data: hit, fromMirror: true };
+  }
+  try {
+    const r = await sharpChild.runJob('webp-png', buf, {});
+    if (r && r.buf) {
+      const out = Buffer.from(r.buf);
+      if (key) {
+        if (_mirrorArtCache.size > 200) _mirrorArtCache.clear(); // PNGs are ~8x jpegs - cap ~60MB
+        _mirrorArtCache.set(key, out);
+      }
+      return { status: 200, data: out, fromMirror: true };
+    }
+  } catch (e) {
+    console.error(`[CardSystem] mirror webp->png failed for ${f}: ${e.message}`);
+  }
+  return { status: 200, data: buf, fromMirror: true }; // fail-open: raw webp beats no art
+}
+
+// ── ANIMATED MIRROR ART (2026-12-29) ──────────────────────────────────────
+// Single-card animated views used to call goService.convertCardImage(url),
+// which downloads from shoob - a certain 403 (and a 90s stall) since the CF
+// wall. Serve animated mirror bytes (event mirrors hold the real GIF/WebM)
+// through the sniffing sender instead; static-only mirrors fall through to
+// the normal getCardMedia send below.
+async function getMirrorAnimatedBuf(card) {
+  try {
+    const r = await getCardMedia(card, { responseType: 'arraybuffer' });
+    if (!r || !r.data || r.fromPlaceholder) return null;
+    const b = Buffer.from(r.data);
+    const isGif = b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38;
+    const isWebm = b[0] === 0x1A && b[1] === 0x45 && b[2] === 0xDF && b[3] === 0xA3;
+    return (isGif || isWebm) ? b : null;
+  } catch (_) { return null; }
+}
+
+// ── GRID TILE RESOLVER (2026-12-29) ───────────────────────────────────────
+// Grids used to post raw shoob URLs to the Go renderer; since the CF wall
+// every one of those fetches 403s, so coll/deck grids filled with "?" glyphs.
+// Resolve each tile from the local mirror and ship the art INLINE (dataB64).
+// A card without mirror art sends no url at all - the Go renderer draws the
+// committed placeholder tile for it. Zero network in both cases.
+async function gridTileFromCard(card, extra = {}) {
+  const tile = { ...extra };
+  if (!card || !card.id) return tile;
+  try {
+    const res = await getCardMedia(card, { responseType: 'arraybuffer' });
+    if (res && res.data && !res.fromPlaceholder) tile.dataB64 = Buffer.from(res.data).toString('base64');
+  } catch (_) { /* no local art - placeholder tile */ }
+  return tile;
+}
+async function getTopTiles(topCards, labelFn) {
+  const tiles = [];
+  for (const uc of topCards) {
+    const card = uc && uc.cardId ? CARD_INDEX()[uc.cardId] : null;
+    if (!card) continue;
+    const tile = await gridTileFromCard(card, {
+      animated: isAnimatedCard(card),
+      name: card.cardName || '',
+      tier: String(card.tier || ''),
+    });
+    if (labelFn) { const s = labelFn(uc, card); if (s) tile.sub = s; }
+    tiles.push(tile);
+  }
+  return tiles;
 }
 
 const animatedMedia = require('../../../utils/animatedMedia'); // webm→mp4 remux (WhatsApp can't render webm)
@@ -1420,9 +1530,9 @@ async function doSpawn(forceCardId = null, forceTier = null, bypassCap = false, 
   try {
     try {
       if (isAnimatedCard(card)) {
-        const gifBuffer = await goService.convertCardImage(card.imageUrl);
+        const gifBuffer = await getMirrorAnimatedBuf(card);
         if (gifBuffer) {
-          spawnSent = await inst.sock_ref.sendMessage(targetGroup, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
+          spawnSent = await sendCardMedia(inst.sock_ref, targetGroup, gifBuffer, caption);
         } else {
           // 💡 FIX 2026-10-08: sniff the buffer - a raw .webm/.gif sent as
           // image/jpeg is unrenderable (blank card + "Mime type video/webm
@@ -2064,7 +2174,7 @@ async function eshopFlexView(senderJid, reply, chatId, startSlot, endSlot) {
     }
     try {
       // Same fetch contract as every other single-card path (spawn/summon/info)
-      const res = await shoobAxiosGet(entry.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const res = await getCardMedia({ id: entry.cardId, imageUrl: entry.imageUrl }, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
       const buf = Buffer.from(res.data);
       if (!buf || buf.length < 100) throw new Error('empty media');
       const caption = `🃏 *#${entry.slot}* — ${entry.cardName} (T${entry.tier})\n` +
@@ -2397,22 +2507,9 @@ function getTopCards(cards) {
   }).slice(0, 12);
 }
 
-function getTopImageUrls(topCards) {
-  return topCards.map(uc => {
-    const card = CARD_INDEX()[uc.cardId];
-    if (!card) return null;
-    return {
-      url: card.imageUrl,
-      // 💡 FIX 2026-09-11: delegate to the shared isAnimatedCard() predicate
-      // (tier 6/S/E convention + URL-extension detection) so grids and
-      // single-card views always agree on what animates.
-      animated: isAnimatedCard(card),
-      // 💡 Pass card name + tier so the Go grid renderer can overlay them
-      name: card.cardName || '',
-      tier: String(card.tier || ''),
-    };
-  }).filter(Boolean);
-}
+// getTopImageUrls (raw shoob URLs) was retired 2026-12-29: the CF wall 403s
+// every one of them. Grids now resolve tiles through getTopTiles() - mirror
+// art inline, placeholder tiles for the rest, zero network.
 
 /**
  * Universal card-media sender - sniffs the buffer's magic bytes and picks
@@ -2465,8 +2562,14 @@ const _cardPrepCache = new Map(); // sha1:theme -> prepared buffer (bounded)
 async function cardStaticPrepare(buf, chatId) {
   try {
     if (!Buffer.isBuffer(buf)) return buf;
-    if (!(buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) &&
-        !(buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF)) return buf; // static images only
+    // 💡 FIX 2026-12-25 (owner: "cards weirdly presented"): the regular-card mirror serves WebP — accept it here so
+    // the 1010x1191 canvas render actually runs for webp art (sharp decodes webp natively). Previously webp bailed
+    // out raw: no canvas, no decoration, undecorated transparent art straight to WhatsApp.
+    const _isPngM = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
+    const _isJpgM = buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF;
+    const _isWebpM = buf.length > 12 && buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+                     buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50;
+    if (!_isPngM && !_isJpgM && !_isWebpM) return buf; // static images only (PNG/JPEG/WebP)
     // 📐 NATIVE CARDS (2026-12-05, owner: "other communities' cards have the correct dimensions"): outside the Christmas theme a
     // card is sent EXACTLY as its art is - same pixels, same aspect, same transparency, no flatten, no padding. The previous
     // flatten + 5:4 blur-pad shrank every portrait card to ~60% width. CARD_NATIVE=flat restores the old flatten-only behaviour.
@@ -2507,13 +2610,22 @@ async function sendCardMedia(sock, chatId, buffer, caption, mentions) {
   const m = mentions ? { mentions } : {};
   const isPng  = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47;
   const isJpeg = buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF;
-  if (isPng || isJpeg) {
+  const isWebp = buffer.length > 12 && buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
+                 buffer[8] === 0x57 && buffer[9] === 0x45 && buffer[10] === 0x42 && buffer[11] === 0x50;
+  if (isPng || isJpeg || isWebp) {
     const decorated = await cardStaticPrepare(buffer, chatId);
     // label the bytes with their REAL type: Baileys defaults every image to image/jpeg, so transparent PNG cards went out as
     // "jpeg" - the one protocol-level difference from a normal bot's card
     const dPng = decorated[0] === 0x89 && decorated[1] === 0x50 && decorated[2] === 0x4E && decorated[3] === 0x47;
-    try { const d = require('../../../utils/mediaDims').fromSource(decorated); if (process.env.CARD_SEND_LOG === '1') console.log(`[CardSend] ${d ? d.width + 'x' + d.height : '?'} ${dPng ? 'png' : 'jpeg'} ${decorated.length}B`); } catch (e) { /* log only */ }
-    return await sock.sendMessage(chatId, { image: decorated, mimetype: dPng ? 'image/png' : 'image/jpeg', caption, ...m });
+    // 💡 FIX 2026-12-25 (owner: "cards weirdly presented + white blank thumbnails"): webp cards used to fall through RAW
+    // and go on the wire labeled image/jpeg (Baileys default) — VP8 bytes as JPEG = WhatsApp renders them weird/blank.
+    // Canvas render now runs for webp; if it still skipped (non-portrait art / worker down) the honest image/webp mime
+    // makes WhatsApp decode the bytes correctly instead of choking on them.
+    const dWebp = decorated.length > 12 && decorated[0] === 0x52 && decorated[1] === 0x49 && decorated[2] === 0x46 && decorated[3] === 0x46 &&
+                  decorated[8] === 0x57 && decorated[9] === 0x45 && decorated[10] === 0x42 && decorated[11] === 0x50;
+    const dMime = dPng ? 'image/png' : (dWebp ? 'image/webp' : 'image/jpeg');
+    try { const d = require('../../../utils/mediaDims').fromSource(decorated); if (process.env.CARD_SEND_LOG === '1') console.log(`[CardSend] ${d ? d.width + 'x' + d.height : '?'} ${dPng ? 'png' : (dWebp ? 'webp' : 'jpeg')} ${decorated.length}B`); } catch (e) { /* log only */ }
+    return await sock.sendMessage(chatId, { image: decorated, mimetype: dMime, caption, ...m });
   }
   const isGif  = buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38; // 'GIF8'
   if (isGif) {
@@ -2594,7 +2706,7 @@ async function cmdCardsTier(senderJid, reply, chatId) {
 
   // GIF generation for Tier View (Top 6 Highlights)
   const topCards = getTopCards(owned);
-  const imageUrls = getTopImageUrls(topCards);
+  const imageUrls = await getTopTiles(topCards);
   if (imageUrls.length > 0) {
     const currentHash = getDeckHash(topCards);
     const cached = gifCache.collections.get(senderJid);
@@ -2782,14 +2894,16 @@ async function cmdColl(senderJid, reply, chatId, args = []) {
         return reply(`📭  *NO CARDS PICKED*\n\n${errors.join('\n') || 'Nothing matched.'}\n\n💡 ⟢ _Try:_ \`${p} coll 1,2,3\``);
       }
 
-      const pickUrls = picks.map(pk => ({
-        url: pk.card.imageUrl,
-        animated: isAnimatedCard(pk.card),
-        name: pk.card.cardName || '',
-        tier: String(pk.card.tier || ''),
-        // 💡 per-tile label: Location + Id under each image (owner spec)
-        sub: `📍 ${pk.locLabel}`,
-      }));
+      const pickUrls = [];
+      for (const pk of picks) {
+        pickUrls.push(await gridTileFromCard(pk.card, {
+          animated: isAnimatedCard(pk.card),
+          name: pk.card.cardName || '',
+          tier: String(pk.card.tier || ''),
+          // 💡 per-tile label: Location + Id under each image (owner spec)
+          sub: `📍 ${pk.locLabel}`,
+        }));
+      }
 
       let cap = `🎴 *COLLECTION PICKS*\n━━━━━━━━━━━━━━━\n\n`;
       picks.forEach((pk, i) => {
@@ -2839,9 +2953,9 @@ async function cmdColl(senderJid, reply, chatId, args = []) {
       const caption = buildCardDetailCaption(card, uc, stat, 'Collection', collIndex, ownerName);
       try {
         if (isAnimatedCard(card)) {
-          const gifBuffer = await goService.convertCardImage(card.imageUrl);
+          const gifBuffer = await getMirrorAnimatedBuf(card);
           if (gifBuffer) {
-            return await inst.sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption, mentions: [uc.userId] });
+            return await sendCardMedia(inst.sock_ref, chatId, gifBuffer, caption, [uc.userId]);
           }
         }
         // 💡 FIX 2026-10-08: magic-byte sniffed sender (GIF/WebM fallbacks
@@ -2886,16 +3000,15 @@ async function cmdColl(senderJid, reply, chatId, args = []) {
 
   // GIF generation for collection (Top 15 Highlights)
   const topCards = getTopCards(listed);
-  const imageUrls = getTopImageUrls(topCards);
   // 💡 FEATURE 2026-10-29 (owner: "Location and Id stated under them"):
   // per-tile "Coll #n" sub-labels on the highlights grid — same numbering the
   // text list prints, so every tile can be fed straight into `.j coll <n>`.
   // topCards ⊆ listed (orphan-filtered upstream) so index alignment holds.
   const collIdxOf = new Map(listed.map((o, i) => [String(o._id), i + 1]));
-  for (let ti = 0; ti < imageUrls.length && ti < topCards.length; ti++) {
-    const collNum = collIdxOf.get(String(topCards[ti]._id));
-    if (collNum) imageUrls[ti].sub = `📍 Coll #${collNum}`;
-  }
+  const imageUrls = await getTopTiles(topCards, (uc) => {
+    const collNum = collIdxOf.get(String(uc._id));
+    return collNum ? `📍 Coll #${collNum}` : null;
+  });
   if (imageUrls.length > 0) {
     const currentHash = getDeckHash(topCards);
     const cached = gifCache.collections.get(senderJid);
@@ -2994,9 +3107,9 @@ async function cmdDeck(senderJid, reply, chatId, args = []) {
             const caption = buildCardDetailCaption(card, uc, stat, 'Main Deck', slot, ownerName);
             try {
                 if (isAnimatedCard(card)) {
-                    const gifBuffer = await goService.convertCardImage(card.imageUrl);
+                    const gifBuffer = await getMirrorAnimatedBuf(card);
                     if (gifBuffer) {
-                        return await inst.sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption, mentions: [uc.userId] });
+                        return await sendCardMedia(inst.sock_ref, chatId, gifBuffer, caption, [uc.userId]);
                     }
                 }
                 // 💡 FIX 2026-10-08: magic-byte sniffed sender (GIF/WebM
@@ -3034,7 +3147,7 @@ async function cmdDeck(senderJid, reply, chatId, args = []) {
 
   // GIF generation for deck (Top 15)
   const topCards = getTopCards(deck);
-  const imageUrls = getTopImageUrls(topCards);
+  const imageUrls = await getTopTiles(topCards);
   if (imageUrls.length > 0) {
     const currentHash = getDeckHash(topCards);
     const cached = gifCache.decks.get(`${senderJid}_main`);
@@ -3816,7 +3929,7 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
           }
           // 💡 FIX 2026-10-08: sniffed sender (GIF/WebM fallbacks used to be
           // sent as image/jpeg = blank card).
-          const res = await shoobAxiosGet(exactEventCard.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+          const res = await getCardMedia(exactEventCard, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
           return await sendCardMedia(getInst().sock_ref, chatId, Buffer.from(res.data), caption);
         } catch (e) {
           return reply(caption);
@@ -3874,7 +3987,7 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
       }
       // 💡 FIX 2026-10-08: sniffed sender (GIF/WebM fallbacks used to be
       // sent as image/jpeg = blank card).
-      const res = await shoobAxiosGet(exact.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const res = await getCardMedia(exact, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
       return await sendCardMedia(getInst().sock_ref, chatId, Buffer.from(res.data), caption);
     } catch (e) { return reply(caption); }
   }
@@ -3919,9 +4032,9 @@ async function cmdInfo(reply, chatId, args = [], perms = {}) {
         return reply(caption);
       }
       if (isAnimatedCard(card)) {
-        const gifBuffer = await goService.convertCardImage(card.imageUrl);
+        const gifBuffer = await getMirrorAnimatedBuf(card);
         if (gifBuffer) {
-          return await getInst().sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
+          return await sendCardMedia(getInst().sock_ref, chatId, gifBuffer, caption);
         }
       }
       const res = await getCardMedia(card, { responseType: 'arraybuffer' });
@@ -5441,9 +5554,9 @@ async function cmdCDeck(senderJid, reply, chatId, args = []) {
       const caption = buildCardDetailCaption(card, uc, stat, `Deck: ${deck.name}`, slot, ownerName);
       try {
         if (isAnimatedCard(card)) {
-          const gifBuffer = await goService.convertCardImage(card.imageUrl);
+          const gifBuffer = await getMirrorAnimatedBuf(card);
           if (gifBuffer) {
-            return await getInst().sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
+            return await sendCardMedia(getInst().sock_ref, chatId, gifBuffer, caption);
           }
         }
         const res = await getCardMedia(card, { responseType: 'arraybuffer' });
@@ -5475,7 +5588,7 @@ async function cmdCDeck(senderJid, reply, chatId, args = []) {
   // holds animated cards, styled PNG otherwise; per-user render preference and
   // one-shot --anim/--static flags honored; both modes cached separately.
   const topCards = getTopCards(ownedCards);
-  const imageUrls = getTopImageUrls(topCards);
+  const imageUrls = await getTopTiles(topCards);
   if (imageUrls.length > 0) {
     const currentHash = getDeckHash(topCards);
     const cacheKey = `${senderJid}_${deck.name}`;
@@ -6582,7 +6695,7 @@ async function handleCommand({ lowerTxt, txt, senderJid, chatId, m, economy, isO
               return await getInst().sock_ref.sendMessage(chatId, { video: await animatedMedia.frameMp4(gifBuffer), gifPlayback: true, caption });
             }
           }
-          const res = await shoobAxiosGet(directCard.imageUrl, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+          const res = await getCardMedia(directCard, { responseType: 'arraybuffer', timeout: 12000, headers: { 'User-Agent': 'Mozilla/5.0' } });
           return await sendCardMedia(getInst().sock_ref, chatId, Buffer.from(res.data), caption);   // grid-style card canvas
         } catch (e) {
           return reply(caption);

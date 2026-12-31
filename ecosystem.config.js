@@ -93,6 +93,7 @@ module.exports = {
       // via crontab + scripts/gated_daily_restart.sh (match-aware).
       env: {
         NODE_ENV: 'production',
+        LIVENESS_STALL_MS: '600000',  // 2026-12-26 boot-stall grace: box1 I/O stalls 80-120s at boot; 75s default kill-looped subaru (canary budget 4/h, stand-down left it frozen)
         // 2026-12-18 shoob CF-challenge fix: card image fetches route via the local
         // wireproxy/WARP SOCKS5 proxy (pm2 app 'warp-proxy', box1 device) - see
         // core/rpg/systems/cards/cardSystem.js shoobAxiosGet().
@@ -153,6 +154,7 @@ module.exports = {
       error_file: '~/.pm2/logs/wa-goten-error.log',
       env: {
         NODE_ENV: 'production',
+        LIVENESS_STALL_MS: '600000',  // 2026-12-26 boot-stall grace: box1 I/O stalls 80-120s at boot; 75s default kill-looped subaru (canary budget 4/h, stand-down left it frozen)
         // 2026-12-18 shoob CF-challenge fix: card image fetches route via the local
         // wireproxy/WARP SOCKS5 proxy (pm2 app 'warp-proxy', box1 device) - see
         // core/rpg/systems/cards/cardSystem.js shoobAxiosGet().
@@ -161,6 +163,9 @@ module.exports = {
         GLOBAL_SCHEDULERS: '0',
         START_DELAY_MS: '0',
         PORT: 3005,
+        CARD_NATIVE: 'flat',
+        CARD_SEND_LOG: '1',
+        WA_SEND_DIAG: '1',
       },
     },
   ],

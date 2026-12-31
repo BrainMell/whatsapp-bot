@@ -267,6 +267,18 @@ async function opBubbleFit(buf, opts = {}) {
 // see docs/WHATSAPP_IMAGE_SIZING.md), the grid's dark background - with the card centred and as large as fits. Transparent art
 // (cut-outs, capes) sits on the dark canvas instead of the white/blur it used to get. Only portrait art is re-framed; landscape
 // images are left alone.
+// ── webp-png (2026-12-29, r2: alpha-preserving) ───────────────────────────
+// Mirror v3 stores regular cards as webp previews WITH transparency. r1
+// flattened alpha onto white, which put a white matte around every card on
+// grids and single views. Keep alpha: webp -> PNG, no flatten, so compositing
+// shows the dark background through the art again.
+async function opWebpToPng(buf) {
+  if (!Buffer.isBuffer(buf)) throw new Error('no-buffer');
+  const out = await sharp(buf, { failOn: 'error', ...LIMITS })
+    .png({ compressionLevel: 9 }).toBuffer();
+  return { buf: out, format: 'png' };
+}
+
 async function opCardCanvas(buf, opts = {}) {
   const CW = Number(opts.width) > 0 ? Number(opts.width) : 1010;
   const ratio = Number(opts.ratio) > 0 ? Number(opts.ratio) : 1.18;
@@ -485,6 +497,7 @@ process.on('message', async (msg) => {
     else if (msg.op === 'normalize') result = await opNormalize(msg.buf, msg.opts || {});
     else if (msg.op === 'asticker-frames') result = await opAstickerFrames(msg.buf);
     else if (msg.op === 'card-canvas') result = await opCardCanvas(msg.buf, msg.opts || {});
+    else if (msg.op === 'webp-png') result = await opWebpToPng(msg.buf);
     else if (msg.op === 'bubble-fit') result = await opBubbleFit(msg.buf, msg.opts || {});
     else if (msg.op === 'card-static-prepare') result = await opCardStaticPrepare(msg.buf, msg.opts || {});
     else if (msg.op === 'xmas-frame') result = await opCardStaticPrepare(msg.buf, { xmas: true }); // legacy alias
