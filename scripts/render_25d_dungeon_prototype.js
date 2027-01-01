@@ -112,45 +112,27 @@ async function main() {
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext('2d');
 
-  // Existing forest art is the base. Layers below create a side-view stage.
+  // Preserve the original forest artwork as the dominant world layer.
   cover(ctx, bg.image, 0, 0, W, H);
 
-  // Distant haze and a gentle colour grade keep silhouettes readable.
-  const haze = ctx.createLinearGradient(0, 120, 0, 560);
-  haze.addColorStop(0, 'rgba(12,28,22,0.08)');
-  haze.addColorStop(1, 'rgba(10,25,18,0.46)');
-  ctx.fillStyle = haze;
+  // Gentle atmospheric grade; keep the forest art visible and colourful.
+  const grade = ctx.createLinearGradient(0, 0, 0, H);
+  grade.addColorStop(0, 'rgba(9,18,16,0.08)');
+  grade.addColorStop(0.72, 'rgba(12,24,17,0.10)');
+  grade.addColorStop(1, 'rgba(8,18,13,0.36)');
+  ctx.fillStyle = grade;
   ctx.fillRect(0, 0, W, H);
 
-  drawFoliage(ctx);
+  // A soft shared ground line and contact shadows anchor both sprites.
+  ellipse(ctx, 330, 626, 92, 17, 'rgba(0,0,0,0.40)');
+  ellipse(ctx, 930, 626, 105, 19, 'rgba(0,0,0,0.44)');
+  contain(ctx, player.image, 235, 285, 190, 335);
+  contain(ctx, enemy.image, 835, 275, 205, 345);
 
-  // Ground plane with a soft transition rather than a flat polygon strip.
-  const ground = ctx.createLinearGradient(0, 470, 0, H);
-  ground.addColorStop(0, 'rgba(48,72,39,0.30)');
-  ground.addColorStop(0.22, 'rgba(35,57,31,0.80)');
-  ground.addColorStop(1, 'rgba(18,34,24,0.98)');
-  ctx.fillStyle = ground;
-  ctx.fillRect(0, 465, W, H - 465);
-
-  // A distant path gives the scene perspective and a sense of traversable space.
-  ctx.fillStyle = 'rgba(133,119,78,0.42)';
-  ctx.beginPath();
-  ctx.moveTo(500, 460);
-  ctx.lineTo(760, 460);
-  ctx.lineTo(1110, 720);
-  ctx.lineTo(160, 720);
-  ctx.closePath();
-  ctx.fill();
-
-  // Ground contact shadows, then existing game sprites.
-  ellipse(ctx, 330, 608, 105, 20, 'rgba(0,0,0,0.48)');
-  ellipse(ctx, 930, 608, 115, 22, 'rgba(0,0,0,0.48)');
-  contain(ctx, player.image, 235, 285, 190, 325);
-  contain(ctx, enemy.image, 835, 275, 205, 335);
-
-  // Foreground grasses add depth without hiding the combat silhouettes.
-  drawGrass(ctx, 8137, 690, 240, 'rgba(85,132,61,0.95)', 'rgba(146,158,74,0.9)', 1.15);
-  drawGrass(ctx, 4401, 515, 90, 'rgba(77,117,55,0.72)', 'rgba(128,145,66,0.7)', 0.55);
+  // Foreground vegetation frames the scene, but stays low enough to keep
+  // feet, silhouettes and combat readability clear.
+  drawGrass(ctx, 8137, 710, 260, 'rgba(85,132,61,0.90)', 'rgba(146,158,74,0.86)', 0.9);
+  drawGrass(ctx, 4401, 650, 90, 'rgba(77,117,55,0.58)', 'rgba(128,145,66,0.54)', 0.48);
 
   // Sparse fireflies / pollen motes.
   for (let i = 0; i < 34; i++) {
