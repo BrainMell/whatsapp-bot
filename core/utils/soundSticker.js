@@ -22,6 +22,8 @@ const { exec } = require('child_process');
 
 const MAX_VIDEO_SEC = 8;   // visual loop
 const MAX_AUDIO_SEC = 10;  // official sound-sticker audio cap
+const LIMIT_SEC = 30;
+const clampSec = (n) => { const v = Math.floor(Number(n)); return Number.isFinite(v) && v >= 1 ? Math.min(v, LIMIT_SEC) : MAX_AUDIO_SEC; };
 const MAX_WEBP = 500 * 1024;
 
 const noop = () => {};
@@ -54,22 +56,23 @@ async function waveformOf(oggPath, ffmpeg, tmpDir) {
 }
 
 /** video file -> { webp (animated 512x512), ogg (opus, may be empty if the clip has no audio) } */
-async function convert(inputPath, ffmpeg, tmpDir) {
+async function convert(inputPath, ffmpeg, tmpDir, secs) {
+  const SEC = clampSec(secs);
   const id = Date.now() + '_' + Math.floor(Math.random() * 1e6);
   const webpPath = path.join(tmpDir, `ss_${id}.webp`);
   const oggPath = path.join(tmpDir, `ss_${id}.ogg`);
   const vf = 'scale=512:512:force_original_aspect_ratio=increase,crop=512:512';
   let webp = null;
   try {
-    for (const [fps, q] of [[15, 40], [12, 30], [10, 22], [8, 15]]) {
-      await sh(`"${ffmpeg}" -y -loglevel error -i "${inputPath}" -t ${MAX_VIDEO_SEC} -vf "${vf},fps=${fps}" -loop 0 -c:v libwebp -lossless 0 -preset picture -compression_level 4 -q:v ${q} -vsync 0 -map_metadata -1 -an "${webpPath}"`);
+    for (const [fps, q] of [[15, 40], [12, 30], [10, 22], [8, 15], [6, 12], [5, 8]]) {
+      await sh(`"${ffmpeg}" -y -loglevel error -i "${inputPath}" -t ${SEC} -vf "${vf},fps=${fps}" -loop 0 -c:v libwebp -lossless 0 -preset picture -compression_level 4 -q:v ${q} -vsync 0 -map_metadata -1 -an "${webpPath}"`);
       webp = fs.readFileSync(webpPath);
       if (webp.length <= MAX_WEBP) break;
     }
     let ogg = Buffer.alloc(0);
     try {
       // these opus flags are required: without them the sticker shows but the sound will not play
-      await sh(`"${ffmpeg}" -y -loglevel error -i "${inputPath}" -t ${MAX_AUDIO_SEC} -vn -ac 1 -ar 48000 -c:a libopus -b:a 48k -vbr on -compression_level 10 -frame_duration 20 -avoid_negative_ts make_zero "${oggPath}"`);
+      await sh(`"${ffmpeg}" -y -loglevel error -i "${inputPath}" -t ${SEC} -vn -ac 1 -ar 48000 -c:a libopus -b:a 48k -vbr on -compression_level 10 -frame_duration 20 -avoid_negative_ts make_zero "${oggPath}"`);
       if (fs.existsSync(oggPath)) ogg = fs.readFileSync(oggPath);
     } catch (e) { /* clip has no audio track */ }
     const meta = ogg.length ? await waveformOf(oggPath, ffmpeg, tmpDir) : {};
@@ -81,19 +84,20 @@ async function convert(inputPath, ffmpeg, tmpDir) {
 
 
 /** audio file (voice note / song clip) -> { webp: animated transparent waveform, ogg } */
-async function convertAudio(inputPath, ffmpeg, tmpDir) {
+async function convertAudio(inputPath, ffmpeg, tmpDir, secs) {
+  const SEC = clampSec(secs);
   const id = Date.now() + '_' + Math.floor(Math.random() * 1e6);
   const webpPath = path.join(tmpDir, `ssa_${id}.webp`);
   const oggPath = path.join(tmpDir, `ssa_${id}.ogg`);
   try {
-    await sh(`"${ffmpeg}" -y -loglevel error -i "${inputPath}" -t ${MAX_AUDIO_SEC} -vn -ac 1 -ar 48000 -c:a libopus -b:a 48k -vbr on -compression_level 10 -frame_duration 20 -avoid_negative_ts make_zero "${oggPath}"`);
+    await sh(`"${ffmpeg}" -y -loglevel error -i "${inputPath}" -t ${SEC} -vn -ac 1 -ar 48000 -c:a libopus -b:a 48k -vbr on -compression_level 10 -frame_duration 20 -avoid_negative_ts make_zero "${oggPath}"`);
     const ogg = fs.readFileSync(oggPath);
     const meta = await waveformOf(oggPath, ffmpeg, tmpDir);
     // moving waveform, black keyed out so the sticker has no background
     const fc = "[0:a]aformat=channel_layouts=mono,showwaves=s=512x512:mode=cline:rate=15:colors=0xffd24a,format=rgba,colorkey=0x000000:0.12:0.1[v]";
     let webp = null;
-    for (const q of [45, 30, 20]) {
-      await sh(`"${ffmpeg}" -y -loglevel error -i "${inputPath}" -t ${MAX_AUDIO_SEC} -filter_complex "${fc}" -map "[v]" -loop 0 -c:v libwebp -lossless 0 -preset picture -compression_level 4 -q:v ${q} -vsync 0 "${webpPath}"`);
+    for (const q of [45, 30, 20, 12, 6]) {
+      await sh(`"${ffmpeg}" -y -loglevel error -i "${inputPath}" -t ${SEC} -filter_complex "${fc}" -map "[v]" -loop 0 -c:v libwebp -lossless 0 -preset picture -compression_level 4 -q:v ${q} -vsync 0 "${webpPath}"`);
       webp = fs.readFileSync(webpPath);
       if (webp.length <= MAX_WEBP) break;
     }
@@ -176,4 +180,4 @@ async function send(sock, chatId, webp, ogg, meta = {}) {
   return messageId;
 }
 
-module.exports = { convert, convertAudio, send, patchProto, MAX_AUDIO_SEC, MAX_VIDEO_SEC };
+module.exports = { clampSec, LIMIT_SEC, convert, convertAudio, send, patchProto, MAX_AUDIO_SEC, MAX_VIDEO_SEC };

@@ -16376,7 +16376,9 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                     const isFlip = flagPart === "-r4"; // flip horizontal
                     const isSpin = flagPart === "-spin"; // animated slow spin 🌀
                     // 🔊 2026-11-25 SOUND STICKER: `.j s -a` on a video = animated sticker that plays the clip's audio
-                    const isSoundSticker = flagPart === "-a" || flagPart === "-audio";
+                    const ssArgs = flagPart.match(/^-(?:a|audio)(?:\s+(\d+)\s*s?)?$/);
+                    const isSoundSticker = !!ssArgs;
+                    const ssSecs = ssArgs && ssArgs[1] ? Number(ssArgs[1]) : undefined;
 
                     // 🔊 `.j s -a` replying to a VOICE NOTE / audio: moving transparent waveform + that audio as a sound sticker
                     if (isSoundSticker && mediaMsg?.audioMessage) {
@@ -16388,7 +16390,7 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                         const aBuf = await downloadMediaMessage(isReply ? { message: quotedMsg } : m, "buffer", {}, { logger: console, reuploadRequest: sock.updateMediaMessage });
                         if (!aBuf || !aBuf.length) throw new Error("Empty audio buffer");
                         fs.writeFileSync(aIn, aBuf);
-                        const aParts = await ssA.convertAudio(aIn, FFMPEG_PATH, "./temp");
+                        const aParts = await ssA.convertAudio(aIn, FFMPEG_PATH, "./temp", ssSecs);
                         let aWebp = aParts.webp;
                         try {
                           const b = await new Sticker(aParts.webp, {
@@ -16666,7 +16668,7 @@ _Owner-only hard-mute, theatrically enhanced. Same mechanics as hardmute._`,
                         let parts = null;
                         try {
                           if (type !== "video") throw new Error("not-video");
-                          parts = await ss.convert(inputPath, FFMPEG_PATH, "./temp");
+                          parts = await ss.convert(inputPath, FFMPEG_PATH, "./temp", ssSecs);
                         } catch (ssErr) {
                           if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
                           if (ssErr.message === "not-video") {
