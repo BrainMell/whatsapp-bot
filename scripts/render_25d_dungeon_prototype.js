@@ -16,6 +16,8 @@ const candidates = {
   background: [
     path.join(ROOT, 'core/rpgasset/environment/forest.png'),
     path.join(ROOT, 'core/rpgasset/environment/spark_1.png'),
+    path.join(ROOT, 'core/rpgasset/backgrounds/forest.png'),
+    path.resolve(ROOT, '../Bot_genaration/assets/rpgasset/backgrounds/forest.png'),
     path.join(ROOT, 'core/rpgasset/environment/cards/forest.jpg'),
   ],
   player: [
